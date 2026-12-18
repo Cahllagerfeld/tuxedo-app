@@ -1334,7 +1334,6 @@ mod tests {
     use super::super::TuxedoApp;
     use crate::command_queue::{Command, Release};
     use crate::model::tests::{catalogue, injected_watch, observed, Watches};
-    use crate::model::SessionModel;
     use crate::todo_commands::local_today;
 
     /// The app in a window whose root hosts dialogs, showing Workspace A with `contents`.
