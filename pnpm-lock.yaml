@@ -267,8 +267,8 @@ importers:
         specifier: 5.57.2
         version: 5.57.2
       svelte-check:
-        specifier: 4.7.7
-        version: 4.7.7(picomatch@4.0.7)(svelte@5.57.2)(typescript@6.0.3)
+        specifier: 4.8.1
+        version: 4.8.1(picomatch@4.0.7)(svelte@5.57.2)(typescript@6.0.3)
       svelte-dnd-action:
         specifier: 0.9.80
         version: 0.9.80(svelte@5.57.2)
@@ -701,8 +701,8 @@ packages:
       typescript:
         optional: true
 
-  '@sveltejs/load-config@0.2.3':
-    resolution: {integrity: sha512-VT3qmUb8pRV2QrZjd8iAmtg8lf4W0TIjZbvXtz5MKei/q96teWZgGJyyidJzOjzZzvdq616eSRVeMYIQChUTAQ==}
+  '@sveltejs/load-config@0.2.4':
+    resolution: {integrity: sha512-7DhNT+Yc8xTaWsMpTRokkpr1WBuI/LGK2EI+s5m2f/5YkfP2IhRP6e6fzf3Q5CeuwFmBD64rNWxPPVdtCpcybQ==}
     engines: {node: '>= 18.0.0'}
 
   '@sveltejs/vite-plugin-svelte@7.3.1':
@@ -1880,13 +1880,13 @@ packages:
     resolution: {integrity: sha512-uV+TFRZdXsqXTL2pRvujROjdZQ4RAlBUS5BTh9IGm+jTqQntYThciG/qu57Gs69yjnVUSqdxF9YLmSnpupBW9A==}
     engines: {node: '>=14.0.0'}
 
-  svelte-check@4.7.7:
-    resolution: {integrity: sha512-Ge2IMdeTpbJuzNFGRiiMg0RWgbScysKQu7xwcyFJ22+DU9F5nPX51+Q3gHmGqRxYQMx2knreVWt5oCtfe0vf2g==}
+  svelte-check@4.8.1:
+    resolution: {integrity: sha512-+EYF9/vsTxIbJypB+1mFz1BU7hCPWphsk+Nl9Ox/x98I6lHvwIdeK6D0mNCUXl2U42BKIpycqvgLWVaMS7zOOg==}
     engines: {node: '>= 18.0.0'}
     hasBin: true
     peerDependencies:
-      svelte: ^4.0.0 || ^5.0.0-next.0
-      typescript: ^5.0.0 || ^6.0.0
+      svelte: ^4.0.0 || ^5.0.0
+      typescript: ^5.0.0 || ^6.0.0 || ^7.1.0
 
   svelte-dnd-action@0.9.80:
     resolution: {integrity: sha512-GweBRVBMp0F3T/e3O8EZoukRbbi+NhYlOghn5cE69CFmkDH1AuY0P/FklTlQxAfWw+SUkSm+iZyvYaRljgKUOA==}
@@ -2625,7 +2625,7 @@ snapshots:
     optionalDependencies:
       typescript: 6.0.3
 
-  '@sveltejs/load-config@0.2.3': {}
+  '@sveltejs/load-config@0.2.4': {}
 
   '@sveltejs/vite-plugin-svelte@7.3.1(svelte@5.57.2)(vite@8.3.5(@types/node@24.19.2)(jiti@2.7.0))':
     dependencies:
@@ -3642,10 +3642,10 @@ snapshots:
   superstruct@2.0.2:
     optional: true
 
-  svelte-check@4.7.7(picomatch@4.0.7)(svelte@5.57.2)(typescript@6.0.3):
+  svelte-check@4.8.1(picomatch@4.0.7)(svelte@5.57.2)(typescript@6.0.3):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
-      '@sveltejs/load-config': 0.2.3
+      '@sveltejs/load-config': 0.2.4
       chokidar: 4.0.3
       fdir: 6.5.0(picomatch@4.0.7)
       picocolors: 1.1.1
