@@ -1,4 +1,4 @@
-//! App shell: window frame, title bar, navigation rail, the content card, and the Workspace
+//! App shell: window frame, title bar (with the Active-workspace indicator), the content card, and the Workspace
 //! sidebar's slot and slide. Mirrors `routes/+layout.svelte`; read-only.
 //!
 //! Feature areas render through their own modules:
@@ -16,10 +16,10 @@ use gpui_kit::base::{transition, RoundedFrameCover, Transition};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::component::{Disableable, Icon, Selectable, Sizable, TitleBar, WindowExt as _};
+use gpui_kit::component::{Disableable, Icon, Sizable, TitleBar, WindowExt as _};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use tuxedo_core::WorkspaceSnapshot;
+use tuxedo_core::WorkspaceColor;
 
 use crate::command_queue::OutcomeKind;
 use crate::model::{SessionModel, SessionState};
@@ -30,7 +30,6 @@ use list_view::ListView;
 use sidebar::WorkspaceSidebar;
 
 const TOOLBAR_HEIGHT: f32 = 40.;
-const RAIL_WIDTH: f32 = 56.;
 /// The sidebar's open/close slide (Electron's `duration-200 ease-linear`).
 const SIDEBAR_TRANSITION: Duration = Duration::from_millis(200);
 /// The content card's radius (`rounded-xl`).
@@ -462,7 +461,6 @@ impl Render for TuxedoApp {
         );
         let root = self.menu_handlers(v_flex(), window, cx);
         let model = self.session.read(cx);
-        let selected = model.selected();
         let restored = !matches!(model.state(), SessionState::Restoring);
         // Mounted even when closed, so its scroll state survives a close and reopen. At width 0
         // the slot's clip leaves it nothing to paint or hit-test.
@@ -491,18 +489,15 @@ impl Render for TuxedoApp {
             .bg(hex(p.window_background))
             .text_color(hex(p.foreground))
             .font_family(theme::UI_FONT)
-            .child(self.render_title_bar(selected.is_some(), model.undo_label(), p, cx))
+            .child(self.render_title_bar(indicator(model), model.undo_label(), p, cx))
             .child(
-                // Plain rows (not `h_flex`, which centers) so the rail and inset span the height.
+                // A plain row (not `h_flex`, which centers) so the inset card spans the height.
                 div()
                     .flex()
                     .flex_1()
                     .min_h_0()
                     .min_w_0()
                     .overflow_hidden()
-                    .when_some(selected, |row, selected| {
-                        row.child(render_rail(selected, model.pending(), p))
-                    })
                     .child(
                         // A block frame (no `flex`): `RoundedFrameCover` sits after the content
                         // and positions itself by moving up one frame height.
@@ -548,12 +543,13 @@ impl Render for TuxedoApp {
 impl TuxedoApp {
     fn render_title_bar(
         &self,
-        shows_workspace: bool,
+        indicator: Option<Indicator>,
         undo_label: Option<&str>,
         p: &Palette,
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let undo_tooltip = format!("{} (⌘Z)", undo_label.unwrap_or("Undo last change"));
+        let shows_workspace = indicator.is_some();
         TitleBar::new()
             .h(px(TOOLBAR_HEIGHT))
             .bg(hex(p.window_background))
@@ -584,6 +580,9 @@ impl TuxedoApp {
                                     this.session.update(cx, |model, cx| model.undo(cx));
                                 })),
                         )
+                    })
+                    .when_some(indicator, |bar, indicator| {
+                        bar.child(render_indicator(indicator, p, cx))
                     })
                     .when(!shows_workspace, |bar| {
                         bar.child(
@@ -649,52 +648,58 @@ fn present_outcomes(session: &Entity<SessionModel>, window: &mut Window, cx: &mu
     }
 }
 
-fn render_rail(
-    selected: &WorkspaceSnapshot,
-    pending: Option<&str>,
+/// The title bar's Active-workspace indicator: its Workspace color and name, or the Workspace
+/// being opened while a switch is pending.
+struct Indicator {
+    color: WorkspaceColor,
+    name: SharedString,
+    opening: Option<SharedString>,
+}
+
+/// Opens the Workspace switcher, like Cmd-P.
+fn render_indicator(
+    indicator: Indicator,
     p: &Palette,
+    cx: &Context<TuxedoApp>,
 ) -> impl IntoElement {
-    let badge = Some(&selected.workspace).map(|workspace| {
-        let (bg, fg) = p.workspace(workspace.color);
-        let initial = if pending.is_some() {
-            "…".to_owned()
-        } else {
-            workspace
-                .name
-                .trim()
-                .chars()
-                .next()
-                .map(|c| c.to_uppercase().to_string())
-                .unwrap_or_else(|| "?".into())
-        };
-        div()
-            .size_9()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(10.))
-            .bg(bg)
-            .text_color(fg)
-            .text_sm()
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(initial)
-    });
-    v_flex()
-        .w(px(RAIL_WIDTH))
-        .flex_shrink_0()
-        .items_center()
-        .gap_2()
-        .py_3()
-        .children(badge)
-        .child(div().mx_2().w_8().border_t_1().border_color(hex(p.border)))
+    let (dot, _) = p.workspace(indicator.color);
+    let label = indicator.opening.unwrap_or(indicator.name);
+    Button::new("workspace-indicator")
+        .ghost()
+        .small()
+        .ml_1()
+        .tooltip("Switch workspace (⌘P)")
         .child(
-            Button::new("view-list")
-                .ghost()
-                .large()
-                .selected(true)
-                .icon(Icon::new(IconName::List))
-                .tooltip("List view"),
+            h_flex()
+                .gap_2()
+                .max_w(px(280.))
+                .text_sm()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(hex(p.foreground))
+                .child(div().size_2().flex_shrink_0().rounded_full().bg(dot))
+                .child(div().min_w_0().truncate().child(label))
+                .child(
+                    Icon::new(IconName::ChevronsUpDown)
+                        .size_3()
+                        .text_color(hex(p.muted_foreground)),
+                ),
         )
+        .on_click(cx.listener(|this, _, window, cx| {
+            workspace_switcher::open(this.session.clone(), window, cx)
+        }))
+}
+
+fn indicator(model: &SessionModel) -> Option<Indicator> {
+    let workspace = &model.selected()?.workspace;
+    let opening = model.pending().map(|id| {
+        let name = model.workspaces().iter().find(|w| w.id == id);
+        format!("Opening {}…", name.map_or("Workspace", |w| w.name.as_str())).into()
+    });
+    Some(Indicator {
+        color: workspace.color,
+        name: workspace.name.clone().into(),
+        opening,
+    })
 }
 
 #[cfg(test)]
