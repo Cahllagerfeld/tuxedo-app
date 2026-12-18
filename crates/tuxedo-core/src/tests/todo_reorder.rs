@@ -109,6 +109,14 @@ fn displayed_items_move_among_their_positions_and_undo_restores_the_file() {
         ("A\nB\nC\n", &[1, 2, 3], 3, 1, "A\nC\nB\n"),
         // A BOM stays at the start of the file.
         ("\u{feff}A\r\nB", &[1, 2], 2, 0, "\u{feff}B\r\nA"),
+        // Only that one BOM: a U+FEFF anywhere else is line text and moves with its line.
+        (
+            "\u{feff}\u{feff}A\n\u{feff}B\n",
+            &[1, 2],
+            2,
+            0,
+            "\u{feff}\u{feff}B\n\u{feff}A\n",
+        ),
     ];
     for &(initial, displayed, line, to, expected) in cases {
         let mut f = Fixture::new(initial);

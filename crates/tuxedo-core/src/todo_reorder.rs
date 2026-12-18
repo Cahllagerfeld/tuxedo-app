@@ -37,10 +37,19 @@ impl ReorderChange {
 /// into those lines' positions in file order; every other line, each line ending, and a leading
 /// BOM stay where they are.
 fn reorder_lines(file: &TodoFile, order: &[u32]) -> Result<String, &'static str> {
+    // One BOM at the start of the file belongs to the file, not to line 1's Todo item.
+    let bom = file.has_bom();
+    fn without(bom: bool, line: u32, raw: &str) -> &str {
+        match bom && line == 1 {
+            true => &raw[BOM.len_utf8()..],
+            false => raw,
+        }
+    }
+    let text = |line: u32, raw| without(bom, line, raw);
     let items: HashMap<u32, &str> = file
         .items
         .iter()
-        .map(|item| (item.line_number, item.raw.as_str()))
+        .map(|item| (item.line_number, text(item.line_number, &item.raw)))
         .collect();
     let mut positions = order.to_vec();
     positions.sort_unstable();
@@ -51,19 +60,15 @@ fn reorder_lines(file: &TodoFile, order: &[u32]) -> Result<String, &'static str>
     let moved: HashMap<u32, &str> = positions
         .iter()
         .zip(order)
-        .map(|(&position, line)| (position, items[line].trim_start_matches(BOM)))
+        .map(|(&position, line)| (position, items[line]))
         .collect();
     let mut out = String::with_capacity(file.source.len());
+    if bom {
+        out.push(BOM);
+    }
     for line in &file.lines {
-        match moved.get(&line.line_number) {
-            Some(text) => {
-                if line.text.starts_with(BOM) {
-                    out.push(BOM);
-                }
-                out.push_str(text);
-            }
-            None => out.push_str(&line.text),
-        }
+        let kept = || text(line.line_number, &line.text);
+        out.push_str(moved.get(&line.line_number).copied().unwrap_or_else(kept));
         out.push_str(ending_str(line.ending));
     }
     Ok(out)
