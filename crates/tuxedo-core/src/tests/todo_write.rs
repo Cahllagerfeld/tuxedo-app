@@ -179,32 +179,7 @@ fn reopening_removes_only_the_marker_and_completion_date() {
             "\u{feff}x 2026-01-01 Buy milk\nSecond",
             "\u{feff}Buy milk\nSecond",
         ),
-    ] {
-        let mut f = Fixture::new(initial);
-        assert_eq!(
-            f.set_completion(1, false, COMPLETION_DAY),
-            applied(),
-            "{initial}"
-        );
-        assert_eq!(f.disk(), expected, "{initial}");
-    }
-}
-
-#[test]
-fn completion_prepends_its_marker_before_indented_content() {
-    for initial in ["  (A) Call Mom", "\tBuy milk", "  x 2026-01-01 Buy milk"] {
-        let mut f = Fixture::new(&format!("{initial}\r\nOther"));
-        assert_eq!(f.set_completion(1, true, COMPLETION_DAY), applied());
-        assert_eq!(f.disk(), format!("x 2030-01-02 {initial}\r\nOther"));
-        assert!(f.items()[0].completed && f.items()[0].priority.is_none());
-        assert_eq!(f.set_completion(1, false, COMPLETION_DAY), applied());
-        assert_eq!(f.disk(), format!("{initial}\r\nOther"));
-    }
-}
-
-#[test]
-fn reopening_restores_only_valid_priority_metadata() {
-    for (initial, expected) in [
+        // Only valid, unambiguous priority metadata comes back as a Priority.
         (
             "x 2026-01-01 2025-12-31 Buy milk pri:B",
             "(B) 2025-12-31 Buy milk",
@@ -225,6 +200,18 @@ fn reopening_restores_only_valid_priority_metadata() {
             "{initial}"
         );
         assert_eq!(f.disk(), expected, "{initial}");
+    }
+}
+
+#[test]
+fn completion_prepends_its_marker_before_indented_content() {
+    for initial in ["  (A) Call Mom", "\tBuy milk", "  x 2026-01-01 Buy milk"] {
+        let mut f = Fixture::new(&format!("{initial}\r\nOther"));
+        assert_eq!(f.set_completion(1, true, COMPLETION_DAY), applied());
+        assert_eq!(f.disk(), format!("x 2030-01-02 {initial}\r\nOther"));
+        assert!(f.items()[0].completed && f.items()[0].priority.is_none());
+        assert_eq!(f.set_completion(1, false, COMPLETION_DAY), applied());
+        assert_eq!(f.disk(), format!("{initial}\r\nOther"));
     }
 }
 
