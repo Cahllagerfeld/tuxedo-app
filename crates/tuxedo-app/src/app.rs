@@ -970,6 +970,10 @@ mod tests {
             session.read_with(cx, |m, _| m.selected().map(|s| s.workspace.id.clone()))
         };
         assert_eq!(selected(cx).as_deref(), Some(A));
+        let open_row = cx
+            .debug_bounds("workspace-row-2")
+            .expect("row C is rendered")
+            .center();
 
         // The toggle's frame starts the transition; later frames sample it at the advanced clock.
         app.update(cx, |app, cx| app.set_sidebar_open(false, cx));
@@ -988,10 +992,18 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(selected(cx).as_deref(), Some(A));
 
-        // Let it finish closing.
+        // Closed, row C is off screen and a click where it stood does not select it.
         cx.executor().advance_clock(SIDEBAR_TRANSITION);
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
+        let row = cx.debug_bounds("workspace-row-2");
+        assert!(
+            row.is_none_or(|row| row.right() <= px(0.)),
+            "row C is off screen: {row:?}"
+        );
+        cx.simulate_click(open_row, Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(selected(cx).as_deref(), Some(A));
 
         // Reopened, the same row responds again.
         app.update(cx, |app, cx| app.set_sidebar_open(true, cx));
