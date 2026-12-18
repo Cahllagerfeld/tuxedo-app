@@ -98,5 +98,8 @@ Press Cmd-B to slide the sidebar closed and open again; View > Toggle Sidebar do
 Press Shift-Cmd-N to start creating a Workspace, or Shift-Cmd-S with a Query typed to save it as a view +TuxedoApp @review
 Turn Show deferred on and off from the View menu; its check mark follows the toolbar toggle +TuxedoApp @review
 Put the row cursor here and use Item > Complete/Reopen and Item > Edit; both are disabled while a row is edited +TuxedoApp @review
+Put the row cursor here and use Item > Move Up and Move Down; Group by Due and both turn disabled +TuxedoApp @review
+Put the row cursor here and choose Item > Delete…, then Cancel: the menu asks first, like Backspace in the list +TuxedoApp @review
+Edit this row and press Backspace: it deletes text only and never asks to delete the Todo item +TuxedoApp @review
 Edit this row and type x, e, n and spaces: they stay text and never complete, edit or quick add +TuxedoApp @review
 Search the Help menu for Quick Add to find it in the File menu with its shortcut +TuxedoApp @review

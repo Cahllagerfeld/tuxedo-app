@@ -50,6 +50,9 @@ actions!(
         SwitchWorkspace,
         CompleteItem,
         EditItem,
+        DeleteItem,
+        MoveItemUp,
+        MoveItemDown,
     ]
 );
 
@@ -68,6 +71,10 @@ struct ItemEntry {
     menu: Box<dyn Action>,
     row: Box<dyn Action>,
     label_key: KeyBinding,
+    /// Starts a new group: a separator goes before it.
+    new_group: bool,
+    /// Applies only while rows can move: Sort File, Group None.
+    reorders: bool,
 }
 
 impl ItemEntry {
@@ -82,6 +89,22 @@ impl ItemEntry {
             menu: menu.boxed_clone(),
             row: row.boxed_clone(),
             label_key: KeyBinding::new(key, menu, Some(MENU_ONLY)),
+            new_group: false,
+            reorders: false,
+        }
+    }
+
+    fn new_group(self) -> Self {
+        Self {
+            new_group: true,
+            ..self
+        }
+    }
+
+    fn reorders(self) -> Self {
+        Self {
+            reorders: true,
+            ..self
         }
     }
 }
@@ -97,6 +120,17 @@ fn item_menu() -> Vec<ItemEntry> {
     vec![
         ItemEntry::new("Complete/Reopen", CompleteItem, row_editor::ToggleRow, "x"),
         ItemEntry::new("Edit", EditItem, row_editor::EditRow, "e"),
+        ItemEntry::new("Move Up", MoveItemUp, row_editor::MoveRowUp, "alt-up")
+            .new_group()
+            .reorders(),
+        ItemEntry::new(
+            "Move Down",
+            MoveItemDown,
+            row_editor::MoveRowDown,
+            "alt-down",
+        )
+        .reorders(),
+        ItemEntry::new("Delete…", DeleteItem, row_editor::DeleteRow, "backspace").new_group(),
     ]
 }
 
@@ -150,12 +184,15 @@ impl MenuState {
     /// menu's search. A menu item is enabled while its action has a handler on the focus path
     /// (see `TuxedoApp::render`).
     fn menus(&self) -> Vec<Menu> {
-        let item_actions = item_menu().into_iter().map(|entry| MenuItem::Action {
-            name: entry.label.into(),
-            action: entry.menu,
-            os_action: None,
-            checked: false,
-            disabled: false,
+        let item_actions = item_menu().into_iter().flat_map(|entry| {
+            let separator = entry.new_group.then(MenuItem::separator);
+            separator.into_iter().chain([MenuItem::Action {
+                name: entry.label.into(),
+                action: entry.menu,
+                os_action: None,
+                checked: false,
+                disabled: false,
+            }])
         });
         let workspaces = self
             .workspaces
@@ -340,6 +377,7 @@ impl TuxedoApp {
         });
         let can_switch = restored && !model.workspaces().is_empty();
         let item_menu_applies = self.list_view.item_menu_applies(window);
+        let reorderable = selected.is_some_and(|s| self.list_view.file_order(s));
         // A valid catalogue, possibly empty; not while restoring or when it is unavailable.
         let ready = matches!(model.state(), SessionState::Ready(_));
         // Quick add stays out of text fields, from the keyboard and from the menu.
@@ -399,7 +437,9 @@ impl TuxedoApp {
             }))
         })
         .when(item_menu_applies, |root| {
-            item_menu().into_iter().fold(root, |root, entry| {
+            let entries = item_menu().into_iter();
+            let entries = entries.filter(|entry| reorderable || !entry.reorders);
+            entries.fold(root, |root, entry| {
                 let row = entry.row;
                 // The list has focus, so the row action reaches its handler there.
                 root.on_boxed_action(&*entry.menu, move |_, window, cx| {
@@ -1012,15 +1052,21 @@ mod tests {
         let (app, todo, cx) = rooted_app("item-menu", "One\nTwo\n", cx);
         // The menu bar enables an item while its action is available on the focus path; a
         // disabled item's key equivalent takes no key.
+        // Complete/Reopen, Edit, Move Up, Move Down, Delete…
         let applies = |cx: &mut gpui::VisualTestContext| {
             cx.update(|window, cx| {
-                (
-                    window.is_action_available(&super::CompleteItem, cx),
-                    window.is_action_available(&super::EditItem, cx),
-                )
+                [
+                    &super::CompleteItem as &dyn gpui::Action,
+                    &super::EditItem,
+                    &super::MoveItemUp,
+                    &super::MoveItemDown,
+                    &super::DeleteItem,
+                ]
+                .map(|action| window.is_action_available(action, cx))
             })
         };
-        assert_eq!(applies(cx), (false, false), "nothing has focus");
+        const NONE: [bool; 5] = [false; 5];
+        assert_eq!(applies(cx), NONE, "nothing has focus");
         let available = |action: &dyn gpui::Action, cx: &mut gpui::VisualTestContext| {
             cx.update(|window, cx| window.is_action_available(action, cx))
         };
@@ -1028,15 +1074,42 @@ mod tests {
         let undo = edit_menu_undo();
         assert!(!available(&*undo, cx), "nothing to undo yet");
 
-        // On the focused list with the cursor on a row, Complete/Reopen and Edit apply, and the
-        // menu's actions run the row actions.
-        app.update_in(cx, |app, window, cx| {
-            window.focus(&app.list_view.list_focus, cx)
-        });
-        cx.run_until_parked();
-        assert_eq!(applies(cx), (false, false), "no row under the cursor");
+        // On the focused list with the cursor on a row, every entry applies, and the menu's
+        // actions run the row actions.
+        let focus_list = |cx: &mut gpui::VisualTestContext| {
+            app.update_in(cx, |app, window, cx| {
+                window.focus(&app.list_view.list_focus, cx)
+            });
+            cx.run_until_parked();
+        };
+        focus_list(cx);
+        assert_eq!(applies(cx), NONE, "no row under the cursor");
         cx.simulate_keystrokes("down");
-        assert_eq!(applies(cx), (true, true));
+        assert_eq!(applies(cx), [true; 5]);
+        cx.dispatch_action(super::MoveItemDown);
+        cx.run_until_parked();
+        assert_eq!(std::fs::read_to_string(&todo).unwrap(), "Two\nOne\n");
+        cx.dispatch_action(super::MoveItemUp);
+        cx.run_until_parked();
+        assert_eq!(std::fs::read_to_string(&todo).unwrap(), "One\nTwo\n");
+        // Delete… asks first.
+        cx.dispatch_action(super::DeleteItem);
+        cx.run_until_parked();
+        assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+        cx.simulate_keystrokes("escape");
+        assert_eq!(std::fs::read_to_string(&todo).unwrap(), "One\nTwo\n");
+
+        // Grouped, rows cannot move: Move Up and Move Down are disabled.
+        let group = |grouped: bool, cx: &mut gpui::VisualTestContext| {
+            app.update_in(cx, |app, window, cx| {
+                ListView::apply_for_test(app, FilterEdit::Grouped(grouped), window, cx)
+            });
+            focus_list(cx);
+        };
+        group(true, cx);
+        assert_eq!(applies(cx), [true, true, false, false, true]);
+        group(false, cx);
+        assert_eq!(applies(cx), [true; 5]);
         cx.dispatch_action(super::CompleteItem);
         cx.run_until_parked();
         let first = std::fs::read_to_string(&todo).unwrap();
@@ -1046,24 +1119,27 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(std::fs::read_to_string(&todo).unwrap(), "One\nTwo\n");
 
-        // While a row is edited (its field sits inside the list), neither applies, so bare
-        // letters reach the field.
+        // While a row is edited (its field sits inside the list), none applies, so bare letters
+        // and Backspace reach the field.
         cx.dispatch_action(super::EditItem);
         cx.run_until_parked();
         assert!(app.read_with(cx, |app, _| app.list_view.editing.is_some()));
-        assert_eq!(applies(cx), (false, false), "a row is being edited");
+        assert_eq!(applies(cx), NONE, "a row is being edited");
         cx.simulate_input("xe");
+        cx.simulate_keystrokes("backspace");
         let edited = app.read_with(cx, |app, cx| {
             let edit = app.list_view.editing.as_ref().unwrap();
             edit.field.input.read(cx).value().to_string()
         });
-        assert!(edited.ends_with("xe"), "{edited:?}");
+        assert!(edited.ends_with("Onex"), "{edited:?}");
+        assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+        assert_eq!(std::fs::read_to_string(&todo).unwrap(), "One\nTwo\n");
 
         // Quick add and the query field take them too.
         cx.simulate_keystrokes("escape cmd-n");
-        assert_eq!(applies(cx), (false, false), "quick add has focus");
+        assert_eq!(applies(cx), NONE, "quick add has focus");
         cx.simulate_keystrokes("cmd-f");
-        assert_eq!(applies(cx), (false, false), "the query has focus");
+        assert_eq!(applies(cx), NONE, "the query has focus");
 
         // Save view needs a complete Query, as the core does: `due:t` still being typed filters
         // as a prefix but cannot be saved.
