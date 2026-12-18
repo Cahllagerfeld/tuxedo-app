@@ -178,7 +178,11 @@ fn preserves_source_lines_endings_and_bom() {
     // A completed first item behind a BOM is completed; a BOM alone is an empty file; only one
     // leading U+FEFF is the BOM, and any other stays text.
     for (text, raws, completed) in [
-        ("\u{feff}x 2026-01-01 Done\n", &["x 2026-01-01 Done"][..], &[true][..]),
+        (
+            "\u{feff}x 2026-01-01 Done\n",
+            &["x 2026-01-01 Done"][..],
+            &[true][..],
+        ),
         ("\u{feff}", &[], &[]),
         ("\u{feff}\n", &[], &[]),
         ("\u{feff}\u{feff}Text", &["\u{feff}Text"], &[false]),

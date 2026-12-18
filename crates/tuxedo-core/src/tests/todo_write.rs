@@ -175,7 +175,10 @@ fn reopening_removes_only_the_marker_and_completion_date() {
         ("x 2020-01-01\tBuy milk\r\nSecond", "Buy milk\r\nSecond"),
         ("x 2029-12-01 Legacy", "Legacy"),
         // Behind a BOM the first item is still completed, and the BOM stays first.
-        ("\u{feff}x 2026-01-01 Buy milk\nSecond", "\u{feff}Buy milk\nSecond"),
+        (
+            "\u{feff}x 2026-01-01 Buy milk\nSecond",
+            "\u{feff}Buy milk\nSecond",
+        ),
     ] {
         let mut f = Fixture::new(initial);
         assert_eq!(
