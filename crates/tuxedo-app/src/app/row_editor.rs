@@ -223,7 +223,8 @@ impl ListView {
     /// a click elsewhere, or invalidated): drops the session with its input, subscriptions, and
     /// reply. Once focus has settled, the list takes focus back when the removed input still
     /// holds it, or after a keyboard exit that left nothing focused (a click elsewhere or a
-    /// dialog opened meanwhile keeps its focus), and gpui-component's registration of the
+    /// dialog opened meanwhile keeps its focus); the app root takes it instead when the list
+    /// is not shown (the Todo file vanished). Then gpui-component's registration of the
     /// removed input is released.
     pub(super) fn end_edit(&mut self, exit: EditExit, cx: &mut Context<TuxedoApp>) {
         let Some(edit) = self.editing.take() else {
@@ -231,7 +232,7 @@ impl ListView {
         };
         let input_focus = edit.field.input.read(cx).focus_handle(cx);
         drop(edit);
-        let (list, window) = (self.list_focus.clone(), self.window);
+        let (list, window, app) = (self.list_focus.clone(), self.window, cx.weak_entity());
         cx.defer(move |cx| {
             window
                 .update(cx, |_, window, cx| {
@@ -239,7 +240,13 @@ impl ListView {
                     // meanwhile keeps its focus.
                     let unfocused = exit == EditExit::Keyboard && window.focused(cx).is_none();
                     if unfocused || input_focus.is_focused(window) {
-                        window.focus(&list, cx);
+                        // Decided from the session, not the frame: this runs before the frame
+                        // that drops a vanished list.
+                        let root = app.upgrade().map(|app| app.read(cx)).and_then(|app| {
+                            (!ListView::shows_list(app.session.read(cx)))
+                                .then(|| app.focus_handle.clone())
+                        });
+                        window.focus(root.as_ref().unwrap_or(&list), cx);
                     }
                     window.focused_input(cx);
                 })

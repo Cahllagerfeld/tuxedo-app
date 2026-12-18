@@ -895,6 +895,12 @@ impl ListView {
             .into_any_element()
     }
 
+    /// Whether `render` shows the list (its focus target included): a ready session with a
+    /// Workspace selected.
+    pub(super) fn shows_list(model: &SessionModel) -> bool {
+        matches!(model.state(), SessionState::Ready(_)) && model.selected().is_some()
+    }
+
     pub(super) fn render(
         &self,
         session: &Entity<SessionModel>,
@@ -1503,6 +1509,13 @@ mod tests {
         assert_eq!(text(cx), "Held line");
     }
 
+    /// Advances the test clock by `ms` and runs what became due.
+    fn wait(ms: u64, cx: &mut VisualTestContext) {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.run_until_parked();
+    }
+
     fn double_click(position: Point<Pixels>, cx: &mut VisualTestContext) {
         for click_count in [1, 2] {
             let (button, modifiers) = (MouseButton::Left, Modifiers::default());
@@ -1528,7 +1541,7 @@ mod tests {
         // Enough rows that the list virtualizes and scrolls.
         let filler: String = (3..=60).map(|n| format!("Filler {n}\r\n")).collect();
         let initial = format!("First\r\nSecond\r\n{filler}");
-        let (app, todo, cx) = app_window("row-edit", &initial, cx);
+        let (app, todo, watches, cx) = observed_app_window("row-edit", &initial, cx);
         let disk = || std::fs::read_to_string(&todo).unwrap();
         let editing = |cx: &mut VisualTestContext| {
             app.read_with(cx, |app, cx| {
@@ -1659,6 +1672,33 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(editing(cx), None);
         assert!(disk().starts_with("First\r\n"));
+
+        // Scrolled out of view when the Todo file vanishes, the edit ends with the list it
+        // would give focus back to: the app root takes focus, so app shortcuts keep working.
+        let scroll = |dy: f32, cx: &mut VisualTestContext| {
+            cx.simulate_event(ScrollEvent {
+                position,
+                delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
+                ..Default::default()
+            });
+            cx.run_until_parked();
+        };
+        scroll(1500., cx);
+        double_click(row_point(0, cx), cx);
+        scroll(-1500., cx);
+        assert!(cx.debug_bounds("todo-edit-row").is_none(), "scrolled out");
+        assert!(editing(cx).is_some());
+        std::fs::remove_file(&todo).unwrap();
+        for _ in 0..2 {
+            let _ = watches.lock().unwrap()[0].1.try_send(());
+            wait(DEBOUNCE.as_millis() as u64, cx);
+        }
+        let shown = app.read_with(cx, |app, cx| app.session.read(cx).selected().is_some());
+        assert!(!shown, "the Empty state");
+        assert_eq!(editing(cx), None);
+        wait(1000, cx);
+        let root_focused = app.update_in(cx, |app, window, _| app.focus_handle.is_focused(window));
+        assert!(root_focused, "the app root holds focus");
     }
 
     #[gpui_kit::test]
@@ -1764,11 +1804,6 @@ mod tests {
 
         // Two deletions in a row: the first dialog's wait for focus never acts while the
         // second dialog closes, which hands focus back to the list itself.
-        let wait = |ms: u64, cx: &mut VisualTestContext| {
-            cx.executor()
-                .advance_clock(std::time::Duration::from_millis(ms));
-            cx.run_until_parked();
-        };
         let list_focused = |cx: &mut VisualTestContext| {
             app.update_in(cx, |app, window, _| {
                 app.list_view.list_focus.is_focused(window)
