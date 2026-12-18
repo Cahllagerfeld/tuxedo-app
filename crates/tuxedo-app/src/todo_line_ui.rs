@@ -255,7 +255,7 @@ impl LineField {
         }
         let state = self.input.read(cx);
         let text = state.value();
-        let caret = state.cursor();
+        let caret = text.floor_char_boundary(state.cursor());
         let word = line_word_at(&text, caret)?;
         let offered = suggestions(&text[word.start..caret], facets, today);
         (!offered.is_empty()).then_some((word, offered))
@@ -353,7 +353,7 @@ impl LineField {
         });
         self.completion.edited();
         let text = self.text(cx);
-        let caret = self.input.read(cx).cursor();
+        let caret = text.floor_char_boundary(self.input.read(cx).cursor());
         self.accepted = (caret == text.len() && text.ends_with(' ')).then_some(text);
     }
 }

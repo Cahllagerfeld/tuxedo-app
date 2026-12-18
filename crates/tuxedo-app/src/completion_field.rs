@@ -8,7 +8,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::base::Popup;
-use gpui_kit::component::input::{Enter, Escape, IndentInline, MoveDown, MoveUp};
+use gpui_kit::component::input::{Enter, Escape, IndentInline, MoveDown, MoveUp, Redo, Undo};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -89,6 +89,16 @@ impl Completion {
         self.highlight = Some((word, next));
         None
     }
+}
+
+/// While `held`, the field's Undo and Redo stop here, from the keyboard and the Edit menu
+/// alike: its validator holds the submitted text, which a replayed history step would bypass.
+pub fn hold_history(element: Div, held: bool) -> Div {
+    element.when(held, |element| {
+        element
+            .capture_action(|_: &Undo, _, cx| cx.stop_propagation())
+            .capture_action(|_: &Redo, _, cx| cx.stop_propagation())
+    })
 }
 
 /// Wraps a field so an open panel sees Up, Down, Enter, Tab, and Escape before the field does.

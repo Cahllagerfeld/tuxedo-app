@@ -643,7 +643,7 @@ impl RowEdit {
             p,
         );
         let field = completion_field::capture_keys(
-            div().flex_1().min_w_0().child(field),
+            completion_field::hold_history(div().flex_1().min_w_0().child(field), self.saving),
             app.clone(),
             |app: &mut TuxedoApp, key, window, cx| {
                 ListView::on_line_key(app, LineKind::Row, key, window, cx)

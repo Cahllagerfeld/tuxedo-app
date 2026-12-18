@@ -467,6 +467,16 @@ impl SessionModel {
             #[cfg(test)]
             Command::Held => Ok(cx.spawn(async |_, _| std::future::pending::<()>().await)),
             #[cfg(test)]
+            Command::HeldUntil(release) => Ok(cx.spawn(async move |this, cx| {
+                let _ = release.0.recv().await;
+                this.update(cx, |model, cx| {
+                    model.commands.accept();
+                    model.run_next(cx);
+                    cx.notify();
+                })
+                .ok();
+            })),
+            #[cfg(test)]
             Command::Scripted(accepted) => Ok(self.run(
                 move || Ok(accepted),
                 |_, result: Result<Accepted, CoreError>| result.unwrap(),

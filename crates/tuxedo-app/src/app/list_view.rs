@@ -623,7 +623,7 @@ impl ListView {
             return None;
         }
         let text = state.value();
-        let caret = state.cursor();
+        let caret = text.floor_char_boundary(state.cursor());
         let word = query_word_at(&text, caret)?;
         let offered = query_ui::suggestions(&text[word.start..caret], &self.projection);
         (!offered.is_empty()).then_some((word, offered))
@@ -798,7 +798,7 @@ impl ListView {
             p,
         );
         let field = completion_field::capture_keys(
-            div().flex_1().min_w_0().child(field),
+            completion_field::hold_history(div().flex_1().min_w_0().child(field), saving),
             cx.entity().downgrade(),
             |app: &mut TuxedoApp, key, window, cx| {
                 ListView::on_line_key(app, LineKind::QuickAdd, key, window, cx)
@@ -1317,9 +1317,9 @@ fn alert(title: &'static str, description: &str, p: &Palette) -> AnyElement {
 mod tests {
     // Explicit imports: a glob of gpui would shadow the built-in `#[test]` the macro expands to.
     use gpui_kit::{
-        point, px, AppContext as _, Entity, EntityInputHandler as _, Modifiers, MouseButton,
-        MouseDownEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext,
-        VisualTestContext,
+        point, px, AppContext as _, ClipboardItem, Entity, EntityInputHandler as _, Modifiers,
+        MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent,
+        TestAppContext, VisualTestContext,
     };
     use tuxedo_core::{CompletionView, TodoSortOrder};
 
@@ -1330,7 +1330,7 @@ mod tests {
     use gpui_kit::component::dialog::ANIMATION_DURATION;
 
     use super::super::TuxedoApp;
-    use crate::command_queue::Command;
+    use crate::command_queue::{Command, Release};
     use crate::model::tests::catalogue;
     use crate::model::SessionModel;
     use crate::todo_commands::local_today;
@@ -1438,11 +1438,36 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(text(cx), draft);
 
+        // While a save waits behind another command, Undo and Redo stop at the field: a
+        // replayed step would bypass the held text, and could leave the caret inside a
+        // character. Once the save is refused, the draft and its history are intact.
+        let session = app.read_with(cx, |app, _| app.session.clone());
+        cx.simulate_keystrokes("cmd-a backspace");
+        cx.simulate_input("a");
+        cx.write_to_clipboard(ClipboardItem::new_string("é".into()));
+        cx.simulate_keystrokes("cmd-a cmd-v");
+        assert_eq!(text(cx), "é");
+        let (release, held) = async_channel::bounded(1);
+        session.update(cx, |model, cx| {
+            model.enqueue(Command::HeldUntil(Release(held)), cx)
+        });
+        let outside = format!("{}Outside again\n", std::fs::read_to_string(&todo).unwrap());
+        std::fs::write(&todo, &outside).unwrap();
+        cx.simulate_keystrokes("enter");
+        cx.simulate_keystrokes("cmd-z cmd-shift-z cmd-z");
+        assert_eq!(text(cx), "é");
+        release.try_send(()).unwrap();
+        cx.run_until_parked();
+        assert_eq!(std::fs::read_to_string(&todo).unwrap(), outside);
+        assert_eq!(text(cx), "é");
+        cx.simulate_keystrokes("cmd-z");
+        cx.run_until_parked();
+        assert_eq!(text(cx), "a");
+
         // While the save waits behind another command the line holds its text, so its reply
         // can never clear text typed after submitting.
         cx.simulate_keystrokes("cmd-a backspace");
         cx.simulate_input("Held line");
-        let session = app.read_with(cx, |app, _| app.session.clone());
         session.update(cx, |model, cx| model.enqueue(Command::Held, cx));
         cx.simulate_keystrokes("enter");
         cx.simulate_input(" more");

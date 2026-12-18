@@ -33,7 +33,25 @@ pub enum Command {
     /// Test-only: a command whose background step never finishes.
     #[cfg(test)]
     Held,
+    /// Test-only: a command that holds the queue until its channel delivers or closes.
+    #[cfg(test)]
+    HeldUntil(Release),
 }
+
+/// Test-only: what releases a `Command::HeldUntil`; equal to another for the same channel.
+#[cfg(test)]
+#[derive(Debug, Clone)]
+pub struct Release(pub async_channel::Receiver<()>);
+
+#[cfg(test)]
+impl PartialEq for Release {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.same_channel(&other.0)
+    }
+}
+
+#[cfg(test)]
+impl Eq for Release {}
 
 impl Command {
     /// A short name for diagnostics, such as a quit that timed out.
@@ -57,7 +75,7 @@ impl Command {
             #[cfg(test)]
             Command::Scripted(_) => "scripted",
             #[cfg(test)]
-            Command::Held => "held",
+            Command::Held | Command::HeldUntil(_) => "held",
         }
     }
 }
