@@ -2,9 +2,9 @@
 //! status bar. Rows themselves render in `todo_row`.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::Icon;
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, Icon, WindowExt as _};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::ops::Range;
@@ -29,8 +29,8 @@ use crate::todo_projection::{locale_compare, Row, TodoProjection};
 use crate::todo_row::{self, ROW_HEIGHT};
 
 use super::row_editor::{
-    self, CursorDown, CursorUp, EditContext, EditLine, EditRow, Guards, LineKind, RowEdit,
-    ToggleRow,
+    self, CursorDown, CursorUp, DeleteRow, EditContext, EditLine, EditRow, Guards, LineKind,
+    RowEdit, ToggleRow,
 };
 
 /// Below this window width the query bar drops its shortcut hint and button label, so the
@@ -62,6 +62,8 @@ pub(super) struct ListView {
     pub(super) cursor_line: Option<u32>,
     /// Each Todo item's physical line, by item index, for the cursor's identity.
     pub(super) item_lines: Rc<[u32]>,
+    /// A confirmed deletion's row and the reply that says when it is saved.
+    deleting: Option<(usize, Reply)>,
     pub(super) guards: Guards,
     /// The fields live in the window; set them there when an edit elsewhere changes them.
     pub(super) window: AnyWindowHandle,
@@ -136,6 +138,7 @@ impl ListView {
             cursor: None,
             cursor_line: None,
             item_lines: Rc::from([]),
+            deleting: None,
             guards: Guards::default(),
             window: window.window_handle(),
             _subscriptions: [changed, focus, quick_changed, quick_enter],
@@ -243,6 +246,7 @@ impl ListView {
             };
             self.follow_edit(cx, context);
         }
+        self.follow_delete();
         let replied = self.quick_add.reply.as_ref().and_then(Reply::get);
         let Some(replied) = replied else {
             return;
@@ -259,6 +263,76 @@ impl ListView {
                     })
                     .ok();
             });
+        }
+    }
+
+    /// Delete / Backspace: asks before deleting the item under the row cursor. Confirming
+    /// runs the deletion through the command queue; a refusal shows like other Todo commands.
+    pub(super) fn confirm_delete(
+        app: &mut TuxedoApp,
+        window: &mut Window,
+        cx: &mut Context<TuxedoApp>,
+    ) {
+        let list = &app.list_view;
+        let Some(row) = list.cursor.filter(|_| list.editing.is_none()) else {
+            return;
+        };
+        let Some(Row::Item(index)) = list.projection.rows().get(row).copied() else {
+            return;
+        };
+        let model = app.session.read(cx);
+        let (Some(selected), Some(revision)) = (model.selected(), model.revision()) else {
+            return;
+        };
+        let Some(item) = selected.file.items.get(index) else {
+            return;
+        };
+        let target = todo_commands::target(selected, revision, item);
+        let description = format!(
+            "“{}” is removed from the Todo file. Undo last change (⌘Z) restores it.",
+            item.raw.trim()
+        );
+        let view = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let (view, target) = (view.clone(), target.clone());
+            alert
+                .title("Delete Todo item?")
+                .description(description.clone())
+                .ok_text("Delete Todo item")
+                .ok_variant(ButtonVariant::Danger)
+                .cancel_text("Cancel")
+                .show_cancel(true)
+                .on_ok(move |_, _, cx| {
+                    let target = target.clone();
+                    view.update(cx, |app, cx| {
+                        let reply = Reply::default();
+                        app.list_view.deleting = Some((row, reply.clone()));
+                        let command = Command::Todo(TodoCommand::Delete {
+                            targets: vec![target],
+                            reply,
+                        });
+                        app.session
+                            .update(cx, |model, cx| model.enqueue(command, cx));
+                    })
+                    .ok();
+                    true
+                })
+        });
+    }
+
+    /// Once a deletion is saved, the cursor moves on to the nearest remaining item by row: the
+    /// lines after a deleted one shifted, so its line number now names another item.
+    fn follow_delete(&mut self) {
+        let Some(replied) = self.deleting.as_ref().and_then(|(_, reply)| reply.get()) else {
+            return;
+        };
+        let Some((row, _)) = self.deleting.take() else {
+            return;
+        };
+        if matches!(replied, Replied::Applied | Replied::Uncertain) && self.cursor.is_some() {
+            self.cursor = Some(row);
+            self.cursor_line = None;
+            self.restore_cursor();
         }
     }
 
@@ -630,6 +704,11 @@ impl ListView {
                     ListView::toggle_cursor(app, cx)
                 }
             }))
+            .on_action(cx.listener(|app, _: &DeleteRow, window, cx| {
+                if app.list_view.list_focus.is_focused(window) {
+                    ListView::confirm_delete(app, window, cx)
+                }
+            }))
             .child(list)
             .into_any_element()
     }
@@ -946,7 +1025,7 @@ mod tests {
         MouseDownEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext,
         VisualTestContext,
     };
-    use tuxedo_core::CompletionView;
+    use tuxedo_core::{CompletionView, TodoSortOrder};
 
     use super::super::row_editor::LineKind;
     use super::ListView;
@@ -1228,5 +1307,51 @@ mod tests {
             (app.list_view.cursor, app.list_view.cursor_line)
         });
         assert_eq!((cursor, line), (Some(3), Some(3)), "on C, line 3");
+    }
+
+    #[gpui::test]
+    fn delete_asks_first_then_moves_the_cursor_to_the_nearest_remaining_row(
+        cx: &mut TestAppContext,
+    ) {
+        // Sorted by Due: B (line 2), C (line 3), A (line 1), D (line 4).
+        let contents = "A due:2030-01-03\nB due:2030-01-01\nC due:2030-01-02\nD due:2030-01-04\n";
+        let (app, todo, cx) = app_window("delete-row", contents, cx);
+        app.update_in(cx, |app, window, cx| {
+            ListView::apply_for_test(app, FilterEdit::Sort(TodoSortOrder::Due), window, cx);
+            window.focus(&app.list_view.list_focus, cx)
+        });
+        cx.run_until_parked();
+        let disk = || std::fs::read_to_string(&todo).unwrap();
+        cx.simulate_keystrokes("down down backspace");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert_eq!(disk(), contents, "cancelled");
+
+        cx.simulate_keystrokes("delete");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(
+            disk(),
+            "A due:2030-01-03\nB due:2030-01-01\nD due:2030-01-04\n"
+        );
+        // The lines after C shifted, so line 3 is now D: the cursor follows rows, landing on A.
+        let cursor = app.read_with(cx, |app, _| {
+            (app.list_view.cursor, app.list_view.cursor_line)
+        });
+        assert_eq!(cursor, (Some(1), Some(1)), "on A, line 1");
+        // The dialog hands focus back to the list once its exit transition ends.
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        let focused = app.update_in(cx, |app, window, _| {
+            app.list_view.list_focus.is_focused(window)
+        });
+        assert!(focused, "the list keeps the keyboard");
+
+        cx.simulate_keystrokes("cmd-z");
+        cx.run_until_parked();
+        assert_eq!(disk(), contents, "Undo last change restores it");
     }
 }

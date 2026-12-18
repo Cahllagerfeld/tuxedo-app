@@ -147,6 +147,10 @@ pub fn prepare(
             request: session.prepare_edit_line(catalogue_path, target, *line, today),
             reply: Some(reply),
         }),
+        TodoCommand::Delete { targets, reply } => Ok(TodoRequest {
+            request: session.prepare_delete(catalogue_path, &targets),
+            reply: Some(reply),
+        }),
     }
 }
 

@@ -30,7 +30,10 @@ use crate::todo_line_ui::{self, DateHelper, LineField};
 use crate::todo_projection::Row;
 use crate::todo_row::ROW_HEIGHT;
 
-actions!(todo_list, [CursorUp, CursorDown, EditRow, ToggleRow]);
+actions!(
+    todo_list,
+    [CursorUp, CursorDown, EditRow, ToggleRow, DeleteRow]
+);
 
 /// The List view's keys, active while the list (not a text field) has focus. `N` focuses quick
 /// add like Cmd-N.
@@ -43,6 +46,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("e", EditRow, LIST),
         KeyBinding::new("space", ToggleRow, LIST),
         KeyBinding::new("x", ToggleRow, LIST),
+        KeyBinding::new("backspace", DeleteRow, LIST),
+        KeyBinding::new("delete", DeleteRow, LIST),
         KeyBinding::new("n", super::QuickAdd, LIST),
     ]);
 }

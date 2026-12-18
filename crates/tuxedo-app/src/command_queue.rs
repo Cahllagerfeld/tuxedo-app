@@ -46,6 +46,7 @@ impl Command {
             Command::Todo(TodoCommand::Undo { .. }) => "undo",
             Command::Todo(TodoCommand::Create { .. }) => "create Todo item",
             Command::Todo(TodoCommand::Edit { .. }) => "edit Todo item",
+            Command::Todo(TodoCommand::Delete { .. }) => "delete Todo item",
             Command::Workspace(WorkspaceCommand::Create { .. }) => "create Workspace",
             Command::Workspace(WorkspaceCommand::Update { .. }) => "update Workspace",
             Command::Workspace(WorkspaceCommand::SetShowDeferred { .. }) => "save Show deferred",
@@ -79,6 +80,12 @@ pub enum TodoCommand {
     Edit {
         target: TodoTarget,
         line: Box<TodoLine>,
+        reply: Reply,
+    },
+    /// Delete the targeted Todo items' lines in one write. `reply` tells the List view the
+    /// outcome, so its row cursor can move on from the deleted rows.
+    Delete {
+        targets: Vec<TodoTarget>,
         reply: Reply,
     },
 }
