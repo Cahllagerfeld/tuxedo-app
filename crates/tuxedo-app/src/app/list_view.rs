@@ -14,8 +14,7 @@ use std::time::Duration;
 
 use tuxedo_core::{
     query_with_condition, query_with_condition_at, query_word_at, todo_facets, CompletionView,
-    Facets, QueryCondition, TodoDate, TodoItem, TodoLine, TodoSortOrder, TodoTarget,
-    WorkspaceSnapshot,
+    Facets, QueryCondition, TodoDate, TodoLine, TodoSortOrder, TodoTarget, WorkspaceSnapshot,
 };
 
 use super::TuxedoApp;
@@ -1009,7 +1008,7 @@ fn render_list(
                             target: todo_commands::target(selected, revision, item),
                             displayed: list.displayed.clone(),
                         },
-                        text: preview_text(item).into(),
+                        text: item.raw.clone().into(),
                         colors: (hex(p.popover), hex(p.foreground), hex(p.primary)),
                     };
                     Some(
@@ -1076,18 +1075,6 @@ struct DraggedRow {
     pickup: Pickup,
     text: SharedString,
     colors: (Hsla, Hsla, Hsla),
-}
-
-/// The line a drag preview shows: without the file's BOM, which line 1's raw text carries.
-fn preview_text(item: &TodoItem) -> String {
-    match item.line_number {
-        1 => item
-            .raw
-            .strip_prefix('\u{feff}')
-            .unwrap_or(&item.raw)
-            .to_owned(),
-        _ => item.raw.clone(),
-    }
 }
 
 impl Render for DraggedRow {
@@ -1730,5 +1717,30 @@ mod tests {
         cx.run_until_parked();
         drag(row(3, cx), row(0, cx), cx);
         assert_eq!(disk(), changed);
+
+        // With deletion: delete A, whose follow-up puts the cursor on B, then move B up. Each
+        // is its own change, and Undo reverts only the move.
+        apply(FilterEdit::Grouped(false), cx);
+        app.update_in(cx, |app, window, cx| {
+            app.list_view.set_cursor(Some(1));
+            window.focus(&app.list_view.list_focus, cx)
+        });
+        cx.simulate_keystrokes("delete");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        let deleted = "X\n\nx 2026-01-01 Done\nB\nC\nD\n";
+        assert_eq!(disk(), deleted);
+        assert_eq!(cursor(cx), (Some(1), Some(4)), "on B");
+        cx.simulate_keystrokes("alt-up");
+        cx.run_until_parked();
+        assert_eq!(disk(), "B\n\nx 2026-01-01 Done\nX\nC\nD\n");
+        assert_eq!(cursor(cx), (Some(0), Some(1)), "B moved with the cursor");
+        cx.simulate_keystrokes("cmd-z");
+        cx.run_until_parked();
+        assert_eq!(disk(), deleted, "Undo reverts the move only");
     }
 }

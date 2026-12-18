@@ -1,7 +1,7 @@
 //! Todo-item reordering, with the rules of `reorderTodo` in
 //! `packages/backend/src/todo-operations.ts`: the displayed Todo items move among their own
 //! physical-line positions. Hidden Todo items, blank lines, Skipped lines, and each position's
-//! line ending (and a leading BOM) stay in place.
+//! line ending (and the file's BOM) stay in place.
 //!
 //! One row moves at a time: [`WorkspaceSession::prepare_reorder`] takes the moved item, the
 //! displayed items' lines in display order, and the displayed position it moves to. Like
@@ -15,7 +15,6 @@ use crate::todo_write::ending_str;
 use crate::{CoreError, TodoFile, TodoTarget, TodoWriteRequest, WorkspaceSession};
 
 const INVALID_POSITION: &str = "Invalid Todo item position.";
-const BOM: char = '\u{feff}';
 
 /// A prepared reordering, checked against the file in [`crate::TodoWriteRequest::execute`].
 #[derive(Debug, Clone)]
@@ -34,41 +33,30 @@ impl ReorderChange {
 }
 
 /// `file`'s source with the Todo items of `order` (physical lines, in their new order) written
-/// into those lines' positions in file order; every other line, each line ending, and a leading
-/// BOM stay where they are.
+/// into those lines' positions in file order. Every other line, each line ending, and the file's
+/// BOM stay where they are; line text (any U+FEFF in it included) moves as is.
 fn reorder_lines(file: &TodoFile, order: &[u32]) -> Result<String, &'static str> {
-    // One BOM at the start of the file belongs to the file, not to line 1's Todo item.
-    let bom = file.has_bom();
-    fn without(bom: bool, line: u32, raw: &str) -> &str {
-        match bom && line == 1 {
-            true => &raw[BOM.len_utf8()..],
-            false => raw,
-        }
-    }
-    let text = |line: u32, raw| without(bom, line, raw);
-    let items: HashMap<u32, &str> = file
-        .items
-        .iter()
-        .map(|item| (item.line_number, text(item.line_number, &item.raw)))
-        .collect();
+    let items: HashSet<u32> = file.items.iter().map(|item| item.line_number).collect();
     let mut positions = order.to_vec();
     positions.sort_unstable();
     positions.dedup();
-    if positions.len() != order.len() || order.iter().any(|line| !items.contains_key(line)) {
+    if positions.len() != order.len() || order.iter().any(|line| !items.contains(line)) {
         return Err(INVALID_POSITION);
     }
-    let moved: HashMap<u32, &str> = positions
+    let text = |line: u32| file.lines[line as usize - 1].text.as_str();
+    let moved: HashMap<u32, u32> = positions
         .iter()
-        .zip(order)
-        .map(|(&position, line)| (position, items[line]))
+        .copied()
+        .zip(order.iter().copied())
         .collect();
     let mut out = String::with_capacity(file.source.len());
-    if bom {
-        out.push(BOM);
-    }
+    out.push_str(file.bom());
     for line in &file.lines {
-        let kept = || text(line.line_number, &line.text);
-        out.push_str(moved.get(&line.line_number).copied().unwrap_or_else(kept));
+        let from = moved
+            .get(&line.line_number)
+            .copied()
+            .unwrap_or(line.line_number);
+        out.push_str(text(from));
         out.push_str(ending_str(line.ending));
     }
     Ok(out)
