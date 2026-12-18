@@ -199,12 +199,8 @@ pub(crate) fn creation_date_offset(raw: &str) -> usize {
 }
 
 fn metadata_pair(token: &str) -> Option<(&str, &str)> {
-    if let Some((key, value)) = token.split_once(':') {
-        if !key.is_empty() && !value.is_empty() && !value.contains(':') {
-            return Some((key, value));
-        }
-    }
-    token.strip_prefix("board:").map(|value| ("board", value))
+    let (key, value) = token.split_once(':')?;
+    (!key.is_empty() && !value.is_empty() && !value.contains(':')).then_some((key, value))
 }
 
 fn parse_line(line_number: u32, raw: &str) -> Result<TodoItem, &'static str> {
