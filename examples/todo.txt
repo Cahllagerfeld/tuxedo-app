@@ -107,3 +107,9 @@ x 2026-11-02 2026-10-30 Edit this line without its Completion date to see the ed
 x 2026-11-02 (B) Edit this legacy completed item; its Priority stays before the text +Legacy @review
 Edit this line to only +Project @context tokens to see it refused without writing; Escape restores the row +TuxedoApp @review
 Type pri: and pick a letter, or start the line with (D) to (Z), to set any Priority +TuxedoApp @review
+
+Select this row with the arrow keys and press Option-Down to move it past the next +Reorder item; the cursor follows +Reorder @review
+x 2026-11-03 Choose Open to hide this completed item; it keeps its line while open +Reorder items move around it +Reorder @review
+Press Option-Up here, then Cmd-Z to undo the reordering and restore the file +Reorder @review
+Drag this row onto another +Reorder row to put it in that row's place; blank lines stay where they are +Reorder @review
+Sort by Due or Group by Due, then press Option-Up: rows do not move and a notice explains why +Reorder @review due:2026-12-31

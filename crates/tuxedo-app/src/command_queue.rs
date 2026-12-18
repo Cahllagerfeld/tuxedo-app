@@ -47,6 +47,7 @@ impl Command {
             Command::Todo(TodoCommand::Create { .. }) => "create Todo item",
             Command::Todo(TodoCommand::Edit { .. }) => "edit Todo item",
             Command::Todo(TodoCommand::Delete { .. }) => "delete Todo item",
+            Command::Todo(TodoCommand::Reorder { .. }) => "reorder Todo item",
             Command::Workspace(WorkspaceCommand::Create { .. }) => "create Workspace",
             Command::Workspace(WorkspaceCommand::Update { .. }) => "update Workspace",
             Command::Workspace(WorkspaceCommand::SetShowDeferred { .. }) => "save Show deferred",
@@ -86,6 +87,14 @@ pub enum TodoCommand {
     /// outcome, so its row cursor can move on from the deleted rows.
     Delete {
         targets: Vec<TodoTarget>,
+        reply: Reply,
+    },
+    /// Move the targeted Todo item to displayed position `to` among `displayed`, the shown
+    /// Todo items' physical lines at admission. `reply` lets the List view follow the move.
+    Reorder {
+        target: TodoTarget,
+        displayed: Vec<u32>,
+        to: usize,
         reply: Reply,
     },
 }

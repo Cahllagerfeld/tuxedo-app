@@ -32,11 +32,19 @@ use crate::todo_row::ROW_HEIGHT;
 
 actions!(
     todo_list,
-    [CursorUp, CursorDown, EditRow, ToggleRow, DeleteRow]
+    [
+        CursorUp,
+        CursorDown,
+        EditRow,
+        ToggleRow,
+        DeleteRow,
+        MoveRowUp,
+        MoveRowDown
+    ]
 );
 
 /// The List view's keys, active while the list (not a text field) has focus. `N` focuses quick
-/// add like Cmd-N.
+/// add like Cmd-N; Option-Up/Down move the row under the cursor.
 pub fn bind_keys(cx: &mut App) {
     const LIST: Option<&str> = Some("TodoList && !Input");
     cx.bind_keys([
@@ -49,6 +57,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("backspace", DeleteRow, LIST),
         KeyBinding::new("delete", DeleteRow, LIST),
         KeyBinding::new("n", super::QuickAdd, LIST),
+        KeyBinding::new("alt-up", MoveRowUp, LIST),
+        KeyBinding::new("alt-down", MoveRowDown, LIST),
     ]);
 }
 

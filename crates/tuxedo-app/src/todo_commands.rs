@@ -151,6 +151,15 @@ pub fn prepare(
             request: session.prepare_delete(catalogue_path, &targets),
             reply: Some(reply),
         }),
+        TodoCommand::Reorder {
+            target,
+            displayed,
+            to,
+            reply,
+        } => Ok(TodoRequest {
+            request: session.prepare_reorder(catalogue_path, &target, &displayed, to),
+            reply: Some(reply),
+        }),
     }
 }
 

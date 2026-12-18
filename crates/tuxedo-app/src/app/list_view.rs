@@ -4,6 +4,7 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{h_flex, v_flex, Icon, WindowExt as _};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -13,7 +14,7 @@ use std::time::Duration;
 
 use tuxedo_core::{
     query_with_condition, query_with_condition_at, query_word_at, todo_facets, CompletionView,
-    Facets, QueryCondition, TodoDate, TodoLine, WorkspaceSnapshot,
+    Facets, QueryCondition, TodoDate, TodoLine, TodoSortOrder, WorkspaceSnapshot,
 };
 
 use super::TuxedoApp;
@@ -30,7 +31,7 @@ use crate::todo_row::{self, ROW_HEIGHT};
 
 use super::row_editor::{
     self, CursorDown, CursorUp, DeleteRow, EditContext, EditLine, EditRow, Guards, LineKind,
-    RowEdit, ToggleRow,
+    MoveRowDown, MoveRowUp, RowEdit, ToggleRow,
 };
 
 /// Below this window width the query bar drops its shortcut hint and button label, so the
@@ -39,6 +40,9 @@ const COMPACT_WINDOW_WIDTH: f32 = 960.;
 
 /// How often the List view checks whether the local date changed.
 const DATE_POLL: Duration = Duration::from_secs(60);
+
+/// Why Option-Up/Down did nothing while the List is sorted by Due date or grouped.
+const REORDER_NOTICE: &str = "To move Todo items, set Sort to File and Group to None.";
 
 pub const QUICK_ADD_PLACEHOLDER: &str = "Add a Todo item: Buy milk +Home @store due:2026-11-10";
 
@@ -65,6 +69,8 @@ pub(super) struct ListView {
     /// A confirmed deletion's row and the reply that says when it is saved.
     deleting: Option<(usize, Reply)>,
     pub(super) guards: Guards,
+    /// The row move in flight, and the moved item's line before it, for a move that fails.
+    moving: Option<(Reply, u32)>,
     /// The fields live in the window; set them there when an edit elsewhere changes them.
     pub(super) window: AnyWindowHandle,
     _subscriptions: [Subscription; 4],
@@ -140,6 +146,7 @@ impl ListView {
             item_lines: Rc::from([]),
             deleting: None,
             guards: Guards::default(),
+            moving: None,
             window: window.window_handle(),
             _subscriptions: [changed, focus, quick_changed, quick_enter],
             _date_watch: date_watch,
@@ -247,6 +254,7 @@ impl ListView {
             self.follow_edit(cx, context);
         }
         self.follow_delete();
+        self.follow_move();
         let replied = self.quick_add.reply.as_ref().and_then(Reply::get);
         let Some(replied) = replied else {
             return;
@@ -332,6 +340,93 @@ impl ListView {
         if matches!(replied, Replied::Applied | Replied::Uncertain) && self.cursor.is_some() {
             self.cursor = Some(row);
             self.cursor_line = None;
+            self.restore_cursor();
+        }
+    }
+
+    /// Whether the List shows Todo-file order, the only order rows can move in (as in
+    /// Electron): sorted by File and not grouped.
+    fn file_order(&self, selected: &WorkspaceSnapshot) -> bool {
+        self.projection.sort(selected) == TodoSortOrder::File && !self.projection.grouped()
+    }
+
+    /// Option-Up/Down: moves the row under the cursor one displayed position. Outside
+    /// Todo-file order it moves nothing and says why.
+    fn move_cursor_row(
+        app: &mut TuxedoApp,
+        down: bool,
+        window: &mut Window,
+        cx: &mut Context<TuxedoApp>,
+    ) {
+        let Some(from) = app.list_view.cursor else {
+            return;
+        };
+        let file_order = app
+            .session
+            .read(cx)
+            .selected()
+            .is_some_and(|selected| app.list_view.file_order(selected));
+        if !file_order {
+            return window.push_notification(Notification::info(REORDER_NOTICE), cx);
+        }
+        let to = if down { from + 1 } else { from.wrapping_sub(1) };
+        Self::reorder(app, from, to, cx);
+    }
+
+    /// Moves the item at row `from` to row `to` through the queue, in Todo-file order only. The
+    /// cursor goes with it: after the move the item holds the physical line now at `to`. One
+    /// move at a time; keys and drops during a move are ignored.
+    fn reorder(app: &mut TuxedoApp, from: usize, to: usize, cx: &mut Context<TuxedoApp>) {
+        let this = &mut app.list_view;
+        if this.moving.is_some() || from == to {
+            return;
+        }
+        let model = app.session.read(cx);
+        let (Some(selected), Some(revision)) = (model.selected(), model.revision()) else {
+            return;
+        };
+        if !this.file_order(selected) {
+            return;
+        }
+        // Without groups every row is an item, so rows are displayed positions.
+        let rows = this.projection.rows();
+        let displayed: Vec<u32> = rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Item(index) => this.item_lines.get(*index).copied(),
+                Row::Header { .. } => None,
+            })
+            .collect();
+        let (Some(Row::Item(index)), Some(&to_line)) = (rows.get(from), displayed.get(to)) else {
+            return;
+        };
+        let Some(item) = selected.file.items.get(*index) else {
+            return;
+        };
+        let reply = Reply::default();
+        let command = Command::Todo(TodoCommand::Reorder {
+            target: todo_commands::target(selected, revision, item),
+            displayed,
+            to,
+            reply: reply.clone(),
+        });
+        this.moving = Some((reply, item.line_number));
+        this.cursor = Some(to);
+        this.cursor_line = Some(to_line);
+        this.scroll.scroll_to_item(to, ScrollStrategy::Nearest);
+        app.session
+            .update(cx, |model, cx| model.enqueue(command, cx));
+        cx.notify();
+    }
+
+    /// Ends a finished move. One that wrote nothing puts the cursor back on the item.
+    fn follow_move(&mut self) {
+        let Some(replied) = self.moving.as_ref().and_then(|(reply, _)| reply.get()) else {
+            return;
+        };
+        let (_, line) = self.moving.take().expect("checked above");
+        if replied == Replied::Failed {
+            self.cursor_line = Some(line);
             self.restore_cursor();
         }
     }
@@ -709,6 +804,16 @@ impl ListView {
                     ListView::confirm_delete(app, window, cx)
                 }
             }))
+            .on_action(cx.listener(|app, _: &MoveRowUp, window, cx| {
+                if app.list_view.list_focus.is_focused(window) {
+                    ListView::move_cursor_row(app, false, window, cx)
+                }
+            }))
+            .on_action(cx.listener(|app, _: &MoveRowDown, window, cx| {
+                if app.list_view.list_focus.is_focused(window) {
+                    ListView::move_cursor_row(app, true, window, cx)
+                }
+            }))
             .child(list)
             .into_any_element()
     }
@@ -777,6 +882,7 @@ impl ListView {
                     ListRows {
                         edit: self.row_edit(window, cx),
                         cursor: self.cursor.filter(|_| self.list_focus.is_focused(window)),
+                        draggable: self.file_order(selected) && self.editing.is_none(),
                         app: cx.entity().downgrade(),
                         scroll: self.scroll.clone(),
                     },
@@ -809,6 +915,8 @@ impl ListView {
 struct ListRows {
     edit: Option<RowEdit>,
     cursor: Option<usize>,
+    /// Rows drag to reorder only in Todo-file order and while no row is edited.
+    draggable: bool,
     app: WeakEntity<TuxedoApp>,
     scroll: UniformListScrollHandle,
 }
@@ -857,13 +965,16 @@ fn render_list(
                         toggle.update(cx, |model, cx| model.enqueue(command.clone(), cx));
                     };
                     let rendered = todo_row::render(index, item, today, compact, on_toggle, p);
-                    Some(row_shell(
-                        row,
-                        rendered,
-                        list.cursor == Some(row),
-                        &list.app,
-                        p,
-                    ))
+                    let shell = row_shell(row, rendered, list.cursor == Some(row), &list.app, p);
+                    let dragged = DraggedRow::new(row, item.raw.trim_start_matches('\u{feff}'), p);
+                    Some(
+                        if list.draggable {
+                            drag_reorder(shell, dragged, &list.app, p)
+                        } else {
+                            shell
+                        }
+                        .into_any_element(),
+                    )
                 })
                 .collect()
         },
@@ -882,7 +993,7 @@ fn row_shell(
     cursor: bool,
     app: &WeakEntity<TuxedoApp>,
     p: &Palette,
-) -> AnyElement {
+) -> Stateful<Div> {
     let (select, edit) = (app.clone(), app.clone());
     div()
         .id(("todo-row-shell", row))
@@ -903,7 +1014,73 @@ fn row_shell(
             }
         })
         .child(rendered)
-        .into_any_element()
+}
+
+/// A row picked up to reorder, and its drag preview: the row's line, as typed.
+#[derive(Clone)]
+struct DraggedRow {
+    row: usize,
+    text: SharedString,
+    colors: (Hsla, Hsla, Hsla),
+}
+
+impl DraggedRow {
+    fn new(row: usize, text: &str, p: &Palette) -> Self {
+        let colors = (hex(p.popover), hex(p.foreground), hex(p.primary));
+        Self {
+            row,
+            text: text.to_owned().into(),
+            colors,
+        }
+    }
+}
+
+impl Render for DraggedRow {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let (background, foreground, border) = self.colors;
+        div()
+            .max_w(px(420.))
+            .px_2()
+            .py_1()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(border)
+            .bg(background)
+            .shadow_md()
+            .text_sm()
+            .text_color(foreground)
+            .font_family(crate::theme::MONO_FONT)
+            .truncate()
+            .child(self.text.clone())
+    }
+}
+
+/// Drag reordering of one row: a row dropped on another takes that row's displayed position,
+/// marked while dragging by a line on the edge it lands at.
+fn drag_reorder(
+    shell: Stateful<Div>,
+    dragged: DraggedRow,
+    app: &WeakEntity<TuxedoApp>,
+    p: &Palette,
+) -> Stateful<Div> {
+    let row = dragged.row;
+    let marker = hex(p.primary);
+    let app = app.clone();
+    shell
+        .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+        .drag_over::<DraggedRow>(move |style, dragged, _, _| {
+            // An inset shadow draws the line without changing the row's height.
+            let edge = match dragged.row.cmp(&row) {
+                std::cmp::Ordering::Less => px(-2.),
+                std::cmp::Ordering::Greater => px(2.),
+                std::cmp::Ordering::Equal => return style,
+            };
+            style.shadow(vec![BoxShadow::new(px(0.), edge, marker).inset()])
+        })
+        .on_drop(move |dragged: &DraggedRow, _, cx| {
+            app.update(cx, |app, cx| ListView::reorder(app, dragged.row, row, cx))
+                .ok();
+        })
 }
 
 /// Applies a Saved view: its Query replaces the field's text, as one step of its undo history,
@@ -1384,5 +1561,80 @@ mod tests {
         cx.simulate_keystrokes("cmd-z");
         cx.run_until_parked();
         assert_eq!(disk(), contents, "Undo after the last shown row");
+    }
+
+    #[gpui::test]
+    fn rows_move_by_keyboard_and_drag_in_file_order_only(cx: &mut TestAppContext) {
+        // The completed item stays hidden in its position.
+        let initial = "A\n\nx 2026-01-01 Done\nB\nC\n";
+        let (app, todo, cx) = app_window("reorder", initial, cx);
+        let disk = || std::fs::read_to_string(&todo).unwrap();
+        let apply = |edit: FilterEdit, cx: &mut VisualTestContext| {
+            app.update_in(cx, |app, window, cx| {
+                ListView::apply_for_test(app, edit, window, cx)
+            });
+            cx.run_until_parked();
+        };
+        let cursor = |cx: &mut VisualTestContext| {
+            app.read_with(cx, |app, _| {
+                (app.list_view.cursor, app.list_view.cursor_line)
+            })
+        };
+        apply(FilterEdit::Completion(CompletionView::Open), cx);
+        app.update_in(cx, |app, window, cx| {
+            window.focus(&app.list_view.list_focus, cx)
+        });
+
+        // Option-Down twice: A moves past B, then C, and the cursor goes with it.
+        cx.simulate_keystrokes("down alt-down");
+        cx.run_until_parked();
+        assert_eq!(disk(), "B\n\nx 2026-01-01 Done\nA\nC\n");
+        assert_eq!(cursor(cx), (Some(1), Some(4)));
+        cx.simulate_keystrokes("alt-down alt-down");
+        cx.run_until_parked();
+        assert_eq!(
+            disk(),
+            "B\n\nx 2026-01-01 Done\nC\nA\n",
+            "the last row stays"
+        );
+        assert_eq!(cursor(cx), (Some(2), Some(5)));
+
+        // Drag A (item 3) onto B (item 0): A takes B's position. Undo restores the file.
+        let row = |index: usize, cx: &mut VisualTestContext| {
+            cx.debug_bounds(Box::leak(format!("todo-checkbox-{index}").into_boxed_str()))
+                .unwrap()
+                .center()
+                + point(px(200.), px(0.))
+        };
+        let (from, to) = (row(3, cx), row(0, cx));
+        let drag = |from: Point<Pixels>, to: Point<Pixels>, cx: &mut VisualTestContext| {
+            cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+            cx.simulate_mouse_move(
+                from + point(px(0.), px(-10.)),
+                MouseButton::Left,
+                Modifiers::none(),
+            );
+            cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+            cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+            cx.run_until_parked();
+        };
+        drag(from, to, cx);
+        assert_eq!(disk(), "A\n\nx 2026-01-01 Done\nB\nC\n");
+        assert_eq!(cursor(cx), (Some(0), Some(1)));
+        let session = app.read_with(cx, |app, _| app.session.clone());
+        session.update(cx, |model, cx| model.undo(cx));
+        cx.run_until_parked();
+        assert_eq!(disk(), "B\n\nx 2026-01-01 Done\nC\nA\n");
+
+        // Grouped by Due date, neither keys nor drags move rows.
+        apply(FilterEdit::Grouped(true), cx);
+        app.update_in(cx, |app, window, cx| {
+            window.focus(&app.list_view.list_focus, cx)
+        });
+        cx.simulate_keystrokes("down alt-down");
+        cx.run_until_parked();
+        let (from, to) = (row(3, cx), row(0, cx));
+        drag(from, to, cx);
+        assert_eq!(disk(), "B\n\nx 2026-01-01 Done\nC\nA\n");
     }
 }
