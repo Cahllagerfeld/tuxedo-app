@@ -1327,6 +1327,7 @@ mod tests {
     use super::ListView;
     use crate::query_ui::FilterEdit;
     use gpui_kit::base::Root;
+    use gpui_kit::component::dialog::ANIMATION_DURATION;
 
     use super::super::TuxedoApp;
     use crate::command_queue::Command;
@@ -1623,7 +1624,7 @@ mod tests {
         assert_eq!((cursor, line), (Some(3), Some(3)), "on C, line 3");
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn delete_asks_first_then_moves_the_cursor_to_the_nearest_remaining_row(
         cx: &mut TestAppContext,
     ) {
@@ -1655,7 +1656,10 @@ mod tests {
             (app.list_view.cursor, app.list_view.cursor_line)
         });
         assert_eq!(cursor, (Some(1), Some(1)), "on A, line 1");
-        // The dialog hands focus back to the list once its exit transition ends.
+        // The dialog hands focus back to the list once its exit transition ends, before the
+        // app root's fallback would take it.
+        cx.executor().advance_clock(*ANIMATION_DURATION);
+        cx.run_until_parked();
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(1));
         cx.run_until_parked();
@@ -1692,7 +1696,7 @@ mod tests {
         assert_eq!(disk(), contents, "Undo after the last shown row");
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn rows_move_by_keyboard_and_drag_in_file_order_only(cx: &mut TestAppContext) {
         // The completed item stays hidden in its position.
         let initial = "A\n\nx 2026-01-01 Done\nB\nC\n";
@@ -1859,6 +1863,8 @@ mod tests {
         cx.simulate_keystrokes("delete");
         cx.run_until_parked();
         cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.executor().advance_clock(*ANIMATION_DURATION);
         cx.run_until_parked();
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(1));

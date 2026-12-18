@@ -38,16 +38,19 @@ fn main() {
                 window_min_size: Some(size(px(640.), px(400.))),
                 ..TitleBar::window_options()
             };
+            // The window opens asynchronously; its builder installs the menu bar, so the menus
+            // exist before the window shows.
             let window = gpui_kit::open_window(options, cx, |window, cx| {
                 theme::init(window, cx);
-                cx.new(|cx| app::TuxedoApp::new(window, cx))
+                let root = cx.new(|cx| app::TuxedoApp::new(window, cx));
+                app::install_menu(&root, cx);
+                root
             });
             cx.spawn(async move |cx| {
-                let (_window, root) = window.await.expect("failed to open the Tuxedo window");
+                let (_window, _root) = window.await.expect("failed to open the Tuxedo window");
                 cx.update(|cx| {
-                    app::install_menu(&root, cx);
                     #[cfg(feature = "screenshot")]
-                    if screenshot::schedule(_window, root, cx) {
+                    if screenshot::schedule(_window, _root, cx) {
                         return;
                     }
                     cx.activate(true);

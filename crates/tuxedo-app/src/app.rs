@@ -14,6 +14,7 @@ use std::time::Duration;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{transition, RoundedFrameCover, Transition};
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::dialog::ANIMATION_DURATION;
 use gpui_kit::component::input;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{h_flex, v_flex};
@@ -281,11 +282,30 @@ impl TuxedoApp {
         // dialog closing onto one), the app root takes focus, so app actions keep working. Not
         // while the row editor holds it: the virtualized list unmounts a row scrolled out of
         // view, and the retained editor takes focus back when it scrolls in again.
+        // A closing dialog clears focus on purpose and hands it back to where it was opened from
+        // once its exit transition ends: with nothing focused, the app root takes focus only if
+        // nothing has well after that.
         let restore = focus_handle.clone();
         let focus_lost = cx.on_focus_lost(window, move |this: &mut Self, window, cx| {
+            let Some(focused) = window.focused(cx) else {
+                let restore = restore.clone();
+                cx.spawn_in(window, async move |_, cx| {
+                    cx.background_executor()
+                        .timer(*ANIMATION_DURATION * 2)
+                        .await;
+                    cx.update(|window, cx| {
+                        if window.focused(cx).is_none() {
+                            window.focus(&restore, cx);
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+                return;
+            };
             let editor_holds_focus = this.list_view.editing.as_ref().is_some_and(|edit| {
                 let input = edit.field.input.read(cx).focus_handle(cx);
-                window.focused(cx).as_ref() == Some(&input)
+                focused == input
             });
             if !editor_holds_focus {
                 window.focus(&restore, cx);
@@ -993,7 +1013,7 @@ mod tests {
     }
 
     /// The action of the Edit menu's Undo item, as the menu bar holds it.
-    fn edit_menu_undo() -> Box<dyn gpui::Action> {
+    fn edit_menu_undo() -> Box<dyn gpui_kit::Action> {
         let menus = super::MenuState {
             show_deferred: None,
             workspaces: Vec::new(),
@@ -1003,7 +1023,7 @@ mod tests {
         edit.items
             .iter()
             .find_map(|item| match item {
-                gpui::MenuItem::Action { name, action, .. } if name == "Undo" => {
+                gpui_kit::MenuItem::Action { name, action, .. } if name == "Undo" => {
                     Some(action.boxed_clone())
                 }
                 _ => None,
@@ -1013,9 +1033,12 @@ mod tests {
 
     /// The app over `session`, in a window whose root hosts dialogs.
     fn rooted(
-        session: gpui::Entity<SessionModel>,
+        session: gpui_kit::Entity<SessionModel>,
         cx: &mut TestAppContext,
-    ) -> (gpui::Entity<TuxedoApp>, &mut gpui::VisualTestContext) {
+    ) -> (
+        gpui_kit::Entity<TuxedoApp>,
+        &mut gpui_kit::VisualTestContext,
+    ) {
         let mut app = None;
         let (_, cx) = cx.add_window_view(|window, cx| {
             crate::theme::init(window, cx);
@@ -1032,9 +1055,9 @@ mod tests {
         contents: &str,
         cx: &'a mut TestAppContext,
     ) -> (
-        gpui::Entity<TuxedoApp>,
+        gpui_kit::Entity<TuxedoApp>,
         std::path::PathBuf,
-        &'a mut gpui::VisualTestContext,
+        &'a mut gpui_kit::VisualTestContext,
     ) {
         cx.update(gpui_kit::init);
         cx.update(super::bind_keys);
@@ -1047,16 +1070,16 @@ mod tests {
         (app, todo, cx)
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn the_item_menu_applies_only_to_the_focused_list_outside_a_row_edit(cx: &mut TestAppContext) {
         let (app, todo, cx) = rooted_app("item-menu", "One\nTwo\n", cx);
         // The menu bar enables an item while its action is available on the focus path; a
         // disabled item's key equivalent takes no key.
         // Complete/Reopen, Edit, Move Up, Move Down, Delete…
-        let applies = |cx: &mut gpui::VisualTestContext| {
+        let applies = |cx: &mut gpui_kit::VisualTestContext| {
             cx.update(|window, cx| {
                 [
-                    &super::CompleteItem as &dyn gpui::Action,
+                    &super::CompleteItem as &dyn gpui_kit::Action,
                     &super::EditItem,
                     &super::MoveItemUp,
                     &super::MoveItemDown,
@@ -1067,7 +1090,7 @@ mod tests {
         };
         const NONE: [bool; 5] = [false; 5];
         assert_eq!(applies(cx), NONE, "nothing has focus");
-        let available = |action: &dyn gpui::Action, cx: &mut gpui::VisualTestContext| {
+        let available = |action: &dyn gpui_kit::Action, cx: &mut gpui_kit::VisualTestContext| {
             cx.update(|window, cx| window.is_action_available(action, cx))
         };
         // Edit > Undo outside fields is Undo last change, enabled only once there is one.
@@ -1076,7 +1099,7 @@ mod tests {
 
         // On the focused list with the cursor on a row, every entry applies, and the menu's
         // actions run the row actions.
-        let focus_list = |cx: &mut gpui::VisualTestContext| {
+        let focus_list = |cx: &mut gpui_kit::VisualTestContext| {
             app.update_in(cx, |app, window, cx| {
                 window.focus(&app.list_view.list_focus, cx)
             });
@@ -1100,7 +1123,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&todo).unwrap(), "One\nTwo\n");
 
         // Grouped, rows cannot move: Move Up and Move Down are disabled.
-        let group = |grouped: bool, cx: &mut gpui::VisualTestContext| {
+        let group = |grouped: bool, cx: &mut gpui_kit::VisualTestContext| {
             app.update_in(cx, |app, window, cx| {
                 ListView::apply_for_test(app, FilterEdit::Grouped(grouped), window, cx)
             });
@@ -1149,26 +1172,27 @@ mod tests {
         assert!(available(&super::SaveView, cx));
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn the_switcher_filters_and_switches_and_cmd_digits_follow_sidebar_order(
         cx: &mut TestAppContext,
     ) {
         let (app, todo, cx) = rooted_app("switcher", "One\n", cx);
         std::fs::write(todo.with_file_name("C.txt"), "").unwrap();
         let session = app.read_with(cx, |app, _| app.session.clone());
-        let selected = |cx: &mut gpui::VisualTestContext| {
+        let selected = |cx: &mut gpui_kit::VisualTestContext| {
             session.read_with(cx, |m, _| m.selected().map(|s| s.workspace.name.clone()))
         };
-        let dialog =
-            |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| window.has_active_dialog(cx));
-        let list_focused = |cx: &mut gpui::VisualTestContext| {
+        let dialog = |cx: &mut gpui_kit::VisualTestContext| {
+            cx.update(|window, cx| window.has_active_dialog(cx))
+        };
+        let list_focused = |cx: &mut gpui_kit::VisualTestContext| {
             app.update_in(cx, |app, window, _| {
                 app.list_view.list_focus.is_focused(window)
             })
         };
         // Presses a key without running the background work it starts.
-        let press = |key: &'static str, cx: &mut gpui::VisualTestContext| {
-            let key = gpui::Keystroke::parse(key).unwrap();
+        let press = |key: &'static str, cx: &mut gpui_kit::VisualTestContext| {
+            let key = gpui_kit::Keystroke::parse(key).unwrap();
             cx.update(|window, cx| window.dispatch_keystroke(key, cx));
         };
 
@@ -1188,7 +1212,7 @@ mod tests {
         cx.simulate_input("x");
         assert_eq!(std::fs::read_to_string(&todo).unwrap(), "One more\n");
         // Edit > Undo there undoes the search field's typing, not the saved row edit.
-        let search = |cx: &mut gpui::VisualTestContext| {
+        let search = |cx: &mut gpui_kit::VisualTestContext| {
             cx.update(|window, cx| {
                 let input = window.focused_input(cx)?.as_input()?.clone();
                 Some(input.read(cx).value().to_string())
