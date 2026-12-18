@@ -798,7 +798,10 @@ impl ListView {
             p,
         );
         let field = completion_field::capture_keys(
-            completion_field::hold_history(div().flex_1().min_w_0().child(field), saving),
+            completion_field::hold_history(
+                div().flex_1().min_w_0().child(field),
+                self.quick_add.saving_now(),
+            ),
             cx.entity().downgrade(),
             |app: &mut TuxedoApp, key, window, cx| {
                 ListView::on_line_key(app, LineKind::QuickAdd, key, window, cx)
@@ -1316,10 +1319,11 @@ fn alert(title: &'static str, description: &str, p: &Palette) -> AnyElement {
 #[cfg(test)]
 mod tests {
     // Explicit imports: a glob of gpui would shadow the built-in `#[test]` the macro expands to.
+    use gpui_kit::component::input::Undo;
     use gpui_kit::{
-        point, px, AppContext as _, ClipboardItem, Entity, EntityInputHandler as _, Modifiers,
-        MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent,
-        TestAppContext, VisualTestContext,
+        point, px, AppContext as _, ClipboardItem, Entity, EntityInputHandler as _, Keystroke,
+        Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, ScrollDelta,
+        ScrollEvent, TestAppContext, VisualTestContext,
     };
     use tuxedo_core::{CompletionView, TodoSortOrder};
 
@@ -1457,7 +1461,9 @@ mod tests {
 
         // While a save waits behind another command, Undo and Redo stop at the field: a
         // replayed step would bypass the held text, and could leave the caret inside a
-        // character. Once the save is refused, the draft and its history are intact.
+        // character. The Edit menu's Undo, dispatched against the frame drawn before the
+        // submit, stops there too. Once the save is refused, the draft and its history are
+        // intact.
         let session = app.read_with(cx, |app, _| app.session.clone());
         cx.simulate_keystrokes("cmd-a backspace");
         cx.simulate_input("a");
@@ -1470,7 +1476,11 @@ mod tests {
         });
         let outside = format!("{}Outside again\n", std::fs::read_to_string(&todo).unwrap());
         std::fs::write(&todo, &outside).unwrap();
-        cx.simulate_keystrokes("enter");
+        cx.update(|window, cx| {
+            window.dispatch_keystroke(Keystroke::parse("enter").unwrap(), cx);
+            window.dispatch_action(Box::new(Undo), cx);
+        });
+        assert_eq!(text(cx), "é");
         cx.simulate_keystrokes("cmd-z cmd-shift-z cmd-z");
         assert_eq!(text(cx), "é");
         release.try_send(()).unwrap();

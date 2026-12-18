@@ -122,6 +122,8 @@ pub(super) struct RowEdit {
     panel: Option<(Vec<Offer>, usize)>,
     date: Option<(Entity<CalendarState>, LineDate)>,
     saving: bool,
+    /// Whether the save is still awaited, read live.
+    held: Rc<dyn Fn() -> bool>,
     app: WeakEntity<TuxedoApp>,
     guards: Guards,
 }
@@ -307,6 +309,7 @@ impl ListView {
                 .as_ref()
                 .map(|d| (d.calendar.clone(), d.target)),
             saving: edit.field.reply.is_some(),
+            held: Rc::new(edit.field.saving_now()),
             app: cx.entity().downgrade(),
             guards: self.guards.clone(),
         })
@@ -643,7 +646,10 @@ impl RowEdit {
             p,
         );
         let field = completion_field::capture_keys(
-            completion_field::hold_history(div().flex_1().min_w_0().child(field), self.saving),
+            completion_field::hold_history(div().flex_1().min_w_0().child(field), {
+                let held = self.held.clone();
+                move || held()
+            }),
             app.clone(),
             |app: &mut TuxedoApp, key, window, cx| {
                 ListView::on_line_key(app, LineKind::Row, key, window, cx)

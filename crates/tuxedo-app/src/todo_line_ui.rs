@@ -201,6 +201,13 @@ impl LineField {
         self.reply = reply;
     }
 
+    /// Whether a reply is awaited, read live: for handlers that outlive the frame they were
+    /// rendered in.
+    pub fn saving_now(&self) -> impl Fn() -> bool + Clone + 'static {
+        let held = self.held.clone();
+        move || held.borrow().is_some()
+    }
+
     /// Whether the line still shows the text its pending reply answers.
     pub fn holds_submitted(&self, cx: &App) -> bool {
         self.held.borrow().as_deref() == Some(self.text(cx).as_str())
