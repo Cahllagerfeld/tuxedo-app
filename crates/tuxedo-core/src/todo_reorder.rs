@@ -9,12 +9,14 @@
 //! confirmed contents it was prepared against.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::todo_write::ending_str;
-use crate::{CoreError, TodoFile, TodoTarget, TodoWriteRequest, WorkspaceSession};
+use crate::{parse_todo_text, CoreError, TodoFile, TodoTarget, TodoWriteRequest, WorkspaceSession};
 
 const INVALID_POSITION: &str = "Invalid Todo item position.";
+const UNREPRESENTABLE: &str =
+    "This move would change how the Todo file reads its lines, so nothing was moved.";
 
 /// A prepared reordering, checked against the file in [`crate::TodoWriteRequest::execute`].
 #[derive(Debug, Clone)]
@@ -49,15 +51,37 @@ fn reorder_lines(file: &TodoFile, order: &[u32]) -> Result<String, &'static str>
         .copied()
         .zip(order.iter().copied())
         .collect();
+    let intended: Vec<&str> = file
+        .lines
+        .iter()
+        .map(|line| {
+            text(
+                moved
+                    .get(&line.line_number)
+                    .copied()
+                    .unwrap_or(line.line_number),
+            )
+        })
+        .collect();
     let mut out = String::with_capacity(file.source.len());
     out.push_str(file.bom());
-    for line in &file.lines {
-        let from = moved
-            .get(&line.line_number)
-            .copied()
-            .unwrap_or(line.line_number);
-        out.push_str(text(from));
+    for (line, text) in file.lines.iter().zip(&intended) {
+        out.push_str(text);
         out.push_str(ending_str(line.ending));
+    }
+    // A move the format cannot represent (a U+FEFF moved to the file's start becomes its BOM;
+    // a lone CR moved before a line ending joins it) would read back as different lines.
+    let reread = parse_todo_text(PathBuf::new(), &out);
+    let exact = reread.has_bom() == file.has_bom()
+        && reread.lines.len() == file.lines.len()
+        && reread
+            .lines
+            .iter()
+            .zip(&file.lines)
+            .zip(&intended)
+            .all(|((reread, line), text)| reread.text == *text && reread.ending == line.ending);
+    if !exact {
+        return Err(UNREPRESENTABLE);
     }
     Ok(out)
 }

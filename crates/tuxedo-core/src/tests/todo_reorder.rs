@@ -151,26 +151,33 @@ fn any_external_change_is_a_conflict_that_shows_the_file_and_clears_undo() {
 #[test]
 fn positions_that_do_not_match_the_confirmed_file_are_refused_without_writing() {
     let initial = "A\n\n2026-13-01 Invalid\nB\nC\n";
-    let invalid = || Outcome::Invalid("Invalid Todo item position.".into());
-    // (moved line, displayed, to)
-    let cases: &[(u32, &[u32], usize)] = &[
-        (1, &[1, 4], 0),       // no move
-        (1, &[1, 4], 2),       // beyond the displayed items
-        (5, &[1, 4], 0),       // the moved item is not displayed
-        (1, &[1, 2, 4], 2),    // a blank line is no position
-        (1, &[1, 3, 4], 2),    // nor is a Skipped line
-        (1, &[1, 4, 4], 1),    // each position once
-        (2, &[1, 2, 4, 5], 0), // the moved line is not a Todo item
+    let invalid = "Invalid Todo item position.";
+    let unrepresentable =
+        "This move would change how the Todo file reads its lines, so nothing was moved.";
+    // (file, moved line, displayed, to, refusal)
+    let cases: &[(&str, u32, &[u32], usize, &str)] = &[
+        (initial, 1, &[1, 4], 0, invalid),       // no move
+        (initial, 1, &[1, 4], 2, invalid),       // beyond the displayed items
+        (initial, 5, &[1, 4], 0, invalid),       // the moved item is not displayed
+        (initial, 1, &[1, 2, 4], 2, invalid),    // a blank line is no position
+        (initial, 1, &[1, 3, 4], 2, invalid),    // nor is a Skipped line
+        (initial, 1, &[1, 4, 4], 1, invalid),    // each position once
+        (initial, 2, &[1, 2, 4, 5], 0, invalid), // the moved line is not a Todo item
+        // At the file's start a U+FEFF would read as its BOM, completing the open item.
+        ("A\n\u{feff}x B\n", 2, &[1, 2], 0, unrepresentable),
+        // A final line's literal CR would join the first position's LF as a CRLF ending.
+        ("A\nB\r", 2, &[1, 2], 0, unrepresentable),
     ];
-    for &(line, displayed, to) in cases {
-        let mut f = Fixture::new(initial);
+    for &(contents, line, displayed, to, refusal) in cases {
+        let mut f = Fixture::new(contents);
         assert_eq!(
             f.reorder(line, displayed, to),
-            invalid(),
-            "{line} {displayed:?}"
+            Outcome::Invalid(refusal.into()),
+            "{contents:?} {line} {displayed:?}"
         );
-        assert_eq!(f.disk(), initial);
+        assert_eq!(f.disk(), contents);
     }
+    let invalid = || Outcome::Invalid(invalid.into());
     let mut f = Fixture::new(initial);
     let mut changed = f.target(1);
     changed.expected_raw = "Other".into();
