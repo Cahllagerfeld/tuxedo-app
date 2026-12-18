@@ -7,6 +7,7 @@ mod observation;
 mod saved_views;
 mod session;
 mod todo;
+mod todo_delete;
 mod todo_edit;
 mod todo_query;
 mod todo_write;

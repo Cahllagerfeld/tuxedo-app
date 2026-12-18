@@ -1,4 +1,5 @@
-//! Todo-file commands: complete/reopen a Todo item and Undo the last change.
+//! Todo-file commands: complete/reopen, create, edit or delete Todo items, and Undo the last
+//! change.
 //!
 //! Each command runs in three steps, like opening a Workspace: a foreground `prepare_*` that
 //! checks the session and captures owned expectations without I/O, a background
@@ -11,6 +12,7 @@ use std::path::{Path, PathBuf};
 use crate::atomic_file::atomic_replace;
 use crate::completion::set_completion_line;
 use crate::recurrence::plan_recurring_completion;
+use crate::todo_delete::delete_lines;
 use crate::todo_edit::{EditorChange, EditorPlan};
 use crate::{
     load_catalogue, parse_todo_text, CoreError, LineEnding, TodoDate, TodoFile, Workspace,
@@ -78,6 +80,10 @@ enum TodoCommand {
     Editor {
         change: Box<EditorChange>,
         kept: Option<UndoToken>,
+    },
+    /// Todo item deletion (`todo_delete`): every target's line, in one write.
+    Delete {
+        targets: Vec<TodoTarget>,
     },
 }
 
@@ -186,6 +192,23 @@ impl WorkspaceSession {
                 change: Box::new(change),
                 kept: self.undo.clone(),
             },
+        })
+    }
+
+    /// Foreground step for Todo item deletion (`todo_delete`). Performs no I/O.
+    pub(crate) fn prepare_delete_write(
+        &self,
+        catalogue_path: &Path,
+        workspace_id: &str,
+        revision: u64,
+        targets: Vec<TodoTarget>,
+    ) -> Result<TodoWriteRequest, CoreError> {
+        let (origin, path) = self.current_origin(workspace_id, revision)?;
+        Ok(TodoWriteRequest {
+            catalogue_path: catalogue_path.to_path_buf(),
+            path,
+            origin,
+            command: TodoCommand::Delete { targets },
         })
     }
 
@@ -317,6 +340,32 @@ impl TodoWriteRequest {
                     label: change.undo_label(),
                 };
                 (after, Some(token), notice)
+            }
+            TodoCommand::Delete { targets } => {
+                let current = snapshot(workspace.clone(), before.clone())?;
+                let unchanged = |target: &TodoTarget| {
+                    current.file.items.iter().any(|item| {
+                        item.line_number == target.line_number && item.raw == target.expected_raw
+                    })
+                };
+                if !targets.iter().all(unchanged) {
+                    let notice = if targets.len() == 1 {
+                        "The Todo item changed on disk. Review its current contents."
+                    } else {
+                        "The Todo file changed on disk. Review its current contents."
+                    };
+                    return conflict(workspace, before, notice);
+                }
+                let lines: Vec<u32> = targets.iter().map(|t| t.line_number).collect();
+                let after = delete_lines(&current.file, &lines).into_bytes();
+                let token = UndoToken {
+                    workspace_id: workspace.id.clone(),
+                    path: self.path.clone(),
+                    before: before.clone(),
+                    after: after.clone(),
+                    label: "Undo deletion",
+                };
+                (after, Some(token), None)
             }
         };
         atomic_replace(&self.path, &after, file_mode(&self.path)?)?;
