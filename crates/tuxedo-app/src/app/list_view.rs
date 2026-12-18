@@ -261,11 +261,8 @@ impl ListView {
             self.follow_edit(cx, context);
         }
         self.follow_delete();
-        let model = session.read(cx);
-        let raws: Vec<&str> = model.selected().map_or_else(Vec::new, |s| {
-            s.file.items.iter().map(|item| item.raw.as_str()).collect()
-        });
-        self.follow_move(&raws);
+        let shown = session.read(cx).selected().map(|s| s.workspace.id.clone());
+        self.follow_move(shown.as_deref());
         let replied = self.quick_add.reply.as_ref().and_then(Reply::get);
         let Some(replied) = replied else {
             return;
@@ -428,11 +425,13 @@ impl ListView {
             return;
         }
         let Pickup { target, displayed } = pickup;
-        let item_raw = target.expected_raw.clone();
         let current = selected.workspace.id == target.workspace_id
             && revision == target.revision
             && this.displayed_lines() == displayed;
         if !current {
+            // No row is selected afterwards, so Space or Delete cannot act on another item.
+            this.set_cursor(None);
+            cx.notify();
             return window.push_notification(Notification::info(LIST_CHANGED_NOTICE), cx);
         }
         let from = displayed
@@ -445,6 +444,7 @@ impl ListView {
             return;
         }
         let reply = Reply::default();
+        let target_workspace = target.workspace_id.clone();
         let command = Command::Todo(TodoCommand::Reorder {
             target,
             displayed: displayed.to_vec(),
@@ -453,42 +453,37 @@ impl ListView {
         });
         this.moving = Some(Moving {
             reply,
+            workspace_id: target_workspace,
             row: to,
             line: to_line,
-            raw: item_raw,
         });
         app.session
             .update(cx, |model, cx| model.enqueue(command, cx));
         cx.notify();
     }
 
-    /// Ends a finished move: a written one takes the cursor to the item's new row (after the
-    /// move it holds the physical line that was at `row`). Otherwise the cursor stays on the
-    /// item by identity, its line text in the refreshed rows (`raws` by item index), never by
-    /// physical line: a refusal may come with a refresh that shifted the lines. Without exactly
-    /// one such row it goes to the nearest item.
-    fn follow_move(&mut self, raws: &[&str]) {
+    /// Ends a finished move, if its Workspace is still the one shown (`shown`). Only a written
+    /// move moves the cursor: onto the item's new row (after the move it holds the physical line
+    /// that was at `row`). Any other outcome (refused, failed, or uncertain until a recovery
+    /// reread) clears the cursor, so no row is selected and Space, X, E, or Delete act on
+    /// nothing until Up or Down picks a row again.
+    fn follow_move(&mut self, shown: Option<&str>) {
         let Some(replied) = self.moving.as_ref().and_then(|moving| moving.reply.get()) else {
             return;
         };
         let moving = self.moving.take().expect("checked above");
+        if shown != Some(moving.workspace_id.as_str()) {
+            return;
+        }
         if replied == Replied::Applied {
             self.cursor = Some(moving.row);
             self.cursor_line = Some(moving.line);
-        } else if self.cursor.is_some() {
-            let rows = self.projection.rows();
-            let mut same = (0..rows.len()).filter(|&row| match rows[row] {
-                Row::Item(index) => raws.get(index) == Some(&moving.raw.as_str()),
-                Row::Header { .. } => false,
-            });
-            match (same.next(), same.next()) {
-                (Some(row), None) => self.set_cursor(Some(row)),
-                _ => self.cursor_line = None,
+            self.restore_cursor();
+            if let Some(row) = self.cursor {
+                self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
             }
-        }
-        self.restore_cursor();
-        if let Some(row) = self.cursor {
-            self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
+        } else {
+            self.set_cursor(None);
         }
     }
 
@@ -837,6 +832,13 @@ impl ListView {
             .min_h_0()
             .key_context("TodoList")
             .track_focus(&self.list_focus)
+            // Every press starts a new gesture: a row that is draggable for this press records
+            // its pickup after this (rows handle the press later, in the bubble phase).
+            .capture_any_mouse_down(cx.listener(|app, event: &MouseDownEvent, _, _| {
+                if event.button == MouseButton::Left {
+                    app.list_view.pressed = None;
+                }
+            }))
             // Row actions run only while the list itself has focus, never from a field or a
             // popup inside it.
             .on_action(cx.listener(|app, _: &CursorUp, window, cx| {
@@ -1036,6 +1038,7 @@ fn render_list(
                     };
                     let dragged = DraggedRow {
                         row,
+                        target: pickup.target.clone(),
                         text: item.raw.clone().into(),
                         colors: (hex(p.popover), hex(p.foreground), hex(p.primary)),
                     };
@@ -1088,13 +1091,12 @@ fn row_shell(
         .child(rendered)
 }
 
-/// A move in flight: where the item lands if it is written, and its line text to find it by if
-/// it is not.
+/// A move in flight: its Workspace, and where the item lands if it is written.
 struct Moving {
     reply: Reply,
+    workspace_id: String,
     row: usize,
     line: u32,
-    raw: String,
 }
 
 /// A move's expectations, captured when the row is picked up: the item and the list it moved
@@ -1109,6 +1111,8 @@ struct Pickup {
 #[derive(Clone)]
 struct DraggedRow {
     row: usize,
+    /// The dragged item, which a drop matches against the pickup.
+    target: TodoTarget,
     text: SharedString,
     colors: (Hsla, Hsla, Hsla),
 }
@@ -1161,10 +1165,18 @@ fn drag_reorder(
             };
             style.shadow(vec![BoxShadow::new(px(0.), edge, marker).inset()])
         })
-        .on_drop(move |_: &DraggedRow, window, cx| {
+        .on_drop(move |dragged: &DraggedRow, window, cx| {
             app.update(cx, |app, cx| {
-                if let Some(pickup) = app.list_view.pressed.take() {
-                    ListView::reorder(app, pickup, row, window, cx)
+                // Only the item pressed in this gesture moves, and only if it is the one dragged.
+                match app.list_view.pressed.take() {
+                    Some(pickup) if pickup.target == dragged.target => {
+                        ListView::reorder(app, pickup, row, window, cx)
+                    }
+                    _ => {
+                        app.list_view.set_cursor(None);
+                        cx.notify();
+                        window.push_notification(Notification::info(LIST_CHANGED_NOTICE), cx);
+                    }
                 }
             })
             .ok();
@@ -1687,13 +1699,19 @@ mod tests {
         );
         assert_eq!(cursor(cx), (Some(2), Some(5)));
 
-        // A move refused because the file changed on disk leaves the cursor on A.
+        // A move that wrote nothing clears the cursor, so Space then changes nothing.
+        let unselected = |contents: &str, cx: &mut VisualTestContext| {
+            assert_eq!(cursor(cx), (None, None), "no row selected");
+            cx.simulate_keystrokes("space");
+            cx.run_until_parked();
+            assert_eq!(disk(), contents);
+        };
         let appended = "B\n\nx 2026-01-01 Done\nC\nA\nD\n";
         std::fs::write(&todo, appended).unwrap();
         cx.simulate_keystrokes("alt-up");
         cx.run_until_parked();
         assert_eq!(disk(), appended);
-        assert_eq!(cursor(cx), (Some(2), Some(5)), "still on A");
+        unselected(appended, cx);
 
         // Drag A (item 3) onto B (item 0): A takes B's position.
         let row = |index: usize, cx: &mut VisualTestContext| {
@@ -1752,6 +1770,7 @@ mod tests {
         assert_eq!(shown(cx), 5);
         drop(row(5, cx), cx);
         assert_eq!(disk(), changed);
+        unselected(changed, cx);
 
         // A refresh between the mouse-down on B (item 3) and the drag's start, which then takes
         // its payload from a row now showing A: still nothing moves.
@@ -1764,9 +1783,22 @@ mod tests {
         cx.simulate_mouse_move(nudge, MouseButton::Left, Modifiers::none());
         drop(row(6, cx), cx);
         assert_eq!(disk(), changed);
+        unselected(changed, cx);
 
-        // Option-Up on B refused by a prepended line: the refresh shifts every line, and the
-        // cursor stays on B (row 4, now line 7), not on whatever took B's old line.
+        // Edit A, then press B, which ends the edit while B's row is not yet draggable, and drag
+        // B onto C: the press picked nothing up, so nothing moves (not the edited A).
+        double_click(row(2, cx), cx);
+        assert!(app.read_with(cx, |app, _| app.list_view.editing.is_some()));
+        let press = row(4, cx);
+        cx.simulate_mouse_down(press, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        let nudge = press + point(px(0.), px(-10.));
+        cx.simulate_mouse_move(nudge, MouseButton::Left, Modifiers::none());
+        drop(row(5, cx), cx);
+        assert_eq!(disk(), changed);
+        unselected(changed, cx);
+
+        // Option-Up on B refused by a prepended line, whose refresh shifts every line.
         app.update_in(cx, |app, window, cx| {
             app.list_view.set_cursor(Some(3));
             window.focus(&app.list_view.list_focus, cx)
@@ -1776,7 +1808,7 @@ mod tests {
         cx.simulate_keystrokes("alt-up");
         cx.run_until_parked();
         assert_eq!(disk(), changed);
-        assert_eq!(cursor(cx), (Some(4), Some(7)), "still on B");
+        unselected(changed, cx);
 
         // Grouped by Due date, neither keys nor drags move rows.
         apply(FilterEdit::Grouped(true), cx);
