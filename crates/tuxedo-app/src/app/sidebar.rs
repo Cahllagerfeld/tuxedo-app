@@ -14,7 +14,7 @@ use gpui_kit::*;
 use tuxedo_core::CompletionView;
 
 use super::{list_view, TuxedoApp};
-use crate::model::SessionModel;
+use crate::model::{SessionModel, SessionState};
 use crate::query_ui::{FilterEdit, OnEdit};
 use crate::saved_views_ui;
 use crate::theme::{hex, Palette};
@@ -40,6 +40,8 @@ impl WorkspaceSidebar {
         let model = session.read(cx);
         let active_id = model.selected().map(|s| s.workspace.id.as_str());
         let pending = model.pending();
+        // Creating a Workspace needs a readable catalogue, as File > New Workspace does.
+        let ready = matches!(model.state(), SessionState::Ready(_));
         let items = model
             .workspaces()
             .iter()
@@ -141,7 +143,7 @@ impl WorkspaceSidebar {
                                 h_flex()
                                     .justify_between()
                                     .child(group_label("Workspaces", p))
-                                    .child(create_button(session)),
+                                    .when(ready, |header| header.child(create_button(session))),
                             )
                             .children(items)
                             .when(model.workspaces().is_empty(), |group| {

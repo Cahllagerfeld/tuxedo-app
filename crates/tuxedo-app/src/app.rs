@@ -241,10 +241,18 @@ impl TuxedoApp {
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
         // When the focused element disappears (a list or field replaced by an empty state, a
-        // dialog closing onto one), the app root takes focus, so app actions keep working.
+        // dialog closing onto one), the app root takes focus, so app actions keep working. Not
+        // while the row editor holds it: the virtualized list unmounts a row scrolled out of
+        // view, and the retained editor takes focus back when it scrolls in again.
         let restore = focus_handle.clone();
-        let focus_lost = cx.on_focus_lost(window, move |_, window, cx| {
-            window.focus(&restore, cx);
+        let focus_lost = cx.on_focus_lost(window, move |this: &mut Self, window, cx| {
+            let editor_holds_focus = this.list_view.editing.as_ref().is_some_and(|edit| {
+                let input = edit.field.input.read(cx).focus_handle(cx);
+                window.focused(cx).as_ref() == Some(&input)
+            });
+            if !editor_holds_focus {
+                window.focus(&restore, cx);
+            }
         });
         let mut app = Self {
             focus_handle,
@@ -728,7 +736,7 @@ mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
 
-    use gpui_kit::component::input::{self, InputEvent};
+    use gpui_kit::component::input::InputEvent;
     use tuxedo_core::CompletionView;
 
     use super::list_view::ListView;
@@ -944,6 +952,25 @@ mod tests {
         assert_eq!(selected(cx).as_deref(), Some(C));
     }
 
+    /// The action of the Edit menu's Undo item, as the menu bar holds it.
+    fn edit_menu_undo() -> Box<dyn gpui::Action> {
+        let menus = super::MenuState {
+            show_deferred: None,
+            workspaces: Vec::new(),
+        }
+        .menus();
+        let edit = menus.iter().find(|menu| menu.name == "Edit").unwrap();
+        edit.items
+            .iter()
+            .find_map(|item| match item {
+                gpui::MenuItem::Action { name, action, .. } if name == "Undo" => {
+                    Some(action.boxed_clone())
+                }
+                _ => None,
+            })
+            .unwrap()
+    }
+
     /// The app over `session`, in a window whose root hosts dialogs.
     fn rooted(
         session: gpui::Entity<SessionModel>,
@@ -998,7 +1025,8 @@ mod tests {
             cx.update(|window, cx| window.is_action_available(action, cx))
         };
         // Edit > Undo outside fields is Undo last change, enabled only once there is one.
-        assert!(!available(&input::Undo, cx), "nothing to undo yet");
+        let undo = edit_menu_undo();
+        assert!(!available(&*undo, cx), "nothing to undo yet");
 
         // On the focused list with the cursor on a row, Complete/Reopen and Edit apply, and the
         // menu's actions run the row actions.
@@ -1013,7 +1041,10 @@ mod tests {
         cx.run_until_parked();
         let first = std::fs::read_to_string(&todo).unwrap();
         assert!(first.starts_with("x "), "{first:?}");
-        assert!(available(&input::Undo, cx));
+        assert!(available(&*undo, cx));
+        cx.update(|window, cx| window.dispatch_action(undo.boxed_clone(), cx));
+        cx.run_until_parked();
+        assert_eq!(std::fs::read_to_string(&todo).unwrap(), "One\nTwo\n");
 
         // While a row is edited (its field sits inside the list), neither applies, so bare
         // letters reach the field.
@@ -1078,10 +1109,21 @@ mod tests {
         assert!(app.read_with(cx, |app, _| app.list_view.editing.is_none()));
         assert!(dialog(cx));
         assert!(!list_focused(cx));
-        // Edit > Undo there is the search field's own.
-        let undo = cx.update(|window, cx| window.is_action_available(&input::Undo, cx));
-        assert!(undo);
         cx.simulate_input("x");
+        assert_eq!(std::fs::read_to_string(&todo).unwrap(), "One more\n");
+        // Edit > Undo there undoes the search field's typing, not the saved row edit.
+        let search = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| {
+                let input = window.focused_input(cx)?.as_input()?.clone();
+                Some(input.read(cx).value().to_string())
+            })
+        };
+        assert_eq!(search(cx).as_deref(), Some("x"));
+        let undo = edit_menu_undo();
+        assert!(cx.update(|window, cx| window.is_action_available(&*undo, cx)));
+        cx.update(|window, cx| window.dispatch_action(undo, cx));
+        cx.run_until_parked();
+        assert_eq!(search(cx).as_deref(), Some(""));
         assert_eq!(std::fs::read_to_string(&todo).unwrap(), "One more\n");
         cx.simulate_keystrokes("escape");
         assert!(!dialog(cx));

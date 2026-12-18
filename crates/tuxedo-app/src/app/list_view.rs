@@ -1557,10 +1557,28 @@ mod tests {
         });
         assert_eq!(undo.as_deref(), Some("Undo edit"));
 
-        // Scrolled out of view, the editing row still ends on a click elsewhere, unsaved.
+        // Scrolled out of view and back, the editing row keeps its draft and the keyboard:
+        // Cmd-Z undoes typing, never the Todo-file change before it.
         double_click(row_point(0, cx), cx);
         cx.simulate_input(" draft");
         let position = row_point(3, cx);
+        let saved = disk();
+        for dy in [-1500., 1500.] {
+            cx.simulate_event(ScrollEvent {
+                position,
+                delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
+                ..Default::default()
+            });
+            cx.run_until_parked();
+        }
+        assert!(cx.debug_bounds("todo-edit-row").is_some(), "scrolled back");
+        assert_eq!(editing(cx), Some((0, "First draft".to_owned())));
+        cx.simulate_keystrokes("cmd-z");
+        cx.run_until_parked();
+        assert_eq!(editing(cx), Some((0, "First".to_owned())));
+        assert_eq!(disk(), saved);
+
+        // Scrolled out of view, the editing row still ends on a click elsewhere, unsaved.
         cx.simulate_event(ScrollEvent {
             position,
             delta: ScrollDelta::Pixels(point(px(0.), px(-1500.))),
