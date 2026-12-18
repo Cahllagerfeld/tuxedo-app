@@ -1316,7 +1316,7 @@ fn alert(title: &'static str, description: &str, p: &Palette) -> AnyElement {
 #[cfg(test)]
 mod tests {
     // Explicit imports: a glob of gpui would shadow the built-in `#[test]` the macro expands to.
-    use gpui::{
+    use gpui_kit::{
         point, px, AppContext as _, Entity, EntityInputHandler as _, Modifiers, MouseButton,
         MouseDownEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext,
         VisualTestContext,
@@ -1361,7 +1361,7 @@ mod tests {
         (app.unwrap(), todo, cx)
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn quick_add_appends_the_typed_line_and_keeps_a_refused_one(cx: &mut TestAppContext) {
         let (app, todo, cx) = app_window("quick-add", "First +Home\n", cx);
         let text = |cx: &mut VisualTestContext| {
@@ -1455,7 +1455,7 @@ mod tests {
         cx.run_until_parked();
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn a_row_edits_in_place_as_its_line_and_escape_restores_it(cx: &mut TestAppContext) {
         // Enough rows that the list virtualizes and scrolls.
         let filler: String = (3..=60).map(|n| format!("Filler {n}\r\n")).collect();
@@ -1593,7 +1593,7 @@ mod tests {
         assert!(disk().starts_with("First\r\n"));
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn the_row_cursor_never_rests_on_a_group_header(cx: &mut TestAppContext) {
         let today = local_today();
         let contents = format!("A due:{today}\nB due:{today}\nC due:2099-01-01\n");

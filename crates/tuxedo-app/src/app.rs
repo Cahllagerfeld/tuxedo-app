@@ -771,7 +771,7 @@ mod tests {
     use std::time::Duration;
 
     // Explicit imports: a glob of gpui would shadow the built-in `#[test]` the macro expands to.
-    use gpui::{point, px, AppContext as _, Modifiers, TestAppContext};
+    use gpui_kit::{point, px, AppContext as _, Modifiers, TestAppContext};
 
     use std::cell::Cell;
     use std::rc::Rc;
@@ -786,7 +786,7 @@ mod tests {
     use crate::query_ui::FilterEdit;
     use gpui_kit::component::WindowExt as _;
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn the_autocomplete_popover_takes_keys_only_while_open(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
         cx.update(super::bind_keys);
@@ -799,13 +799,13 @@ mod tests {
         let session = cx.new(|cx| SessionModel::restore_from(Some(path), cx));
         let (app, cx) = rooted(session.clone(), cx);
         cx.run_until_parked();
-        let query = |cx: &mut gpui::VisualTestContext| {
+        let query = |cx: &mut gpui_kit::VisualTestContext| {
             app.read_with(cx, |app, cx| app.list_view.query_text(cx))
         };
 
         // Cmd-F focuses the field; `+W` offers +Web then +Work, opening on the first; Down
         // highlights +Work, Up and Down wrap, and Enter takes the highlighted row.
-        let highlighted = |cx: &mut gpui::VisualTestContext| {
+        let highlighted = |cx: &mut gpui_kit::VisualTestContext| {
             app.update_in(cx, |app, window, cx| {
                 app.list_view.highlighted_row(window, cx)
             })
@@ -844,7 +844,7 @@ mod tests {
         // Meanwhile the unfinished `@h` matches as a prefix instead of emptying the list.
         cx.simulate_input("@h");
         cx.run_until_parked();
-        let shown = |cx: &mut gpui::VisualTestContext| {
+        let shown = |cx: &mut gpui_kit::VisualTestContext| {
             app.read_with(cx, |app, cx| {
                 let selected = app.session.read(cx).selected();
                 app.list_view.projection(selected).unwrap().shown()
@@ -874,7 +874,7 @@ mod tests {
                 .len()
         });
         assert_eq!(undo_todo, 1);
-        let filters = |cx: &mut gpui::VisualTestContext| {
+        let filters = |cx: &mut gpui_kit::VisualTestContext| {
             app.read_with(cx, |app, cx| {
                 let selected = app.session.read(cx).selected();
                 app.list_view
@@ -931,14 +931,14 @@ mod tests {
         assert_eq!(filters(cx).completion, CompletionView::Completed);
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn the_sidebar_ignores_clicks_while_it_slides_closed(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
         let path = catalogue("inert-sidebar");
         let session = cx.new(|cx| SessionModel::restore_from(Some(path), cx));
         let (app, cx) = rooted(session.clone(), cx);
         cx.run_until_parked();
-        let selected = |cx: &mut gpui::VisualTestContext| {
+        let selected = |cx: &mut gpui_kit::VisualTestContext| {
             session.read_with(cx, |m, _| m.selected().map(|s| s.workspace.id.clone()))
         };
         assert_eq!(selected(cx).as_deref(), Some(A));

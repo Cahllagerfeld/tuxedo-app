@@ -811,7 +811,7 @@ pub(crate) mod tests {
     use std::sync::{Arc, Mutex};
 
     // Explicit imports: a glob of gpui would shadow the built-in `#[test]` the macro expands to.
-    use gpui::{AppContext as _, BackgroundExecutor, Entity, TestAppContext};
+    use gpui_kit::{AppContext as _, BackgroundExecutor, Entity, TestAppContext};
 
     use std::time::Duration;
 
@@ -892,7 +892,7 @@ pub(crate) mod tests {
         model.read_with(cx, |m, _| m.selected().map(|s| s.workspace.id.clone()))
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn queued_commands_run_in_order_and_a_stale_one_fails_visibly(cx: &mut TestAppContext) {
         let (model, todo) = restored_with("todo-todo", "First\nSecond\n", cx);
         // Both targets are captured at the same revision; the second is stale once the first
@@ -926,7 +926,7 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read_to_string(&todo).unwrap(), "First\nSecond\n");
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn recovery_rereads_before_the_next_command_and_a_failed_reread_blocks_writes(
         cx: &mut TestAppContext,
     ) {
@@ -987,7 +987,7 @@ pub(crate) mod tests {
         assert!(std::fs::read_to_string(&todo).unwrap().starts_with("x "));
     }
 
-    #[gpui::test(iterations = 10)]
+    #[gpui_kit::test(iterations = 10)]
     fn queued_switches_persist_the_last_choice_and_a_failed_one_changes_nothing(
         cx: &mut TestAppContext,
     ) {
@@ -1050,7 +1050,7 @@ pub(crate) mod tests {
         model.read_with(cx, |m, _| assert_eq!(m.warning(), None));
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn an_unconfirmed_write_pauses_the_queue_until_its_reread_is_accepted(cx: &mut TestAppContext) {
         let (model, todo) = restored_with("unconfirmed", "First\nSecond\n", cx);
         tuxedo_core::fail_directory_sync(todo.parent().unwrap());
@@ -1102,7 +1102,7 @@ pub(crate) mod tests {
         ));
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn quitting_closes_admission_and_quits_after_admitted_commands_finish(cx: &mut TestAppContext) {
         thread_local! {
             static QUIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -1241,7 +1241,7 @@ pub(crate) mod tests {
         model
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn observed_changes_wait_for_commands_and_follow_the_shown_workspace(cx: &mut TestAppContext) {
         let (watch, watches) = injected_watch(cx);
         let catalogue = catalogue("observe");

@@ -43,7 +43,7 @@ use crate::workspace_ui;
 /// pointer and keyboard cannot interfere with the injected state.
 pub fn window_bounds(size: Size<Pixels>, cx: &App) -> WindowBounds {
     if std::env::var_os("TUXEDO_SCREENSHOT").is_none() {
-        return WindowBounds::centered(size, cx);
+        return WindowBounds::centered(None, size, cx);
     }
     WindowBounds::Windowed(Bounds {
         origin: point(px(-10000.), px(-10000.)),

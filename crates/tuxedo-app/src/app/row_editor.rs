@@ -335,7 +335,7 @@ impl ListView {
             window,
             move |app, _, event: &CalendarEvent, window, cx| {
                 if let CalendarEvent::Selected(Date::Single(Some(day))) = event {
-                    let day = TodoDate::parse(&day.format("%Y-%m-%d").to_string());
+                    let day = TodoDate::parse(&day.strftime("%Y-%m-%d").to_string());
                     if let Some(day) = day {
                         ListView::pick_date(app, kind, day, window, cx);
                     }

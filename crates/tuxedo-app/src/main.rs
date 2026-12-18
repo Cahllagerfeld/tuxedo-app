@@ -32,22 +32,27 @@ fn main() {
             #[cfg(feature = "screenshot")]
             let bounds = screenshot::window_bounds(window_size, cx);
             #[cfg(not(feature = "screenshot"))]
-            let bounds = WindowBounds::centered(window_size, cx);
+            let bounds = WindowBounds::centered(None, window_size, cx);
             let options = WindowOptions {
                 window_bounds: Some(bounds),
                 window_min_size: Some(size(px(640.), px(400.))),
                 ..TitleBar::window_options()
             };
-            let (_window, root) = gpui_kit::open_window(options, cx, |window, cx| {
+            let window = gpui_kit::open_window(options, cx, |window, cx| {
                 theme::init(window, cx);
                 cx.new(|cx| app::TuxedoApp::new(window, cx))
+            });
+            cx.spawn(async move |cx| {
+                let (_window, root) = window.await.expect("failed to open the Tuxedo window");
+                cx.update(|cx| {
+                    app::install_menu(&root, cx);
+                    #[cfg(feature = "screenshot")]
+                    if screenshot::schedule(_window, root, cx) {
+                        return;
+                    }
+                    cx.activate(true);
+                });
             })
-            .expect("failed to open the Tuxedo window");
-            app::install_menu(&root, cx);
-            #[cfg(feature = "screenshot")]
-            if screenshot::schedule(_window, root, cx) {
-                return;
-            }
-            cx.activate(true);
+            .detach();
         });
 }

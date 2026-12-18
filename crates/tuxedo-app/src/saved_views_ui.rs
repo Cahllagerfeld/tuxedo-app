@@ -404,7 +404,7 @@ impl Render for SaveViewForm {
 #[cfg(test)]
 mod tests {
     // Explicit imports: a glob of gpui would shadow the built-in `#[test]` the macro expands to.
-    use gpui::{AppContext as _, TestAppContext};
+    use gpui_kit::{AppContext as _, TestAppContext};
     use tuxedo_core::TodoDate;
 
     use crate::command_queue::{Command, OutcomeKind, TodoCommand};
@@ -415,7 +415,7 @@ mod tests {
     use crate::todo_projection::TodoProjection;
     use crate::workspace_commands;
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn show_deferred_persists_and_saved_views_run_through_the_queue(cx: &mut TestAppContext) {
         let path = catalogue("show-deferred");
         std::fs::write(
@@ -429,7 +429,7 @@ mod tests {
             cx.run_until_parked();
             model
         };
-        let shown = |model: &gpui::Entity<SessionModel>, cx: &mut TestAppContext| {
+        let shown = |model: &gpui_kit::Entity<SessionModel>, cx: &mut TestAppContext| {
             model.read_with(cx, |m, _| {
                 let mut projection = TodoProjection::new(today);
                 projection.sync(m.selected(), today);
