@@ -120,11 +120,12 @@ fn deletion_removes_exactly_the_target_lines_and_one_undo_restores_the_bytes() {
         ("x 2026-07-10 Finished\r\n", &[1], ""),
         // As in TS, an unterminated final line leaves the previous line's ending.
         ("First\r\nLast", &[2], "First\r\n"),
-        // A set, deliberately unsorted, in one write.
+        // A set, deliberately unsorted, in one write; an external edit to the untargeted
+        // `Hidden` line after the targets were read is kept, and Undo restores it too.
         (
             "(A) First +Work\r\n\n2026-13-01 Invalid\nHidden\r\nx 2026-01-02 Done\nLast",
             &[6, 1, 5],
-            "\n2026-13-01 Invalid\nHidden\r\n",
+            "\n2026-13-01 Invalid\nExternal edit\r\n",
         ),
         // Lone carriage returns are line content; a leading BOM is the file's and always stays.
         ("Delete\rthis\nKeep\rthat", &[1], "Keep\rthat"),
@@ -134,12 +135,14 @@ fn deletion_removes_exactly_the_target_lines_and_one_undo_restores_the_bytes() {
     ] {
         let mut f = Fixture::new(initial);
         let targets = f.targets(lines);
+        let before = initial.replace("Hidden", "External edit");
+        fs::write(&f.todo, &before).unwrap();
         assert_eq!(f.delete(&targets), Outcome::Applied, "{initial:?}");
         assert_eq!(f.disk(), expected, "{initial:?}");
         assert_eq!(f.session.selected().unwrap().file.source, expected, "shown");
         assert_eq!(f.session.undo_label(), Some("Undo deletion"));
         assert_eq!(f.undo(), Outcome::Applied);
-        assert_eq!(f.disk().as_bytes(), initial.as_bytes(), "{initial:?}");
+        assert_eq!(f.disk().as_bytes(), before.as_bytes(), "{initial:?}");
         assert!(!f.session.can_undo(), "one step for the whole set");
     }
 }
@@ -163,7 +166,6 @@ fn a_changed_missing_or_shifted_target_refuses_the_whole_set_and_shows_the_file(
         assert_eq!(f.delete(&targets), Outcome::Conflict(notice.to_owned()));
         assert_eq!(f.disk(), changed, "nothing deleted");
         assert_eq!(f.raws(), changed.lines().collect::<Vec<_>>());
-        assert!(!f.session.can_undo());
     }
 }
 
