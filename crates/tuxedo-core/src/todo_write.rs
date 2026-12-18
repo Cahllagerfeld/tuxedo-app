@@ -388,9 +388,10 @@ pub(crate) fn ending_str(ending: LineEnding) -> &'static str {
 }
 
 /// The file's source with physical line `line_number` replaced by `raw`, keeping that line's
-/// ending and every other byte.
+/// ending, the leading BOM, and every other byte.
 pub(crate) fn replace_line(file: &TodoFile, line_number: u32, raw: &str) -> String {
     let mut out = String::with_capacity(file.source.len() + raw.len());
+    out.push_str(file.bom());
     for line in &file.lines {
         let text = if line.line_number == line_number {
             raw

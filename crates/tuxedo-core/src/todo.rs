@@ -7,6 +7,9 @@ use crate::CoreError;
 
 const INVALID_DATE: &str = "date must use YYYY-MM-DD format";
 
+/// U+FEFF. Exactly one at the start of the file is its byte-order mark; any other is text.
+const BOM: char = '\u{feff}';
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodoItem {
     /// 1-based physical line.
@@ -46,7 +49,7 @@ pub struct SkippedLine {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodoFile {
     pub path: PathBuf,
-    /// The decoded source text, unchanged (including any BOM).
+    /// The decoded source text, unchanged (including any leading BOM).
     pub source: String,
     /// Every physical line in order, including blank ones, with its line ending.
     pub lines: Vec<SourceLine>,
@@ -54,8 +57,9 @@ pub struct TodoFile {
     pub skipped: Vec<SkippedLine>,
 }
 
-/// One physical line of the source. `text` equals the parsed `raw` (a BOM stays on line 1,
-/// and a lone trailing `\r` without `\n` stays in `text` with ending `None`, as in TS).
+/// One physical line of the source. `text` equals the parsed `raw`: a file-leading BOM is a
+/// property of the file, not part of line 1 (see [`TodoFile::bom`]), and a lone trailing `\r`
+/// without `\n` stays in `text` with ending `None`, as in TS.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceLine {
     pub line_number: u32,
@@ -72,7 +76,17 @@ pub enum LineEnding {
 
 impl TodoFile {
     pub fn has_bom(&self) -> bool {
-        self.source.starts_with('\u{feff}')
+        self.source.starts_with(BOM)
+    }
+
+    /// The file-leading BOM, or `""`: every writer that rebuilds the file from its lines puts
+    /// it back first, so it survives edits to (or the deletion of) line 1.
+    pub(crate) fn bom(&self) -> &'static str {
+        if self.has_bom() {
+            "\u{feff}"
+        } else {
+            ""
+        }
     }
 
     pub fn has_final_newline(&self) -> bool {
@@ -107,6 +121,7 @@ pub fn parse_todo_text(path: PathBuf, text: &str) -> TodoFile {
         items: Vec::new(),
         skipped: Vec::new(),
     };
+    let text = text.strip_prefix(BOM).unwrap_or(text);
     let mut lines: Vec<&str> = text.split('\n').collect();
     if lines.last() == Some(&"") {
         lines.pop();

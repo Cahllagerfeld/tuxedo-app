@@ -1,7 +1,7 @@
 //! Todo item deletion with parity to `packages/backend/src/delete-todo.ts`: a set of physical
 //! lines is removed in one write, each with its own line ending, and every other byte stays.
-//! As in TS, a BOM belongs to line 1's text, and deleting an unterminated final line leaves the
-//! previous line's ending in place.
+//! A leading BOM is the file's, so it stays even when line 1 (or every line) is deleted. As in
+//! TS, deleting an unterminated final line leaves the previous line's ending in place.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -12,6 +12,7 @@ use crate::{parse_todo_text, CoreError, TodoFile, TodoTarget, TodoWriteRequest, 
 /// The file's source without the physical lines `line_numbers`.
 pub(crate) fn delete_lines(file: &TodoFile, line_numbers: &[u32]) -> String {
     let mut out = String::with_capacity(file.source.len());
+    out.push_str(file.bom());
     for line in &file.lines {
         if !line_numbers.contains(&line.line_number) {
             out.push_str(&line.text);

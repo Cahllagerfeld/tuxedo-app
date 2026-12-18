@@ -126,10 +126,11 @@ fn deletion_removes_exactly_the_target_lines_and_one_undo_restores_the_bytes() {
             &[6, 1, 5],
             "\n2026-13-01 Invalid\nHidden\r\n",
         ),
-        // Lone carriage returns are line content; a BOM belongs to line 1's text.
+        // Lone carriage returns are line content; a leading BOM is the file's and always stays.
         ("Delete\rthis\nKeep\rthat", &[1], "Keep\rthat"),
         ("\u{feff}First\r\nSecond\n", &[2], "\u{feff}First\r\n"),
-        ("\u{feff}First\r\nSecond\n", &[1], "Second\n"),
+        ("\u{feff}First\r\nSecond\n", &[1], "\u{feff}Second\n"),
+        ("\u{feff}Only\r\n", &[1], "\u{feff}"),
     ] {
         let mut f = Fixture::new(initial);
         let targets = f.targets(lines);

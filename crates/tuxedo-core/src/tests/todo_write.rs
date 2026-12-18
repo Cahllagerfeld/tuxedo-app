@@ -174,6 +174,8 @@ fn reopening_removes_only_the_marker_and_completion_date() {
         ),
         ("x 2020-01-01\tBuy milk\r\nSecond", "Buy milk\r\nSecond"),
         ("x 2029-12-01 Legacy", "Legacy"),
+        // Behind a BOM the first item is still completed, and the BOM stays first.
+        ("\u{feff}x 2026-01-01 Buy milk\nSecond", "\u{feff}Buy milk\nSecond"),
     ] {
         let mut f = Fixture::new(initial);
         assert_eq!(
@@ -511,13 +513,13 @@ fn recurring_completion_inserts_one_successor_and_undoes_the_whole_change() {
     assert_eq!(f.undo(), applied());
     assert_eq!(f.disk(), initial);
 
-    // A BOM stays in the original's raw text but, as in TS, is trimmed from the successor.
+    // The leading BOM is the file's: it stays first, before the completed original.
     let initial = "\u{feff}Chore rec:1d\nLast";
     let mut f = Fixture::new(initial);
     f.set_completion(1, true, RECURRENCE_DAY);
     assert_eq!(
         f.disk().as_bytes(),
-        "x 2028-01-31 \u{feff}Chore rec:1d tuxedo-generated:1\n2028-01-31 Chore rec:1d due:2028-02-01\nLast".as_bytes()
+        "\u{feff}x 2028-01-31 Chore rec:1d tuxedo-generated:1\n2028-01-31 Chore rec:1d due:2028-02-01\nLast".as_bytes()
     );
     assert_eq!(f.undo(), applied());
     assert_eq!(f.disk().as_bytes(), initial.as_bytes());

@@ -160,20 +160,35 @@ fn preserves_source_lines_endings_and_bom() {
     assert_eq!(
         lines,
         [
-            ("\u{feff}first", LineEnding::CrLf),
+            ("first", LineEnding::CrLf),
             ("", LineEnding::Lf),
             ("  ", LineEnding::CrLf),
             ("second", LineEnding::Lf),
             ("third\r", LineEnding::None),
         ]
     );
-    // A BOM is source content (not whitespace); blank lines keep their physical numbers.
+    // The leading BOM is the file's, not line 1's; blank lines keep their physical numbers.
     let items: Vec<_> = file
         .items
         .iter()
         .map(|i| (i.line_number, i.raw.as_str()))
         .collect();
-    assert_eq!(items, [(1, "\u{feff}first"), (4, "second"), (5, "third\r")]);
+    assert_eq!(items, [(1, "first"), (4, "second"), (5, "third\r")]);
+
+    // A completed first item behind a BOM is completed; a BOM alone is an empty file; only one
+    // leading U+FEFF is the BOM, and any other stays text.
+    for (text, raws, completed) in [
+        ("\u{feff}x 2026-01-01 Done\n", &["x 2026-01-01 Done"][..], &[true][..]),
+        ("\u{feff}", &[], &[]),
+        ("\u{feff}\n", &[], &[]),
+        ("\u{feff}\u{feff}Text", &["\u{feff}Text"], &[false]),
+    ] {
+        let file = parse(text);
+        assert!(file.has_bom(), "{text:?}");
+        let items: Vec<_> = file.items.iter().map(|i| i.raw.as_str()).collect();
+        let done: Vec<_> = file.items.iter().map(|i| i.completed).collect();
+        assert_eq!((&items[..], &done[..]), (raws, completed), "{text:?}");
+    }
 
     let file = parse("a\r\n");
     assert!(file.has_final_newline());

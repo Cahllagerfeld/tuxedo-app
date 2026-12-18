@@ -269,12 +269,13 @@ fn edit_line(item: &TodoItem, line: &TodoLine) -> String {
         .join(" ")
 }
 
-/// `appendTodoLine`: appends one physical line, keeping every byte and the file's first line
-/// ending (LF when it has none).
+/// `appendTodoLine`: appends one physical line, keeping every byte (a leading BOM included) and
+/// the file's first line ending (LF when it has none).
 fn append_line(file: &TodoFile, raw: &str) -> String {
     let source = &file.source;
-    if source.is_empty() {
-        return raw.to_owned();
+    if file.lines.is_empty() {
+        // Empty, or only a BOM, which stays first.
+        return format!("{source}{raw}");
     }
     let newline = file
         .lines
