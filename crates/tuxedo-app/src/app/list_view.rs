@@ -1408,13 +1408,18 @@ mod tests {
         cx.simulate_input("due:2026-11-10");
         assert_eq!(text(cx), "Buy milk +Home due:2026-11-10");
 
-        // Enter appends the line with today's Creation date; the field empties.
+        // Enter appends the line with today's Creation date; the field empties. The app reads
+        // the clock while Enter runs, so either day around it is that day across midnight.
+        let before = local_today();
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
-        let today = local_today();
-        assert_eq!(
-            std::fs::read_to_string(&todo).unwrap(),
-            format!("First +Home\n{today} Buy milk +Home due:2026-11-10\n")
+        let after = local_today();
+        let saved = std::fs::read_to_string(&todo).unwrap();
+        assert!(
+            [before, after]
+                .iter()
+                .any(|day| saved == format!("First +Home\n{day} Buy milk +Home due:2026-11-10\n")),
+            "{saved:?}"
         );
         assert_eq!(text(cx), "");
 
@@ -1422,10 +1427,17 @@ mod tests {
         cx.simulate_input("Call +H");
         cx.simulate_keystrokes("tab");
         assert_eq!(text(cx), "Call +Home ");
+        let before = local_today();
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
+        let after = local_today();
         let last = std::fs::read_to_string(&todo).unwrap();
-        assert!(last.ends_with(&format!("{today} Call +Home\n")), "{last:?}");
+        assert!(
+            [before, after]
+                .iter()
+                .any(|day| last.ends_with(&format!("{day} Call +Home\n"))),
+            "{last:?}"
+        );
 
         // A refused line stays with its reason and writes nothing; Escape clears the field.
         cx.simulate_input("2026-02-30 Bad");
