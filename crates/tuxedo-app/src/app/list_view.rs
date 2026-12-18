@@ -1325,13 +1325,15 @@ mod tests {
 
     use super::super::row_editor::LineKind;
     use super::ListView;
+    use crate::observation::DEBOUNCE;
     use crate::query_ui::FilterEdit;
     use gpui_kit::base::Root;
     use gpui_kit::component::dialog::ANIMATION_DURATION;
+    use gpui_kit::component::WindowExt as _;
 
     use super::super::TuxedoApp;
     use crate::command_queue::{Command, Release};
-    use crate::model::tests::catalogue;
+    use crate::model::tests::{catalogue, injected_watch, observed, Watches};
     use crate::model::SessionModel;
     use crate::todo_commands::local_today;
 
@@ -1345,12 +1347,28 @@ mod tests {
         std::path::PathBuf,
         &'a mut VisualTestContext,
     ) {
+        let (app, todo, _, cx) = observed_app_window(name, contents, cx);
+        (app, todo, cx)
+    }
+
+    /// `app_window` whose Todo-file observation signals only when the test says so.
+    fn observed_app_window<'a>(
+        name: &str,
+        contents: &str,
+        cx: &'a mut TestAppContext,
+    ) -> (
+        Entity<TuxedoApp>,
+        std::path::PathBuf,
+        Watches,
+        &'a mut VisualTestContext,
+    ) {
         cx.update(gpui_kit::init);
         cx.update(crate::app::bind_keys);
         let path = catalogue(name);
         let todo = path.with_file_name("A.txt");
         std::fs::write(&todo, contents).unwrap();
-        let session = cx.new(|cx| SessionModel::restore_from(Some(path), cx));
+        let (watch, watches) = injected_watch(cx);
+        let session = observed(&path, watch, cx);
         let mut app = None;
         let (_, cx) = cx.add_window_view(|window, cx| {
             crate::theme::init(window, cx);
@@ -1359,7 +1377,7 @@ mod tests {
             Root::new(view, window, cx)
         });
         cx.run_until_parked();
-        (app.unwrap(), todo, cx)
+        (app.unwrap(), todo, watches, cx)
     }
 
     #[gpui_kit::test]
@@ -1670,7 +1688,7 @@ mod tests {
     ) {
         // Sorted by Due: B (line 2), C (line 3), A (line 1), D (line 4).
         let contents = "A due:2030-01-03\nB due:2030-01-01\nC due:2030-01-02\nD due:2030-01-04\n";
-        let (app, todo, cx) = app_window("delete-row", contents, cx);
+        let (app, todo, watches, cx) = observed_app_window("delete-row", contents, cx);
         app.update_in(cx, |app, window, cx| {
             ListView::apply_for_test(app, FilterEdit::Sort(TodoSortOrder::Due), window, cx);
             window.focus(&app.list_view.list_focus, cx)
@@ -1734,6 +1752,65 @@ mod tests {
         cx.simulate_keystrokes("cmd-z");
         cx.run_until_parked();
         assert_eq!(disk(), contents, "Undo after the last shown row");
+
+        // Two deletions in a row: the first dialog's wait for focus never acts while the
+        // second dialog closes, which hands focus back to the list itself.
+        let wait = |ms: u64, cx: &mut VisualTestContext| {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(ms));
+            cx.run_until_parked();
+        };
+        let list_focused = |cx: &mut VisualTestContext| {
+            app.update_in(cx, |app, window, _| {
+                app.list_view.list_focus.is_focused(window)
+            })
+        };
+        app.update_in(cx, |app, window, cx| {
+            let query = app.list_view.query.clone();
+            query.update(cx, |state, cx| state.replace_all("", window, cx));
+            window.focus(&app.list_view.list_focus, cx)
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("down delete");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        wait(300, cx);
+        assert!(list_focused(cx), "the first dialog gave focus back");
+        wait(100, cx);
+        cx.simulate_keystrokes("delete");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(disk().lines().count(), 2, "both deleted");
+        wait(100, cx);
+        wait(300, cx);
+        assert!(list_focused(cx), "the second dialog gave focus back");
+        wait(1000, cx);
+        assert!(list_focused(cx), "and the list keeps it");
+
+        // Confirming once the Todo file vanished (observed as the Empty state while the dialog
+        // was open): the list the dialog gives focus back to is gone, so the app root takes
+        // focus and app shortcuts keep working.
+        app.update_in(cx, |app, window, cx| {
+            window.focus(&app.list_view.list_focus, cx)
+        });
+        cx.simulate_keystrokes("delete");
+        cx.run_until_parked();
+        let asking = cx.update(|window, cx| window.has_active_dialog(cx));
+        assert!(asking, "the delete dialog is open");
+        std::fs::remove_file(&todo).unwrap();
+        for _ in 0..2 {
+            let _ = watches.lock().unwrap()[0].1.try_send(());
+            wait(DEBOUNCE.as_millis() as u64, cx);
+        }
+        let shown = app.read_with(cx, |app, cx| app.session.read(cx).selected().is_some());
+        assert!(!shown, "the Empty state");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        wait(1000, cx);
+        let root_focused = app.update_in(cx, |app, window, _| app.focus_handle.is_focused(window));
+        assert!(root_focused, "the app root holds focus");
     }
 
     #[gpui_kit::test]

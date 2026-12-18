@@ -1217,10 +1217,11 @@ pub(crate) mod tests {
 
     /// Each watch's path, its signal sender, and where it was released (`Some(false)`: off the
     /// UI thread).
-    type Watches = Arc<Mutex<Vec<(PathBuf, async_channel::Sender<()>, Arc<Mutex<Option<bool>>>)>>>;
+    pub(crate) type Watches =
+        Arc<Mutex<Vec<(PathBuf, async_channel::Sender<()>, Arc<Mutex<Option<bool>>>)>>>;
 
     /// An injected signal source: records each watch so the test can signal and inspect it.
-    fn injected_watch(cx: &TestAppContext) -> (Watch, Watches) {
+    pub(crate) fn injected_watch(cx: &TestAppContext) -> (Watch, Watches) {
         let watches = Watches::default();
         let recorded = watches.clone();
         let executor = cx.executor();
@@ -1241,7 +1242,11 @@ pub(crate) mod tests {
     }
 
     /// Restores from `catalogue` with `watch` as the signal source.
-    fn observed(catalogue: &Path, watch: Watch, cx: &mut TestAppContext) -> Entity<SessionModel> {
+    pub(crate) fn observed(
+        catalogue: &Path,
+        watch: Watch,
+        cx: &mut TestAppContext,
+    ) -> Entity<SessionModel> {
         let model = cx.new(|cx| {
             let mut model = SessionModel::restore_from(Some(catalogue.to_owned()), cx);
             model.watch = watch;

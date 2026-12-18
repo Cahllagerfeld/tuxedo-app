@@ -248,6 +248,8 @@ pub struct TuxedoApp {
     list_view: ListView,
     /// What the installed menu bar shows; `None` until [`install_menu`].
     menu_state: Option<MenuState>,
+    /// Counts focus losses, so a deferred focus check acts only for the latest one.
+    focus_losses: u64,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -278,38 +280,33 @@ impl TuxedoApp {
         });
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
-        // When the focused element disappears (a list or field replaced by an empty state, a
-        // dialog closing onto one), the app root takes focus, so app actions keep working. Not
-        // while the row editor holds it: the virtualized list unmounts a row scrolled out of
-        // view, and the retained editor takes focus back when it scrolls in again.
-        // A closing dialog clears focus on purpose and hands it back to where it was opened from
-        // once its exit transition ends: with nothing focused, the app root takes focus only if
-        // nothing has well after that.
-        let restore = focus_handle.clone();
-        let focus_lost = cx.on_focus_lost(window, move |this: &mut Self, window, cx| {
-            let Some(focused) = window.focused(cx) else {
-                let restore = restore.clone();
-                cx.spawn_in(window, async move |_, cx| {
-                    cx.background_executor()
-                        .timer(*ANIMATION_DURATION * 2)
-                        .await;
-                    cx.update(|window, cx| {
-                        if window.focused(cx).is_none() {
-                            window.focus(&restore, cx);
-                        }
-                    })
-                    .ok();
-                })
-                .detach();
+        // When focus is stranded (see `focus_stranded`), the app root takes it, so app actions
+        // keep working: at once when its element left the tree (a list or field replaced by an
+        // empty state). A closing dialog clears focus on purpose and hands it back to where it
+        // was opened from once its exit transition ends, possibly to an element gone meanwhile;
+        // so after a cleared focus the check waits past that. Each focus loss supersedes the
+        // previous wait, so one dialog's wait never acts during another's.
+        let focus_lost = cx.on_focus_lost(window, |this: &mut Self, window, cx| {
+            this.focus_losses += 1;
+            let loss = this.focus_losses;
+            if window.focused(cx).is_some() {
+                if this.focus_stranded(window, cx) {
+                    window.focus(&this.focus_handle, cx);
+                }
                 return;
-            };
-            let editor_holds_focus = this.list_view.editing.as_ref().is_some_and(|edit| {
-                let input = edit.field.input.read(cx).focus_handle(cx);
-                focused == input
-            });
-            if !editor_holds_focus {
-                window.focus(&restore, cx);
             }
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor()
+                    .timer(*ANIMATION_DURATION * 2)
+                    .await;
+                this.update_in(cx, |this, window, cx| {
+                    if this.focus_losses == loss && this.focus_stranded(window, cx) {
+                        window.focus(&this.focus_handle, cx);
+                    }
+                })
+                .ok();
+            })
+            .detach();
         });
         let mut app = Self {
             focus_handle,
@@ -318,10 +315,30 @@ impl TuxedoApp {
             sidebar: WorkspaceSidebar,
             list_view: ListView::new(window, cx),
             menu_state: None,
+            focus_losses: 0,
             _subscriptions: subscriptions.into_iter().chain([focus_lost]).collect(),
         };
         app.session_changed(cx);
         app
+    }
+
+    /// Whether nothing usable has focus: nothing is focused, or the focused element is not in
+    /// this frame, while no dialog is open (it holds focus itself). The row editor's input is
+    /// the exception: the virtualized list unmounts a row scrolled out of view, and the retained
+    /// editor takes focus back when it scrolls in again.
+    fn focus_stranded(&self, window: &mut Window, cx: &mut App) -> bool {
+        if window.has_active_dialog(cx) {
+            return false;
+        }
+        let Some(focused) = window.focused(cx) else {
+            return true;
+        };
+        let editor_holds_focus = self
+            .list_view
+            .editing
+            .as_ref()
+            .is_some_and(|edit| edit.field.input.read(cx).focus_handle(cx) == focused);
+        !focused.is_rendered(window) && !editor_holds_focus
     }
 
     /// Runs whenever the session model notifies: accepted data, command outcomes, pending
