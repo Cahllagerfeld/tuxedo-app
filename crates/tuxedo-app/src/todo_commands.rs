@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use jiff::tz::TimeZone;
 use tuxedo_core::{
     CoreError, TodoDate, TodoItem, TodoTarget, TodoWriteRequest, TodoWriteResult, TodoWriteStatus,
     WorkspaceSession, WorkspaceSnapshot,
@@ -207,11 +208,23 @@ fn accept_write(
 
 const FAILED: &str = "Could not update Todo item";
 
-/// Today's local calendar date.
+/// Today's local calendar date: the one source of every local date (dates written into
+/// lines, recurrence, Due categories, and the poll that notices the date changing).
 pub fn local_today() -> TodoDate {
-    let today = jiff::ZonedDateTime::now()
+    let today = jiff::Timestamp::now()
+        .to_zoned_datetime(local_zone())
         .date()
         .strftime("%Y-%m-%d")
         .to_string();
     TodoDate::parse(&today).expect("jiff formats a valid YYYY-MM-DD date")
+}
+
+/// The local time zone, resolved afresh: jiff caches it for minutes, so a zone changed by
+/// travel would otherwise date items wrong around midnight. A `TZ` that does not resolve
+/// falls back to the system zone, and only then to UTC.
+fn local_zone() -> TimeZone {
+    jiff::tz::reset_system_time_zone_cache();
+    TimeZone::try_system()
+        .or_else(|_| TimeZone::try_system_with_tz_env(None))
+        .unwrap_or(TimeZone::UTC)
 }
