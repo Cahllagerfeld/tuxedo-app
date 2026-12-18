@@ -219,9 +219,10 @@ impl ListView {
 
     /// The one cleanup for every way a row edit ends (saved, cancelled from the keyboard or by
     /// a click elsewhere, or invalidated): drops the session with its input, subscriptions, and
-    /// reply. Once focus has settled, the list takes focus back after a keyboard exit, or when
-    /// the removed input still holds it (a click elsewhere otherwise keeps its destination's
-    /// focus), and gpui-component's registration of the removed input is released.
+    /// reply. Once focus has settled, the list takes focus back when the removed input still
+    /// holds it, or after a keyboard exit that left nothing focused (a click elsewhere or a
+    /// dialog opened meanwhile keeps its focus), and gpui-component's registration of the
+    /// removed input is released.
     pub(super) fn end_edit(&mut self, exit: EditExit, cx: &mut Context<TuxedoApp>) {
         let Some(edit) = self.editing.take() else {
             return;
@@ -232,7 +233,10 @@ impl ListView {
         cx.defer(move |cx| {
             window
                 .update(cx, |_, window, cx| {
-                    if exit == EditExit::Keyboard || input_focus.is_focused(window) {
+                    // Only while focus is still where the edit left it: a dialog opened
+                    // meanwhile keeps its focus.
+                    let unfocused = exit == EditExit::Keyboard && window.focused(cx).is_none();
+                    if unfocused || input_focus.is_focused(window) {
                         window.focus(&list, cx);
                     }
                     window.focused_input(cx);

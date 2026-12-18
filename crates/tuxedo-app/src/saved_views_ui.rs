@@ -251,7 +251,9 @@ pub fn save_unavailable(
 ) -> Option<&'static str> {
     if js_trim(projection.query()).is_empty() {
         Some("Enter a Query to save it as a view")
-    } else if projection.error().is_some() {
+    } else if projection.error().is_some() || TodoFilters::parse(projection.query()).is_err() {
+        // The core saves only a complete Query; one still being typed (`due:t` with the caret
+        // at its end) filters as a prefix but does not parse.
         Some("Fix the Query before saving it")
     } else if session
         .read(cx)

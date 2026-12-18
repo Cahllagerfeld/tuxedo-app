@@ -14,6 +14,7 @@ use std::time::Duration;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{transition, RoundedFrameCover, Transition};
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::component::{Disableable, Icon, Sizable, TitleBar, WindowExt as _};
@@ -149,7 +150,6 @@ impl MenuState {
     /// menu's search. A menu item is enabled while its action has a handler on the focus path
     /// (see `TuxedoApp::render`).
     fn menus(&self) -> Vec<Menu> {
-        use gpui_kit::component::input;
         let item_actions = item_menu().into_iter().map(|entry| MenuItem::Action {
             name: entry.label.into(),
             action: entry.menu,
@@ -169,7 +169,7 @@ impl MenuState {
                 MenuItem::action("Quick Add", QuickAdd),
             ]),
             Menu::new("Edit").items([
-                MenuItem::os_action("Undo", UndoTodo, OsAction::Undo),
+                MenuItem::os_action("Undo", input::Undo, OsAction::Undo),
                 MenuItem::os_action("Redo", input::Redo, OsAction::Redo),
                 MenuItem::separator(),
                 MenuItem::os_action("Cut", input::Cut, OsAction::Cut),
@@ -240,6 +240,12 @@ impl TuxedoApp {
         });
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
+        // When the focused element disappears (a list or field replaced by an empty state, a
+        // dialog closing onto one), the app root takes focus, so app actions keep working.
+        let restore = focus_handle.clone();
+        let focus_lost = cx.on_focus_lost(window, move |_, window, cx| {
+            window.focus(&restore, cx);
+        });
         let mut app = Self {
             focus_handle,
             session,
@@ -247,7 +253,7 @@ impl TuxedoApp {
             sidebar: WorkspaceSidebar,
             list_view: ListView::new(window, cx),
             menu_state: None,
-            _subscriptions: subscriptions,
+            _subscriptions: subscriptions.into_iter().chain([focus_lost]).collect(),
         };
         app.session_changed(cx);
         app
@@ -308,6 +314,7 @@ impl TuxedoApp {
     /// a handler on the focus path, so registering a handler only while its action applies is
     /// what disables the item (and keeps its key equivalent from taking a key).
     fn menu_handlers(&self, root: Div, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let in_field = window.has_focused_input(cx);
         let model = self.session.read(cx);
         let restored = !matches!(model.state(), SessionState::Restoring);
         let selected = model.selected();
@@ -325,9 +332,26 @@ impl TuxedoApp {
         });
         let can_switch = restored && !model.workspaces().is_empty();
         let item_menu_applies = self.list_view.item_menu_applies(window);
+        // A valid catalogue, possibly empty; not while restoring or when it is unavailable.
+        let ready = matches!(model.state(), SessionState::Ready(_));
         // Quick add stays out of text fields, from the keyboard and from the menu.
-        let quick_add = shows_workspace && !window.has_focused_input(cx);
-        root.when(quick_add, |root| {
+        let quick_add = shows_workspace && !in_field;
+        // The Edit menu's Undo is the field's own while a field has focus (in a dialog too, whose
+        // field handles it); elsewhere it is Undo last change, while there is one.
+        let undo_todo = !in_field && model.undo_label().is_some();
+        // Find only while the query field is rendered.
+        let find = projection.is_some();
+        root.when(undo_todo, |root| {
+            root.on_action(cx.listener(|this, _: &input::Undo, _, cx| {
+                this.session.update(cx, |model, cx| model.undo(cx));
+            }))
+        })
+        .when(find, |root| {
+            root.on_action(cx.listener(|this, _: &FocusQuery, window, cx| {
+                this.focus_query(window, cx);
+            }))
+        })
+        .when(quick_add, |root| {
             root.on_action(cx.listener(|this, _: &QuickAdd, window, cx| {
                 if !window.has_active_dialog(cx) {
                     this.list_view.focus_quick_add(window, cx);
@@ -337,7 +361,7 @@ impl TuxedoApp {
         .when(shows_workspace, |root| {
             root.on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
         })
-        .when(restored, |root| {
+        .when(ready, |root| {
             root.on_action(cx.listener(|this, _: &NewWorkspace, window, cx| {
                 workspace_ui::open_create(this.session.clone(), window, cx)
             }))
@@ -474,17 +498,9 @@ impl Render for TuxedoApp {
             .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, cx| {
                 this.list_view.outside_click(event.position, cx)
             }))
-            // From the keyboard only outside text fields (its binding); the Edit menu's Undo
-            // undoes typing while a field has focus.
-            .on_action(cx.listener(|this, _: &UndoTodo, window, cx| {
-                if window.has_focused_input(cx) {
-                    window.dispatch_action(Box::new(gpui_kit::component::input::Undo), cx);
-                } else {
-                    this.session.update(cx, |model, cx| model.undo(cx));
-                }
-            }))
-            .on_action(cx.listener(|this, _: &FocusQuery, window, cx| {
-                this.focus_query(window, cx);
+            // Cmd-Z outside text fields (its binding keeps it out of them).
+            .on_action(cx.listener(|this, _: &UndoTodo, _, cx| {
+                this.session.update(cx, |model, cx| model.undo(cx));
             }))
             .bg(hex(p.window_background))
             .text_color(hex(p.foreground))
@@ -712,7 +728,7 @@ mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
 
-    use gpui_kit::component::input::InputEvent;
+    use gpui_kit::component::input::{self, InputEvent};
     use tuxedo_core::CompletionView;
 
     use super::list_view::ListView;
@@ -978,6 +994,11 @@ mod tests {
             })
         };
         assert_eq!(applies(cx), (false, false), "nothing has focus");
+        let available = |action: &dyn gpui::Action, cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| window.is_action_available(action, cx))
+        };
+        // Edit > Undo outside fields is Undo last change, enabled only once there is one.
+        assert!(!available(&input::Undo, cx), "nothing to undo yet");
 
         // On the focused list with the cursor on a row, Complete/Reopen and Edit apply, and the
         // menu's actions run the row actions.
@@ -992,6 +1013,7 @@ mod tests {
         cx.run_until_parked();
         let first = std::fs::read_to_string(&todo).unwrap();
         assert!(first.starts_with("x "), "{first:?}");
+        assert!(available(&input::Undo, cx));
 
         // While a row is edited (its field sits inside the list), neither applies, so bare
         // letters reach the field.
@@ -1011,42 +1033,79 @@ mod tests {
         assert_eq!(applies(cx), (false, false), "quick add has focus");
         cx.simulate_keystrokes("cmd-f");
         assert_eq!(applies(cx), (false, false), "the query has focus");
+
+        // Save view needs a complete Query, as the core does: `due:t` still being typed filters
+        // as a prefix but cannot be saved.
+        cx.simulate_input("due:t");
+        assert!(!available(&super::SaveView, cx), "an unfinished Query");
+        cx.simulate_input("oday");
+        assert!(available(&super::SaveView, cx));
     }
 
     #[gpui::test]
     fn the_switcher_filters_and_switches_and_cmd_digits_follow_sidebar_order(
         cx: &mut TestAppContext,
     ) {
-        let (app, _todo, cx) = rooted_app("switcher", "One\n", cx);
+        let (app, todo, cx) = rooted_app("switcher", "One\n", cx);
+        std::fs::write(todo.with_file_name("C.txt"), "").unwrap();
         let session = app.read_with(cx, |app, _| app.session.clone());
         let selected = |cx: &mut gpui::VisualTestContext| {
             session.read_with(cx, |m, _| m.selected().map(|s| s.workspace.name.clone()))
         };
         let dialog =
             |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| window.has_active_dialog(cx));
+        let list_focused = |cx: &mut gpui::VisualTestContext| {
+            app.update_in(cx, |app, window, _| {
+                app.list_view.list_focus.is_focused(window)
+            })
+        };
+        // Presses a key without running the background work it starts.
+        let press = |key: &'static str, cx: &mut gpui::VisualTestContext| {
+            let key = gpui::Keystroke::parse(key).unwrap();
+            cx.update(|window, cx| window.dispatch_keystroke(key, cx));
+        };
 
-        // Cmd-3 shows the third Workspace in sidebar order.
-        cx.simulate_keystrokes("cmd-3");
+        // A row save whose reply arrives while the switcher is open leaves focus in the
+        // switcher: X there is typed, and completes nothing behind it.
+        app.update_in(cx, |app, window, cx| {
+            window.focus(&app.list_view.list_focus, cx)
+        });
+        cx.simulate_keystrokes("down e");
+        cx.simulate_input(" more");
+        press("enter", cx);
+        press("cmd-p", cx);
         cx.run_until_parked();
+        assert!(app.read_with(cx, |app, _| app.list_view.editing.is_none()));
+        assert!(dialog(cx));
+        assert!(!list_focused(cx));
+        // Edit > Undo there is the search field's own.
+        let undo = cx.update(|window, cx| window.is_action_available(&input::Undo, cx));
+        assert!(undo);
+        cx.simulate_input("x");
+        assert_eq!(std::fs::read_to_string(&todo).unwrap(), "One more\n");
+        cx.simulate_keystrokes("escape");
+        assert!(!dialog(cx));
+
+        // Cmd-3 shows the third Workspace in sidebar order. Its Todo file is empty, so the
+        // focused list goes away; app shortcuts such as Cmd-P keep working.
+        app.update_in(cx, |app, window, cx| {
+            window.focus(&app.list_view.list_focus, cx)
+        });
+        cx.simulate_keystrokes("cmd-3");
         assert_eq!(selected(cx).as_deref(), Some("C"));
+        cx.simulate_keystrokes("cmd-p");
+        assert!(dialog(cx));
 
         // Escape closes the switcher with a query typed, and switches nothing.
-        cx.simulate_keystrokes("cmd-p");
-        cx.run_until_parked();
-        assert!(dialog(cx));
         cx.simulate_input("b");
         cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
         assert!(!dialog(cx));
         assert_eq!(selected(cx).as_deref(), Some("C"));
 
         // Typing filters to the matching Workspace; Enter switches to it and closes.
         cx.simulate_keystrokes("cmd-p");
-        cx.run_until_parked();
         cx.simulate_input("b");
-        cx.run_until_parked();
         cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
         assert!(!dialog(cx));
         assert_eq!(selected(cx).as_deref(), Some("B"));
     }
