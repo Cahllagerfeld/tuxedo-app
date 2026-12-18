@@ -191,13 +191,17 @@ fn reopening_removes_only_the_marker_and_completion_date() {
 fn completion_round_trips_indented_and_token_only_items() {
     for (initial, completed) in [
         // The marker goes before indented content, which keeps its indentation.
-        ("  (A) Call Mom", "x 2030-01-02   (A) Call Mom"),
-        ("\tBuy milk", "x 2030-01-02 \tBuy milk"),
         (
-            "  x 2026-01-01 Buy milk",
-            "x 2030-01-02   x 2026-01-01 Buy milk",
+            "  (A) Call Mom\r\nOther",
+            "x 2030-01-02   (A) Call Mom\r\nOther",
         ),
-        // Items without description text complete and reopen too.
+        ("\tBuy milk\r\nOther", "x 2030-01-02 \tBuy milk\r\nOther"),
+        (
+            "  x 2026-01-01 Buy milk\r\nOther",
+            "x 2030-01-02   x 2026-01-01 Buy milk\r\nOther",
+        ),
+        // Items without description text complete and reopen too, alone in a file without
+        // a final newline.
         ("+GarageSale", "x 2030-01-02 +GarageSale"),
         ("@phone", "x 2030-01-02 @phone"),
         ("due:2026-10-12", "x 2030-01-02 due:2026-10-12"),
@@ -206,12 +210,12 @@ fn completion_round_trips_indented_and_token_only_items() {
             "x 2030-01-02 +GarageSale @phone pri:A",
         ),
     ] {
-        let mut f = Fixture::new(&format!("{initial}\r\nOther"));
+        let mut f = Fixture::new(initial);
         assert_eq!(f.set_completion(1, true, COMPLETION_DAY), applied());
-        assert_eq!(f.disk(), format!("{completed}\r\nOther"));
+        assert_eq!(f.disk(), completed, "{initial:?}");
         assert!(f.items()[0].completed && f.items()[0].priority.is_none());
         assert_eq!(f.set_completion(1, false, COMPLETION_DAY), applied());
-        assert_eq!(f.disk(), format!("{initial}\r\nOther"));
+        assert_eq!(f.disk(), initial);
     }
 }
 
