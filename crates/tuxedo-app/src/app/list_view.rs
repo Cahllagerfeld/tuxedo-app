@@ -746,21 +746,29 @@ impl ListView {
                     p,
                 ),
             },
-            (SessionState::Ready(_), Some(selected)) if selected.file.items.is_empty() => v_flex()
-                .flex_1()
-                .items_center()
-                .child(message(
-                    "No valid Todo items",
-                    Some(
-                        "This Todo file did not contain any parsed Todo items. Add one above."
-                            .into(),
-                    ),
-                    p,
-                ))
-                .into_any_element(),
-            (SessionState::Ready(_), Some(_)) if self.projection.shown() == 0 => {
-                query_ui::render_no_matches(&self.projection, &on_edit(cx), p)
-            }
+            // The list keeps its focus target without rows, so focus handed back to it (as a
+            // dialog does after deleting the last shown item) stays inside the app's key context.
+            (SessionState::Ready(_), Some(selected)) if selected.file.items.is_empty() => self
+                .render_list_shell(
+                v_flex()
+                    .flex_1()
+                    .items_center()
+                    .child(message(
+                        "No valid Todo items",
+                        Some(
+                            "This Todo file did not contain any parsed Todo items. Add one above."
+                                .into(),
+                        ),
+                        p,
+                    ))
+                    .into_any_element(),
+                cx,
+            ),
+            (SessionState::Ready(_), Some(_)) if self.projection.shown() == 0 => self
+                .render_list_shell(
+                    query_ui::render_no_matches(&self.projection, &on_edit(cx), p),
+                    cx,
+                ),
             (SessionState::Ready(_), Some(selected)) => self.render_list_shell(
                 render_list(
                     session.clone(),
@@ -1353,5 +1361,28 @@ mod tests {
         cx.simulate_keystrokes("cmd-z");
         cx.run_until_parked();
         assert_eq!(disk(), contents, "Undo last change restores it");
+
+        // Deleting the last shown row leaves no rows; focus still returns inside the app, so
+        // Cmd-Z keeps working through the keymap.
+        app.update_in(cx, |app, window, cx| {
+            let query = app.list_view.query.clone();
+            query.update(cx, |state, cx| state.replace_all("C", window, cx));
+            window.focus(&app.list_view.list_focus, cx)
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("down delete");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        assert_eq!(
+            disk(),
+            "A due:2030-01-03\nB due:2030-01-01\nD due:2030-01-04\n"
+        );
+        cx.simulate_keystrokes("cmd-z");
+        cx.run_until_parked();
+        assert_eq!(disk(), contents, "Undo after the last shown row");
     }
 }
