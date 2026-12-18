@@ -1,7 +1,6 @@
 //! Recurring completion with parity to `packages/backend/src/recurrence.ts`: completing an open
 //! item with a supported `rec:` rule marks it generated and inserts its successor right after it.
 
-use crate::completion::BOARD_DONE_KEY;
 use std::path::PathBuf;
 
 use crate::{parse_todo_text, TodoDate, TodoItem};
@@ -82,8 +81,6 @@ pub(crate) fn plan_recurring_completion(
         .iter()
         .filter(|token| {
             !token.starts_with("due:")
-                && !token.starts_with("board:")
-                && !token.starts_with(&format!("{BOARD_DONE_KEY}:"))
                 && !token.starts_with(&format!("{GENERATION_MARKER}:"))
                 && own_priority.as_deref() != Some(token.as_str())
                 && !(show.is_some() && show_from.is_none() && absolute_threshold(token))

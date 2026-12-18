@@ -3,9 +3,6 @@
 
 use crate::{TodoDate, TodoItem};
 
-/// The Kanban board's Done-position key, meaningless once an item is open.
-pub(crate) const BOARD_DONE_KEY: &str = "board-done";
-
 /// The completed or reopened form of `item`'s line, without its line ending.
 pub(crate) fn set_completion_line(
     item: &TodoItem,
@@ -43,8 +40,7 @@ pub(crate) fn set_completion_line(
             rest = chars.as_str();
         }
     }
-    // A Done position is meaningless once open; the Board assignment keeps the open position.
-    let mut rest = remove_metadata_token(rest, BOARD_DONE_KEY);
+    let mut rest = rest.to_owned();
     let restored = item
         .metadata_value("pri")
         .filter(|p| p.len() == 1 && p.as_bytes()[0].is_ascii_uppercase());
@@ -100,34 +96,6 @@ fn remove_priority_metadata(text: &str) -> String {
             out.push_str(&rest[..token]);
         }
         rest = &rest[token..];
-    }
-    out
-}
-
-/// Removes `key:` tokens like `removeMetadataToken` in `board-order.ts`: a leading token with the
-/// whitespace after it, and any later token with the whitespace run before it.
-pub(crate) fn remove_metadata_token(raw: &str, key: &str) -> String {
-    let prefix = format!("{key}:");
-    let token_end = |s: &str| s.find(char::is_whitespace).unwrap_or(s.len());
-    let ws_end = |s: &str| s.find(|c: char| !c.is_whitespace()).unwrap_or(s.len());
-    let mut rest = raw;
-    if rest.starts_with(&prefix) {
-        rest = &rest[token_end(rest)..];
-        rest = &rest[ws_end(rest)..];
-    }
-    let mut out = String::with_capacity(rest.len());
-    while !rest.is_empty() {
-        let token = token_end(rest);
-        out.push_str(&rest[..token]);
-        rest = &rest[token..];
-        let ws = ws_end(rest);
-        if ws > 0 && rest[ws..].starts_with(&prefix) {
-            rest = &rest[ws..];
-            rest = &rest[token_end(rest)..];
-        } else {
-            out.push_str(&rest[..ws]);
-            rest = &rest[ws..];
-        }
     }
     out
 }

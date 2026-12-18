@@ -438,14 +438,6 @@ fn render_rail(
                 .icon(Icon::new(IconName::List))
                 .tooltip("List view"),
         )
-        .child(
-            Button::new("view-kanban")
-                .ghost()
-                .large()
-                .disabled(true)
-                .icon(Icon::new(IconName::Columns3))
-                .tooltip("Kanban view (not in this prototype)"),
-        )
 }
 
 #[cfg(test)]

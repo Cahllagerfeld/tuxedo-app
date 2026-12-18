@@ -173,15 +173,7 @@ fn reopening_removes_only_the_marker_and_completion_date() {
             "(B) 2025-12-31 Buy  milk  ",
         ),
         ("x 2020-01-01\tBuy milk\r\nSecond", "Buy milk\r\nSecond"),
-        // Legacy completions and board positions: the Done position goes, the column stays.
         ("x 2029-12-01 Legacy", "Legacy"),
-        (
-            "x 2029-12-02 Plan board:in-progress board-done:3",
-            "Plan board:in-progress",
-        ),
-        ("x board-done:1 Plan", "Plan"),
-        // Like the TS regex, a second leading token is kept once the first consumed its space.
-        ("x board-done:1 board-done:2 Plan", "board-done:2 Plan"),
     ] {
         let mut f = Fixture::new(initial);
         assert_eq!(
@@ -619,25 +611,6 @@ fn the_successor_uses_the_lines_ending_and_the_last_rule_wins() {
     assert_eq!(
         f.disk(),
         "First\r\nx 2028-01-31 Clean rec:1d tuxedo-generated:1\r\n2028-01-31 Clean rec:1d due:2028-02-01"
-    );
-}
-
-#[test]
-fn the_original_keeps_board_tokens_and_the_successor_starts_unassigned() {
-    let mut f = Fixture::new(
-        "(B) Chore rec:1w board:to-do/2 board-done:1 board:future:invalid custom:keep\r\nx 2029-12-01 Legacy\n",
-    );
-    f.set_completion(1, true, RECURRENCE_DAY);
-    let [source, successor, ..] = f.items() else {
-        panic!("expected a successor")
-    };
-    assert_eq!(
-        source.raw,
-        "x 2028-01-31 Chore rec:1w board:to-do/2 board-done:1 board:future:invalid custom:keep pri:B tuxedo-generated:1"
-    );
-    assert_eq!(
-        successor.raw,
-        "(B) 2028-01-31 Chore rec:1w custom:keep due:2028-02-07"
     );
 }
 

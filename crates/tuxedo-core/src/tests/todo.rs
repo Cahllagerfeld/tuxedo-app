@@ -72,25 +72,20 @@ fn token_only_items_fall_back_to_their_text() {
 
 #[test]
 fn metadata_keeps_duplicates_and_resolves_last_value() {
-    let item = one("Pick +Kanban +Kanban @a board:to-do x:y:z due:soon board: due:2026-02-28 + @");
-    assert_eq!(item.projects, ["Kanban", "Kanban"]);
+    let item = one("Pick +Home +Home @a owner:sam x:y:z due:soon empty: due:2026-02-28 + @");
+    assert_eq!(item.projects, ["Home", "Home"]);
     assert_eq!(item.contexts, ["a"]);
     assert_eq!(
         item.metadata,
-        [
-            ("board", "to-do"),
-            ("due", "soon"),
-            ("board", ""),
-            ("due", "2026-02-28")
-        ]
-        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        [("owner", "sam"), ("due", "soon"), ("due", "2026-02-28")]
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
     );
     assert_eq!(
         item.edit.metadata,
-        ["board:to-do", "due:soon", "board:", "due:2026-02-28"]
+        ["owner:sam", "due:soon", "due:2026-02-28"]
     );
-    assert_eq!(item.edit.description, "Pick x:y:z + @");
-    assert_eq!(item.metadata_value("board"), Some(""));
+    assert_eq!(item.edit.description, "Pick x:y:z empty: + @");
+    assert_eq!(item.metadata_value("owner"), Some("sam"));
     assert_eq!(item.due_date(), date("2026-02-28"));
 }
 
@@ -207,9 +202,9 @@ fn example_todo_file_parses_without_skipped_lines() {
     let repeated = file
         .items
         .iter()
-        .find(|i| i.raw.contains("board:to-do board:in-progress"))
+        .find(|i| i.raw.contains("rec:1d rec:1y"))
         .unwrap();
-    assert_eq!(repeated.metadata_value("board"), Some("in-progress"));
+    assert_eq!(repeated.metadata_value("rec"), Some("1y"));
 }
 
 #[test]

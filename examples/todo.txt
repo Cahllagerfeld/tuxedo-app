@@ -4,19 +4,6 @@
 (D) Confirm overflow priority is hidden by default +TuxedoApp @computer
 2026-05-24 Document parser behavior +TuxedoApp @computer
 Plan next feature
-Drag this card from To do to In progress +Kanban board:to-do
-Review this work in progress +Kanban board:in-progress
-Repair this imported board value by moving the card +Kanban board:unknown
-The last repeated board value determines its column +Kanban board:to-do board:in-progress
-Use Space and Tab to move this Unassigned card +Kanban board:unassigned
-An empty imported board value is retained until the card moves +Kanban board:
-A positioned assignment is recognized as To do +Kanban board:to-do/2
-Positioned first in To do; reorder with Space and the arrow keys +Kanban board:to-do/0
-An equal position falls back to Todo-file order +Kanban board:to-do/2
-Drag this card to Done to complete it +Kanban board:in-progress
-x 2026-10-28 Uncomplete this card in the list to return it to In progress +Kanban board:in-progress
-x 2026-10-28 Drag this completed card out of Done to reopen it in the chosen column +Kanban
-x 2026-10-28 First in Done; uncompleting it returns it first in To do +Kanban board:to-do/0 board-done:0
 Create an empty Todo file from New workspace, open it after setup, and add your first Todo item +TuxedoApp @computer
 Open an existing work.txt without changing its contents +TuxedoApp @computer
 Capture inbox item @home @computer +TuxedoApp +Ideas
@@ -51,7 +38,7 @@ Repair an impossible Show from date with the row's calendar button +Imported @re
 Editing other text keeps both t: tokens; the calendar button sets the last one, the effective Show from +TuxedoApp @computer t:2026-10-14 t:2099-01-01
 x 2026-10-14 Keep completed Todo items visible despite a future Show from date +TuxedoApp @computer t:2099-01-01
 
-(A) 2026-10-01 Repeat a chore one month after recorded completion +Home @desk rec:1m board:in-progress
+(A) 2026-10-01 Repeat a chore one month after recorded completion +Home @desk rec:1m
 Repeat two weeks after completion even without an original Due date +Home rec:2w
 Use the last recurrence token +Home rec:1d rec:1y due:2026-12-31
 Complete unsupported recurrence normally with a notice +Imported rec:+1w
@@ -93,7 +80,7 @@ Restart Tuxedo to resume the last Workspace without flashing Home +TuxedoApp @re
 Remove a saved Workspace from its Home row options and confirm without deleting its Todo file +TuxedoApp @review
 Return Home to see the last-opened Workspace first while other Workspaces keep their creation order +TuxedoApp @review
 Use the switcher for everyday navigation and return to the entry page when a Todo file cannot open +TuxedoApp @review
-Pause over or focus the Workspace rail icons to identify the switcher, List, and Kanban views +TuxedoApp @review
+Pause over or focus the Workspace rail icons to identify the switcher and List view +TuxedoApp @review
 See a helpful missing-file message on the entry page when a Todo file is moved or deleted +TuxedoApp @review
 Retry a failed refresh after a Todo file disappears to return Home with its missing-file message +TuxedoApp @review
 Click anywhere in a Workspace row to open it; its separate options trigger opens only the menu +TuxedoApp @review
@@ -110,11 +97,6 @@ Type rec: in quick add or a row edit to choose a Repeat rule such as rec:1w +Hom
 Edit this line to keep one rec: rule; completing it follows the last rec: token +Home rec:1d rec:+1w
 Delete rec: in a row edit to stop repeating; the tuxedo-generated history token stays +Home rec:2w tuxedo-generated:1
 x 2026-10-14 Edit historical Repeat without generating another occurrence +Home rec:1y
-
-(A) Open the Kanban view to see this unassigned item and its indicators +Kanban @review due:2026-11-01
-Use the keyboard to navigate a long Kanban column while its cards scroll into view +Kanban @review
-x 2026-10-14 See this completed item in the Kanban Done column +Kanban
-x See a legacy completed item without a Completion date in Kanban Done +Kanban
 
 Press Cmd-N and type a line such as Buy milk +Home due:2026-11-10 into quick add, Enter appends it, then Cmd-Z undoes the creation +TuxedoApp @review
 Double-click this row (or select it with the arrow keys and press E or Enter) to edit its line in place; its unknown Metadata survives the edit +TuxedoApp @review custom:keep estimate:2h
