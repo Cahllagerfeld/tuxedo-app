@@ -270,6 +270,8 @@ impl Fixture {
 fn creation_appends_with_the_file_line_ending_and_undoes_exact_bytes() {
     for (initial, expected) in [
         ("", "2028-01-31 line"),
+        // A file holding only its BOM keeps it first.
+        ("\u{feff}", "\u{feff}2028-01-31 line"),
         ("Existing", "Existing\n2028-01-31 line"),
         ("Existing\r\n", "Existing\r\n2028-01-31 line\r\n"),
         ("Existing\r\nLast", "Existing\r\nLast\r\n2028-01-31 line"),
@@ -392,6 +394,13 @@ fn editing_keeps_legacy_completed_forms_and_the_generation_marker() {
             "Clean rec:1d tuxedo-generated:1",
             "Changed rec:2w",
             "Changed rec:2w tuxedo-generated:1",
+        ),
+        // Only the file's first U+FEFF is its BOM: the line's own one keeps this item open, so
+        // saving it unchanged generates no successor.
+        (
+            "\u{feff}\u{feff}x 2026-01-01 Chore rec:1d",
+            "\u{feff}x 2026-01-01 Chore rec:1d",
+            "\u{feff}\u{feff}x 2026-01-01 Chore rec:1d",
         ),
     ] {
         let mut fixture = Fixture::new(initial);

@@ -132,6 +132,8 @@ fn deletion_removes_exactly_the_target_lines_and_one_undo_restores_the_bytes() {
         ("\u{feff}First\r\nSecond\n", &[2], "\u{feff}First\r\n"),
         ("\u{feff}First\r\nSecond\n", &[1], "\u{feff}Second\n"),
         ("\u{feff}Only\r\n", &[1], "\u{feff}"),
+        // A U+FEFF that starts a later line (files joined with `cat`) is that line's text.
+        ("Keep\n\u{feff}2026-13-01 Text", &[2], "Keep\n"),
     ] {
         let mut f = Fixture::new(initial);
         let targets = f.targets(lines);

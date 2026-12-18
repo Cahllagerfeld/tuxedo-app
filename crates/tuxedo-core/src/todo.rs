@@ -113,15 +113,28 @@ pub enum DueCategory {
     Invalid,
 }
 
+/// Parses a Todo file's decoded text. Exactly one U+FEFF at the very start is the file's BOM
+/// and belongs to no line.
 pub fn parse_todo_text(path: PathBuf, text: &str) -> TodoFile {
+    parse_body(path, text, text.strip_prefix(BOM).unwrap_or(text))
+}
+
+/// Parses standalone line text (a target's expected raw text, an editor's line, a planned
+/// completion) exactly as [`parse_todo_text`] parsed it inside the file: a U+FEFF there is
+/// never a BOM, because only the file's first character can be one.
+pub(crate) fn parse_raw_lines(text: &str) -> TodoFile {
+    parse_body(PathBuf::new(), text, text)
+}
+
+/// Parses `text`, the lines of `source` after any BOM.
+fn parse_body(path: PathBuf, source: &str, text: &str) -> TodoFile {
     let mut file = TodoFile {
         path,
-        source: text.to_owned(),
+        source: source.to_owned(),
         lines: Vec::new(),
         items: Vec::new(),
         skipped: Vec::new(),
     };
-    let text = text.strip_prefix(BOM).unwrap_or(text);
     let mut lines: Vec<&str> = text.split('\n').collect();
     if lines.last() == Some(&"") {
         lines.pop();

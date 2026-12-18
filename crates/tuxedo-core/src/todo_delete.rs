@@ -4,10 +4,11 @@
 //! TS, deleting an unterminated final line leaves the previous line's ending in place.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use crate::todo::parse_raw_lines;
 use crate::todo_write::ending_str;
-use crate::{parse_todo_text, CoreError, TodoFile, TodoTarget, TodoWriteRequest, WorkspaceSession};
+use crate::{CoreError, TodoFile, TodoTarget, TodoWriteRequest, WorkspaceSession};
 
 /// The file's source without the physical lines `line_numbers`.
 pub(crate) fn delete_lines(file: &TodoFile, line_numbers: &[u32]) -> String {
@@ -24,7 +25,7 @@ pub(crate) fn delete_lines(file: &TodoFile, line_numbers: &[u32]) -> String {
 
 /// Whether `raw` is exactly one Todo item's line, as a displayed item's raw text always is.
 fn is_item_line(raw: &str) -> bool {
-    let parsed = parse_todo_text(PathBuf::new(), raw);
+    let parsed = parse_raw_lines(raw);
     parsed.items.len() == 1 && parsed.skipped.is_empty() && !raw.contains('\n')
 }
 

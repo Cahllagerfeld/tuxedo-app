@@ -9,14 +9,12 @@
 //! [`crate::TodoWriteRequest::execute`] like every other Todo-file command.
 
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::recurrence::{plan_recurring_completion, GENERATION_MARKER};
-use crate::todo::{creation_date_offset, priority_offset};
+use crate::todo::{creation_date_offset, parse_raw_lines, priority_offset};
 use crate::todo_write::{ending_str, replace_line};
-use crate::{
-    parse_todo_text, CoreError, TodoDate, TodoFile, TodoItem, TodoTarget, WorkspaceSession,
-};
+use crate::{CoreError, TodoDate, TodoFile, TodoItem, TodoTarget, WorkspaceSession};
 
 const EMPTY: &str = "Type a Todo item.";
 const ONE_LINE: &str = "A Todo item is one line.";
@@ -50,7 +48,7 @@ fn typed_line(typed: &str) -> Result<&str, &'static str> {
 
 /// Parses one line as a Todo item that has a plain description.
 fn parse_item(raw: &str) -> Result<TodoItem, &'static str> {
-    let file = parse_todo_text(PathBuf::new(), raw);
+    let file = parse_raw_lines(raw);
     if !file.skipped.is_empty() {
         return Err(INVALID_DATE);
     }
@@ -214,7 +212,7 @@ pub fn line_with_date(
 
 fn line_with_creation_date(line: &str, date: TodoDate) -> Result<String, &'static str> {
     let parse = |raw: &str| {
-        let file = parse_todo_text(PathBuf::new(), raw);
+        let file = parse_raw_lines(raw);
         file.items
             .into_iter()
             .next()
@@ -459,7 +457,7 @@ impl WorkspaceSession {
         line: TodoLine,
         today: TodoDate,
     ) -> Result<crate::TodoWriteRequest, CoreError> {
-        let expected = parse_todo_text(PathBuf::new(), &target.expected_raw);
+        let expected = parse_raw_lines(&target.expected_raw);
         if !line.editing
             || expected.items.len() != 1
             || !expected.skipped.is_empty()

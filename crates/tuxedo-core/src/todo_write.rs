@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use crate::atomic_file::atomic_replace;
 use crate::completion::set_completion_line;
 use crate::recurrence::plan_recurring_completion;
+use crate::todo::parse_raw_lines;
 use crate::todo_delete::delete_lines;
 use crate::todo_edit::{EditorChange, EditorPlan};
 use crate::{
@@ -128,7 +129,7 @@ impl WorkspaceSession {
         today: TodoDate,
     ) -> Result<TodoWriteRequest, CoreError> {
         let (origin, path) = self.current_origin(&target.workspace_id, target.revision)?;
-        let expected = parse_todo_text(PathBuf::new(), &target.expected_raw);
+        let expected = parse_raw_lines(&target.expected_raw);
         if expected.items.len() != 1
             || !expected.skipped.is_empty()
             || target.expected_raw.contains('\n')

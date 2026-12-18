@@ -1,9 +1,8 @@
 //! Recurring completion with parity to `packages/backend/src/recurrence.ts`: completing an open
 //! item with a supported `rec:` rule marks it generated and inserts its successor right after it.
 
-use std::path::PathBuf;
-
-use crate::{parse_todo_text, TodoDate, TodoItem};
+use crate::todo::parse_raw_lines;
+use crate::{TodoDate, TodoItem};
 
 pub(crate) const GENERATION_MARKER: &str = "tuxedo-generated";
 
@@ -27,7 +26,7 @@ pub(crate) fn plan_recurring_completion(
     ending: &str,
     first_ending: Option<&str>,
 ) -> Result<CompletionPlan, &'static str> {
-    let completed = parse_todo_text(PathBuf::new(), &raw)
+    let completed = parse_raw_lines(&raw)
         .items
         .into_iter()
         .next()
