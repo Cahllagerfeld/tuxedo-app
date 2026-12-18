@@ -209,9 +209,9 @@ const FAILED: &str = "Could not update Todo item";
 
 /// Today's local calendar date.
 pub fn local_today() -> TodoDate {
-    let today = chrono::Local::now()
-        .date_naive()
-        .format("%Y-%m-%d")
+    let today = jiff::ZonedDateTime::now()
+        .date()
+        .strftime("%Y-%m-%d")
         .to_string();
-    TodoDate::parse(&today).expect("chrono formats a valid YYYY-MM-DD date")
+    TodoDate::parse(&today).expect("jiff formats a valid YYYY-MM-DD date")
 }

@@ -5,10 +5,11 @@
 
 use std::ops::Range;
 
-use chrono::{Datelike, Days, NaiveDate};
 use gpui_kit::component::calendar::CalendarState;
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
+use jiff::civil::Date;
+use jiff::Span;
 use tuxedo_core::{line_with_date, line_with_priority, line_word_at, Facets, LineDate, TodoDate};
 
 use crate::completion_field::{Completion, CompletionKey, Offer, MAX_OFFERS};
@@ -33,19 +34,22 @@ impl LineSuggestion {
 
 /// `today` moved by `days`.
 pub fn date_after(today: TodoDate, days: u64) -> TodoDate {
-    let date = NaiveDate::parse_from_str(today.as_str(), "%Y-%m-%d")
+    let date = Date::strptime("%Y-%m-%d", today.as_str())
         .ok()
-        .and_then(|d| d.checked_add_days(Days::new(days)));
-    date.and_then(|d| TodoDate::parse(&d.format("%Y-%m-%d").to_string()))
+        .and_then(|d| {
+            let days = Span::new().try_days(i64::try_from(days).ok()?).ok()?;
+            d.checked_add(days).ok()
+        });
+    date.and_then(|d| TodoDate::parse(&d.strftime("%Y-%m-%d").to_string()))
         .unwrap_or(today)
 }
 
 /// The Monday after `today`.
 pub fn next_monday(today: TodoDate) -> TodoDate {
-    let weekday = NaiveDate::parse_from_str(today.as_str(), "%Y-%m-%d")
-        .map(|d| d.weekday().num_days_from_monday())
+    let weekday = Date::strptime("%Y-%m-%d", today.as_str())
+        .map(|d| d.weekday().to_monday_zero_offset())
         .unwrap_or(0);
-    date_after(today, 7 - u64::from(weekday))
+    date_after(today, 7 - weekday.unsigned_abs() as u64)
 }
 
 /// The named dates `due:` and `t:` offer.

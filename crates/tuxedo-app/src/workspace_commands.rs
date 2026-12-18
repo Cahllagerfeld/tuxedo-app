@@ -22,8 +22,8 @@ pub fn create(name: String, color: WorkspaceColor, todo_file: PathBuf) -> Worksp
             name,
             todo_file,
             color,
-            created_at: chrono::Utc::now()
-                .format("%Y-%m-%dT%H:%M:%S%.3fZ")
+            created_at: jiff::Timestamp::now()
+                .strftime("%Y-%m-%dT%H:%M:%S%.3fZ")
                 .to_string(),
             sort_order: None,
             show_deferred: None,
