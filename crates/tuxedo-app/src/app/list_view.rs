@@ -267,9 +267,11 @@ impl ListView {
         let Some(replied) = replied else {
             return;
         };
-        // The field stayed read-only while saving, so its text is still the submitted line.
+        // A saved line empties the field, unless it was cleared or undone meanwhile: a reply
+        // never clears later edits.
+        let unchanged = self.quick_add.holds_submitted(cx);
         self.quick_add.set_saving(None, cx);
-        if matches!(replied, Replied::Applied | Replied::Uncertain) {
+        if unchanged && matches!(replied, Replied::Applied | Replied::Uncertain) {
             let input = self.quick_add.input.clone();
             let window = self.window;
             cx.defer(move |cx| {
@@ -777,9 +779,7 @@ impl ListView {
             .ok();
         });
         let saving = self.quick_add.reply.is_some();
-        // Read-only while saving; the element applies this to the state on every frame.
         let field = Input::new(&self.quick_add.input)
-            .readonly(saving)
             .aria_label("Quick add")
             .prefix(Icon::new(IconName::Plus).size_4())
             .suffix(
@@ -1423,7 +1423,22 @@ mod tests {
         cx.run_until_parked();
         assert!(text(cx).starts_with("Draft "), "{:?}", text(cx));
 
-        // While the save waits behind another command the line is read-only, so its reply
+        // A refused save keeps the draft with its undo history: Undo still reverts the
+        // overwrite that made it.
+        let draft = text(cx);
+        cx.simulate_keystrokes("cmd-a");
+        cx.simulate_input("Stale line");
+        let outside = format!("{}Outside\n", std::fs::read_to_string(&todo).unwrap());
+        std::fs::write(&todo, &outside).unwrap();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(std::fs::read_to_string(&todo).unwrap(), outside);
+        assert_eq!(text(cx), "Stale line");
+        cx.simulate_keystrokes("cmd-z cmd-z");
+        cx.run_until_parked();
+        assert_eq!(text(cx), draft);
+
+        // While the save waits behind another command the line holds its text, so its reply
         // can never clear text typed after submitting.
         cx.simulate_keystrokes("cmd-a backspace");
         cx.simulate_input("Held line");

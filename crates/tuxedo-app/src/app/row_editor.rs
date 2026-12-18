@@ -412,7 +412,7 @@ impl ListView {
         if field.composing(window, cx) {
             return false;
         }
-        // While saving the line is read-only; Escape neither clears nor cancels it.
+        // While saving the line holds its text; Escape neither clears nor cancels it.
         if field.reply.is_some() {
             return key == CompletionKey::Close;
         }
@@ -620,7 +620,6 @@ impl RowEdit {
             .error
             .map(|error| error_bubble(error, p).into_any_element());
         let field = Input::new(&self.input)
-            .readonly(self.saving)
             .small()
             .focus_bordered(false)
             .aria_label("Edit Todo item")

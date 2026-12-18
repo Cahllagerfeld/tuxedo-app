@@ -3,7 +3,9 @@
 //! Accepting a suggestion writes its word literally, except that `pri:A` becomes the line's
 //! leading `(A)`, as todo.txt writes a Priority.
 
+use std::cell::RefCell;
 use std::ops::Range;
+use std::rc::Rc;
 
 use gpui_kit::component::calendar::CalendarState;
 use gpui_kit::component::input::InputState;
@@ -163,11 +165,22 @@ pub struct LineField {
     seen: String,
     /// The text right after autocomplete left a space at its end for the next word.
     accepted: Option<String>,
+    /// While a reply is awaited, the text it answers: the input refuses edits to other text
+    /// (its validator), so the shown line stays the submitted one.
+    held: Rc<RefCell<Option<String>>>,
 }
 
 impl LineField {
-    pub fn new(input: Entity<InputState>, cx: &App) -> Self {
+    pub fn new(input: Entity<InputState>, cx: &mut App) -> Self {
         let seen = input.read(cx).value().to_string();
+        let held = Rc::new(RefCell::new(None::<String>));
+        input.update(cx, |state, cx| {
+            let held = held.clone();
+            state.set_validator(
+                move |text, _| held.borrow().as_deref().is_none_or(|held| held == text),
+                cx,
+            );
+        });
         Self {
             input,
             completion: Completion::default(),
@@ -176,17 +189,21 @@ impl LineField {
             reply: None,
             seen,
             accepted: None,
+            held,
         }
     }
 
-    /// Starts or ends saving: while a reply is awaited the line is read-only, so the text the
-    /// reply answers is the text shown. The rendered `Input` must say `readonly(saving)` too,
-    /// since it applies its own flag to the state each frame.
-    pub fn set_saving(&mut self, reply: Option<Reply>, cx: &mut App) {
-        let saving = reply.is_some();
+    /// Starts or ends saving: while a reply is awaited the line holds the text the reply
+    /// answers. It stays editable rather than read-only, which would drop its undo history:
+    /// its validator refuses typing, though clearing it or Undo still go through.
+    pub fn set_saving(&mut self, reply: Option<Reply>, cx: &App) {
+        *self.held.borrow_mut() = reply.as_ref().map(|_| self.text(cx));
         self.reply = reply;
-        self.input
-            .update(cx, |state, cx| state.set_readonly(saving, cx));
+    }
+
+    /// Whether the line still shows the text its pending reply answers.
+    pub fn holds_submitted(&self, cx: &App) -> bool {
+        self.held.borrow().as_deref() == Some(self.text(cx).as_str())
     }
 
     pub fn text(&self, cx: &App) -> String {
