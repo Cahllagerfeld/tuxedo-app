@@ -71,8 +71,12 @@ pub(super) struct ListView {
     /// A confirmed deletion's row and the reply that says when it is saved.
     deleting: Option<(usize, Reply)>,
     pub(super) guards: Guards,
-    /// The row move in flight, and the row and physical line the item lands on.
-    moving: Option<(Reply, usize, u32)>,
+    /// The row move in flight.
+    moving: Option<Moving>,
+    /// What the last mouse-down on a draggable row picked up. A drop moves this, never the
+    /// drag's payload: GPUI builds that from the frame in which the drag starts, which a
+    /// refresh after the mouse-down may have re-rendered with another item in the row.
+    pressed: Option<Pickup>,
     /// The fields live in the window; set them there when an edit elsewhere changes them.
     pub(super) window: AnyWindowHandle,
     _subscriptions: [Subscription; 4],
@@ -149,6 +153,7 @@ impl ListView {
             deleting: None,
             guards: Guards::default(),
             moving: None,
+            pressed: None,
             window: window.window_handle(),
             _subscriptions: [changed, focus, quick_changed, quick_enter],
             _date_watch: date_watch,
@@ -256,7 +261,11 @@ impl ListView {
             self.follow_edit(cx, context);
         }
         self.follow_delete();
-        self.follow_move();
+        let model = session.read(cx);
+        let raws: Vec<&str> = model.selected().map_or_else(Vec::new, |s| {
+            s.file.items.iter().map(|item| item.raw.as_str()).collect()
+        });
+        self.follow_move(&raws);
         let replied = self.quick_add.reply.as_ref().and_then(Reply::get);
         let Some(replied) = replied else {
             return;
@@ -419,6 +428,7 @@ impl ListView {
             return;
         }
         let Pickup { target, displayed } = pickup;
+        let item_raw = target.expected_raw.clone();
         let current = selected.workspace.id == target.workspace_id
             && revision == target.revision
             && this.displayed_lines() == displayed;
@@ -441,26 +451,44 @@ impl ListView {
             to,
             reply: reply.clone(),
         });
-        this.moving = Some((reply, to, to_line));
+        this.moving = Some(Moving {
+            reply,
+            row: to,
+            line: to_line,
+            raw: item_raw,
+        });
         app.session
             .update(cx, |model, cx| model.enqueue(command, cx));
         cx.notify();
     }
 
     /// Ends a finished move: a written one takes the cursor to the item's new row (after the
-    /// move it holds the physical line that was at `to`). A refused one leaves the cursor alone.
-    fn follow_move(&mut self) {
-        let Some(replied) = self.moving.as_ref().and_then(|(reply, ..)| reply.get()) else {
+    /// move it holds the physical line that was at `row`). Otherwise the cursor stays on the
+    /// item by identity, its line text in the refreshed rows (`raws` by item index), never by
+    /// physical line: a refusal may come with a refresh that shifted the lines. Without exactly
+    /// one such row it goes to the nearest item.
+    fn follow_move(&mut self, raws: &[&str]) {
+        let Some(replied) = self.moving.as_ref().and_then(|moving| moving.reply.get()) else {
             return;
         };
-        let (_, row, line) = self.moving.take().expect("checked above");
+        let moving = self.moving.take().expect("checked above");
         if replied == Replied::Applied {
-            self.cursor = Some(row);
-            self.cursor_line = Some(line);
-            self.restore_cursor();
-            if let Some(row) = self.cursor {
-                self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
+            self.cursor = Some(moving.row);
+            self.cursor_line = Some(moving.line);
+        } else if self.cursor.is_some() {
+            let rows = self.projection.rows();
+            let mut same = (0..rows.len()).filter(|&row| match rows[row] {
+                Row::Item(index) => raws.get(index) == Some(&moving.raw.as_str()),
+                Row::Header { .. } => false,
+            });
+            match (same.next(), same.next()) {
+                (Some(row), None) => self.set_cursor(Some(row)),
+                _ => self.cursor_line = None,
             }
+        }
+        self.restore_cursor();
+        if let Some(row) = self.cursor {
+            self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
         }
     }
 
@@ -1002,18 +1030,18 @@ fn render_list(
                     };
                     let rendered = todo_row::render(index, item, today, compact, on_toggle, p);
                     let shell = row_shell(row, rendered, list.cursor == Some(row), &list.app, p);
+                    let pickup = Pickup {
+                        target: todo_commands::target(selected, revision, item),
+                        displayed: list.displayed.clone(),
+                    };
                     let dragged = DraggedRow {
                         row,
-                        pickup: Pickup {
-                            target: todo_commands::target(selected, revision, item),
-                            displayed: list.displayed.clone(),
-                        },
                         text: item.raw.clone().into(),
                         colors: (hex(p.popover), hex(p.foreground), hex(p.primary)),
                     };
                     Some(
                         if list.draggable {
-                            drag_reorder(shell, dragged, &list.app, p)
+                            drag_reorder(shell, dragged, pickup, &list.app, p)
                         } else {
                             shell
                         }
@@ -1060,6 +1088,15 @@ fn row_shell(
         .child(rendered)
 }
 
+/// A move in flight: where the item lands if it is written, and its line text to find it by if
+/// it is not.
+struct Moving {
+    reply: Reply,
+    row: usize,
+    line: u32,
+    raw: String,
+}
+
 /// A move's expectations, captured when the row is picked up: the item and the list it moved
 /// in.
 #[derive(Clone)]
@@ -1072,7 +1109,6 @@ struct Pickup {
 #[derive(Clone)]
 struct DraggedRow {
     row: usize,
-    pickup: Pickup,
     text: SharedString,
     colors: (Hsla, Hsla, Hsla),
 }
@@ -1102,13 +1138,19 @@ impl Render for DraggedRow {
 fn drag_reorder(
     shell: Stateful<Div>,
     dragged: DraggedRow,
+    pickup: Pickup,
     app: &WeakEntity<TuxedoApp>,
     p: &Palette,
 ) -> Stateful<Div> {
     let row = dragged.row;
     let marker = hex(p.primary);
-    let app = app.clone();
+    let (press, app) = (app.clone(), app.clone());
     shell
+        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+            press
+                .update(cx, |app, _| app.list_view.pressed = Some(pickup.clone()))
+                .ok();
+        })
         .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
         .drag_over::<DraggedRow>(move |style, dragged, _, _| {
             // An inset shadow draws the line without changing the row's height.
@@ -1119,10 +1161,11 @@ fn drag_reorder(
             };
             style.shadow(vec![BoxShadow::new(px(0.), edge, marker).inset()])
         })
-        .on_drop(move |dragged: &DraggedRow, window, cx| {
-            let pickup = dragged.pickup.clone();
+        .on_drop(move |_: &DraggedRow, window, cx| {
             app.update(cx, |app, cx| {
-                ListView::reorder(app, pickup, row, window, cx)
+                if let Some(pickup) = app.list_view.pressed.take() {
+                    ListView::reorder(app, pickup, row, window, cx)
+                }
             })
             .ok();
         })
@@ -1678,35 +1721,62 @@ mod tests {
         assert_eq!(disk(), moved);
         assert_eq!(cursor(cx), (Some(0), Some(1)));
 
-        // A refresh while C (item 3) is dragged: the drop moves nothing. The refresh comes from
-        // a command refused against the externally changed file.
+        // A refresh, simulated by a command refused against the externally changed file.
+        let refresh = |contents: &str, cx: &mut VisualTestContext| {
+            std::fs::write(&todo, contents).unwrap();
+            let (session, stale) = app.read_with(cx, |app, cx| {
+                let model = app.session.read(cx);
+                let selected = model.selected().unwrap();
+                let revision = model.revision().unwrap();
+                let first = &selected.file.items[0];
+                let stale = crate::todo_commands::target(selected, revision, first);
+                (app.session.clone(), stale)
+            });
+            session.update(cx, |model, cx| {
+                let complete = crate::command_queue::TodoCommand::Complete {
+                    target: stale,
+                    completed: true,
+                };
+                model.enqueue(Command::Todo(complete), cx)
+            });
+            cx.run_until_parked();
+        };
+        let shown = |cx: &mut VisualTestContext| {
+            app.read_with(cx, |app, _| app.list_view.displayed_lines().len())
+        };
+
+        // A refresh while C (item 3) is dragged: the drop moves nothing.
         pick_up(row(3, cx), cx);
         let changed = "X\nA\n\nx 2026-01-01 Done\nB\nC\nD\n";
-        std::fs::write(&todo, changed).unwrap();
-        let stale = app.read_with(cx, |app, cx| {
-            let model = app.session.read(cx);
-            let selected = model.selected().unwrap();
-            crate::todo_commands::target(
-                selected,
-                model.revision().unwrap(),
-                &selected.file.items[0],
-            )
-        });
-        let session = app.read_with(cx, |app, _| app.session.clone());
-        session.update(cx, |model, cx| {
-            let complete = crate::command_queue::TodoCommand::Complete {
-                target: stale,
-                completed: true,
-            };
-            model.enqueue(Command::Todo(complete), cx)
-        });
-        cx.run_until_parked();
-        assert_eq!(
-            app.read_with(cx, |app, _| app.list_view.displayed_lines().len()),
-            5
-        );
+        refresh(changed, cx);
+        assert_eq!(shown(cx), 5);
         drop(row(5, cx), cx);
         assert_eq!(disk(), changed);
+
+        // A refresh between the mouse-down on B (item 3) and the drag's start, which then takes
+        // its payload from a row now showing A: still nothing moves.
+        let press = row(3, cx);
+        cx.simulate_mouse_down(press, MouseButton::Left, Modifiers::none());
+        let changed = "Z\nX\nA\n\nx 2026-01-01 Done\nB\nC\nD\n";
+        refresh(changed, cx);
+        assert_eq!(shown(cx), 6);
+        let nudge = press + point(px(0.), px(-10.));
+        cx.simulate_mouse_move(nudge, MouseButton::Left, Modifiers::none());
+        drop(row(6, cx), cx);
+        assert_eq!(disk(), changed);
+
+        // Option-Up on B refused by a prepended line: the refresh shifts every line, and the
+        // cursor stays on B (row 4, now line 7), not on whatever took B's old line.
+        app.update_in(cx, |app, window, cx| {
+            app.list_view.set_cursor(Some(3));
+            window.focus(&app.list_view.list_focus, cx)
+        });
+        let changed = "W\nZ\nX\nA\n\nx 2026-01-01 Done\nB\nC\nD\n";
+        std::fs::write(&todo, changed).unwrap();
+        cx.simulate_keystrokes("alt-up");
+        cx.run_until_parked();
+        assert_eq!(disk(), changed);
+        assert_eq!(cursor(cx), (Some(4), Some(7)), "still on B");
 
         // Grouped by Due date, neither keys nor drags move rows.
         apply(FilterEdit::Grouped(true), cx);
@@ -1718,7 +1788,7 @@ mod tests {
         drag(row(3, cx), row(0, cx), cx);
         assert_eq!(disk(), changed);
 
-        // With deletion: delete A, whose follow-up puts the cursor on B, then move B up. Each
+        // With deletion: delete Z, whose follow-up puts the cursor on X, then move X up. Each
         // is its own change, and Undo reverts only the move.
         apply(FilterEdit::Grouped(false), cx);
         app.update_in(cx, |app, window, cx| {
@@ -1732,13 +1802,13 @@ mod tests {
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(1));
         cx.run_until_parked();
-        let deleted = "X\n\nx 2026-01-01 Done\nB\nC\nD\n";
+        let deleted = "W\nX\nA\n\nx 2026-01-01 Done\nB\nC\nD\n";
         assert_eq!(disk(), deleted);
-        assert_eq!(cursor(cx), (Some(1), Some(4)), "on B");
+        assert_eq!(cursor(cx), (Some(1), Some(2)), "on X");
         cx.simulate_keystrokes("alt-up");
         cx.run_until_parked();
-        assert_eq!(disk(), "B\n\nx 2026-01-01 Done\nX\nC\nD\n");
-        assert_eq!(cursor(cx), (Some(0), Some(1)), "B moved with the cursor");
+        assert_eq!(disk(), "X\nW\nA\n\nx 2026-01-01 Done\nB\nC\nD\n");
+        assert_eq!(cursor(cx), (Some(0), Some(1)), "X moved with the cursor");
         cx.simulate_keystrokes("cmd-z");
         cx.run_until_parked();
         assert_eq!(disk(), deleted, "Undo reverts the move only");
