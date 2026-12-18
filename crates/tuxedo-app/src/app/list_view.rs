@@ -14,7 +14,8 @@ use std::time::Duration;
 
 use tuxedo_core::{
     query_with_condition, query_with_condition_at, query_word_at, todo_facets, CompletionView,
-    Facets, QueryCondition, TodoDate, TodoLine, TodoSortOrder, WorkspaceSnapshot,
+    Facets, QueryCondition, TodoDate, TodoItem, TodoLine, TodoSortOrder, TodoTarget,
+    WorkspaceSnapshot,
 };
 
 use super::TuxedoApp;
@@ -43,6 +44,8 @@ const DATE_POLL: Duration = Duration::from_secs(60);
 
 /// Why Option-Up/Down did nothing while the List is sorted by Due date or grouped.
 const REORDER_NOTICE: &str = "To move Todo items, set Sort to File and Group to None.";
+/// Why a drop did nothing: the list changed after the row was picked up.
+const LIST_CHANGED_NOTICE: &str = "The list changed while dragging. Nothing was moved.";
 
 pub const QUICK_ADD_PLACEHOLDER: &str = "Add a Todo item: Buy milk +Home @store due:2026-11-10";
 
@@ -69,8 +72,8 @@ pub(super) struct ListView {
     /// A confirmed deletion's row and the reply that says when it is saved.
     deleting: Option<(usize, Reply)>,
     pub(super) guards: Guards,
-    /// The row move in flight, and the moved item's line before it, for a move that fails.
-    moving: Option<(Reply, u32)>,
+    /// The row move in flight, and the row and physical line the item lands on.
+    moving: Option<(Reply, usize, u32)>,
     /// The fields live in the window; set them there when an edit elsewhere changes them.
     pub(super) window: AnyWindowHandle,
     _subscriptions: [Subscription; 4],
@@ -350,6 +353,18 @@ impl ListView {
         self.projection.sort(selected) == TodoSortOrder::File && !self.projection.grouped()
     }
 
+    /// The shown Todo items' physical lines, in display order.
+    fn displayed_lines(&self) -> Rc<[u32]> {
+        self.projection
+            .rows()
+            .iter()
+            .filter_map(|row| match row {
+                Row::Item(index) => self.item_lines.get(*index).copied(),
+                Row::Header { .. } => None,
+            })
+            .collect()
+    }
+
     /// Option-Up/Down: moves the row under the cursor one displayed position. Outside
     /// Todo-file order it moves nothing and says why.
     fn move_cursor_row(
@@ -358,27 +373,43 @@ impl ListView {
         window: &mut Window,
         cx: &mut Context<TuxedoApp>,
     ) {
-        let Some(from) = app.list_view.cursor else {
+        let rows = app.list_view.projection.rows();
+        let Some(Row::Item(index)) = app.list_view.cursor.and_then(|row| rows.get(row).copied())
+        else {
             return;
         };
-        let file_order = app
-            .session
-            .read(cx)
-            .selected()
-            .is_some_and(|selected| app.list_view.file_order(selected));
-        if !file_order {
+        let model = app.session.read(cx);
+        let (Some(selected), Some(revision)) = (model.selected(), model.revision()) else {
+            return;
+        };
+        if !app.list_view.file_order(selected) {
             return window.push_notification(Notification::info(REORDER_NOTICE), cx);
         }
+        let Some(item) = selected.file.items.get(index) else {
+            return;
+        };
+        let pickup = Pickup {
+            target: todo_commands::target(selected, revision, item),
+            displayed: app.list_view.displayed_lines(),
+        };
+        let from = app.list_view.cursor.unwrap_or_default();
         let to = if down { from + 1 } else { from.wrapping_sub(1) };
-        Self::reorder(app, from, to, cx);
+        Self::reorder(app, pickup, to, window, cx);
     }
 
-    /// Moves the item at row `from` to row `to` through the queue, in Todo-file order only. The
-    /// cursor goes with it: after the move the item holds the physical line now at `to`. One
-    /// move at a time; keys and drops during a move are ignored.
-    fn reorder(app: &mut TuxedoApp, from: usize, to: usize, cx: &mut Context<TuxedoApp>) {
+    /// Moves the picked-up item to displayed position `to` through the queue, in Todo-file order
+    /// only. A pickup from an older revision or another list (a refresh while dragging) moves
+    /// nothing and says so. One move at a time; keys and drops during a move are ignored. The
+    /// cursor follows the item once the move is written.
+    fn reorder(
+        app: &mut TuxedoApp,
+        pickup: Pickup,
+        to: usize,
+        window: &mut Window,
+        cx: &mut Context<TuxedoApp>,
+    ) {
         let this = &mut app.list_view;
-        if this.moving.is_some() || from == to {
+        if this.moving.is_some() {
             return;
         }
         let model = app.session.read(cx);
@@ -388,46 +419,49 @@ impl ListView {
         if !this.file_order(selected) {
             return;
         }
-        // Without groups every row is an item, so rows are displayed positions.
-        let rows = this.projection.rows();
-        let displayed: Vec<u32> = rows
+        let Pickup { target, displayed } = pickup;
+        let current = selected.workspace.id == target.workspace_id
+            && revision == target.revision
+            && this.displayed_lines() == displayed;
+        if !current {
+            return window.push_notification(Notification::info(LIST_CHANGED_NOTICE), cx);
+        }
+        let from = displayed
             .iter()
-            .filter_map(|row| match row {
-                Row::Item(index) => this.item_lines.get(*index).copied(),
-                Row::Header { .. } => None,
-            })
-            .collect();
-        let (Some(Row::Item(index)), Some(&to_line)) = (rows.get(from), displayed.get(to)) else {
+            .position(|&line| line == target.line_number);
+        let (Some(from), Some(&to_line)) = (from, displayed.get(to)) else {
             return;
         };
-        let Some(item) = selected.file.items.get(*index) else {
+        if from == to {
             return;
-        };
+        }
         let reply = Reply::default();
         let command = Command::Todo(TodoCommand::Reorder {
-            target: todo_commands::target(selected, revision, item),
-            displayed,
+            target,
+            displayed: displayed.to_vec(),
             to,
             reply: reply.clone(),
         });
-        this.moving = Some((reply, item.line_number));
-        this.cursor = Some(to);
-        this.cursor_line = Some(to_line);
-        this.scroll.scroll_to_item(to, ScrollStrategy::Nearest);
+        this.moving = Some((reply, to, to_line));
         app.session
             .update(cx, |model, cx| model.enqueue(command, cx));
         cx.notify();
     }
 
-    /// Ends a finished move. One that wrote nothing puts the cursor back on the item.
+    /// Ends a finished move: a written one takes the cursor to the item's new row (after the
+    /// move it holds the physical line that was at `to`). A refused one leaves the cursor alone.
     fn follow_move(&mut self) {
-        let Some(replied) = self.moving.as_ref().and_then(|(reply, _)| reply.get()) else {
+        let Some(replied) = self.moving.as_ref().and_then(|(reply, ..)| reply.get()) else {
             return;
         };
-        let (_, line) = self.moving.take().expect("checked above");
-        if replied == Replied::Failed {
+        let (_, row, line) = self.moving.take().expect("checked above");
+        if replied == Replied::Applied {
+            self.cursor = Some(row);
             self.cursor_line = Some(line);
             self.restore_cursor();
+            if let Some(row) = self.cursor {
+                self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
+            }
         }
     }
 
@@ -883,6 +917,7 @@ impl ListView {
                         edit: self.row_edit(window, cx),
                         cursor: self.cursor.filter(|_| self.list_focus.is_focused(window)),
                         draggable: self.file_order(selected) && self.editing.is_none(),
+                        displayed: self.displayed_lines(),
                         app: cx.entity().downgrade(),
                         scroll: self.scroll.clone(),
                     },
@@ -917,6 +952,8 @@ struct ListRows {
     cursor: Option<usize>,
     /// Rows drag to reorder only in Todo-file order and while no row is edited.
     draggable: bool,
+    /// The shown Todo items' physical lines, which a drag captures at pickup.
+    displayed: Rc<[u32]>,
     app: WeakEntity<TuxedoApp>,
     scroll: UniformListScrollHandle,
 }
@@ -966,7 +1003,15 @@ fn render_list(
                     };
                     let rendered = todo_row::render(index, item, today, compact, on_toggle, p);
                     let shell = row_shell(row, rendered, list.cursor == Some(row), &list.app, p);
-                    let dragged = DraggedRow::new(row, item.raw.trim_start_matches('\u{feff}'), p);
+                    let dragged = DraggedRow {
+                        row,
+                        pickup: Pickup {
+                            target: todo_commands::target(selected, revision, item),
+                            displayed: list.displayed.clone(),
+                        },
+                        text: preview_text(item).into(),
+                        colors: (hex(p.popover), hex(p.foreground), hex(p.primary)),
+                    };
                     Some(
                         if list.draggable {
                             drag_reorder(shell, dragged, &list.app, p)
@@ -1016,22 +1061,32 @@ fn row_shell(
         .child(rendered)
 }
 
+/// A move's expectations, captured when the row is picked up: the item and the list it moved
+/// in.
+#[derive(Clone)]
+struct Pickup {
+    target: TodoTarget,
+    displayed: Rc<[u32]>,
+}
+
 /// A row picked up to reorder, and its drag preview: the row's line, as typed.
 #[derive(Clone)]
 struct DraggedRow {
     row: usize,
+    pickup: Pickup,
     text: SharedString,
     colors: (Hsla, Hsla, Hsla),
 }
 
-impl DraggedRow {
-    fn new(row: usize, text: &str, p: &Palette) -> Self {
-        let colors = (hex(p.popover), hex(p.foreground), hex(p.primary));
-        Self {
-            row,
-            text: text.to_owned().into(),
-            colors,
-        }
+/// The line a drag preview shows: without the file's BOM, which line 1's raw text carries.
+fn preview_text(item: &TodoItem) -> String {
+    match item.line_number {
+        1 => item
+            .raw
+            .strip_prefix('\u{feff}')
+            .unwrap_or(&item.raw)
+            .to_owned(),
+        _ => item.raw.clone(),
     }
 }
 
@@ -1077,9 +1132,12 @@ fn drag_reorder(
             };
             style.shadow(vec![BoxShadow::new(px(0.), edge, marker).inset()])
         })
-        .on_drop(move |dragged: &DraggedRow, _, cx| {
-            app.update(cx, |app, cx| ListView::reorder(app, dragged.row, row, cx))
-                .ok();
+        .on_drop(move |dragged: &DraggedRow, window, cx| {
+            let pickup = dragged.pickup.clone();
+            app.update(cx, |app, cx| {
+                ListView::reorder(app, pickup, row, window, cx)
+            })
+            .ok();
         })
 }
 
@@ -1599,32 +1657,69 @@ mod tests {
         );
         assert_eq!(cursor(cx), (Some(2), Some(5)));
 
-        // Drag A (item 3) onto B (item 0): A takes B's position. Undo restores the file.
+        // A move refused because the file changed on disk leaves the cursor on A.
+        let appended = "B\n\nx 2026-01-01 Done\nC\nA\nD\n";
+        std::fs::write(&todo, appended).unwrap();
+        cx.simulate_keystrokes("alt-up");
+        cx.run_until_parked();
+        assert_eq!(disk(), appended);
+        assert_eq!(cursor(cx), (Some(2), Some(5)), "still on A");
+
+        // Drag A (item 3) onto B (item 0): A takes B's position.
         let row = |index: usize, cx: &mut VisualTestContext| {
             cx.debug_bounds(Box::leak(format!("todo-checkbox-{index}").into_boxed_str()))
                 .unwrap()
                 .center()
                 + point(px(200.), px(0.))
         };
-        let (from, to) = (row(3, cx), row(0, cx));
-        let drag = |from: Point<Pixels>, to: Point<Pixels>, cx: &mut VisualTestContext| {
+        let pick_up = |from: Point<Pixels>, cx: &mut VisualTestContext| {
             cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
-            cx.simulate_mouse_move(
-                from + point(px(0.), px(-10.)),
-                MouseButton::Left,
-                Modifiers::none(),
-            );
+            let nudge = from + point(px(0.), px(-10.));
+            cx.simulate_mouse_move(nudge, MouseButton::Left, Modifiers::none());
+        };
+        let drop = |to: Point<Pixels>, cx: &mut VisualTestContext| {
             cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
             cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
             cx.run_until_parked();
         };
-        drag(from, to, cx);
-        assert_eq!(disk(), "A\n\nx 2026-01-01 Done\nB\nC\n");
+        let drag = |from: Point<Pixels>, to: Point<Pixels>, cx: &mut VisualTestContext| {
+            pick_up(from, cx);
+            drop(to, cx);
+        };
+        drag(row(3, cx), row(0, cx), cx);
+        let moved = "A\n\nx 2026-01-01 Done\nB\nC\nD\n";
+        assert_eq!(disk(), moved);
         assert_eq!(cursor(cx), (Some(0), Some(1)));
+
+        // A refresh while C (item 3) is dragged: the drop moves nothing. The refresh comes from
+        // a command refused against the externally changed file.
+        pick_up(row(3, cx), cx);
+        let changed = "X\nA\n\nx 2026-01-01 Done\nB\nC\nD\n";
+        std::fs::write(&todo, changed).unwrap();
+        let stale = app.read_with(cx, |app, cx| {
+            let model = app.session.read(cx);
+            let selected = model.selected().unwrap();
+            crate::todo_commands::target(
+                selected,
+                model.revision().unwrap(),
+                &selected.file.items[0],
+            )
+        });
         let session = app.read_with(cx, |app, _| app.session.clone());
-        session.update(cx, |model, cx| model.undo(cx));
+        session.update(cx, |model, cx| {
+            let complete = crate::command_queue::TodoCommand::Complete {
+                target: stale,
+                completed: true,
+            };
+            model.enqueue(Command::Todo(complete), cx)
+        });
         cx.run_until_parked();
-        assert_eq!(disk(), "B\n\nx 2026-01-01 Done\nC\nA\n");
+        assert_eq!(
+            app.read_with(cx, |app, _| app.list_view.displayed_lines().len()),
+            5
+        );
+        drop(row(5, cx), cx);
+        assert_eq!(disk(), changed);
 
         // Grouped by Due date, neither keys nor drags move rows.
         apply(FilterEdit::Grouped(true), cx);
@@ -1633,8 +1728,7 @@ mod tests {
         });
         cx.simulate_keystrokes("down alt-down");
         cx.run_until_parked();
-        let (from, to) = (row(3, cx), row(0, cx));
-        drag(from, to, cx);
-        assert_eq!(disk(), "B\n\nx 2026-01-01 Done\nC\nA\n");
+        drag(row(3, cx), row(0, cx), cx);
+        assert_eq!(disk(), changed);
     }
 }
