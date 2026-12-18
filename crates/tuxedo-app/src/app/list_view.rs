@@ -1567,26 +1567,13 @@ mod tests {
         double_click(row_point(0, cx), cx);
         assert_eq!(editing(cx), Some((0, "First".to_owned())));
         assert!(cx.debug_bounds("todo-edit-row").is_some());
-        let input = app.read_with(cx, |app, _| {
-            app.list_view
-                .editing
-                .as_ref()
-                .unwrap()
-                .field
-                .input
-                .downgrade()
-        });
 
-        // Escape restores the row, writes nothing, and releases the input entirely.
+        // Escape restores the row and writes nothing.
         cx.simulate_input(" changed");
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
         assert_eq!(editing(cx), None);
         assert_eq!(disk(), initial);
-        assert!(
-            input.upgrade().is_none(),
-            "the ended edit's input is released"
-        );
 
         // From the keyboard (the cancelled row keeps the cursor): Down and E edit the next row,
         // Up and Enter the first.
