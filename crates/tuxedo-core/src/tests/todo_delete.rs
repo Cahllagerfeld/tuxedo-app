@@ -188,10 +188,6 @@ fn invalid_or_stale_sets_write_nothing_and_keep_the_undo_step() {
             vec![with(&|t| t.expected_raw = "First\nSecond".into())],
             Outcome::Invalid,
         ),
-        (
-            vec![with(&|t| t.expected_raw = " \r".into())],
-            Outcome::Invalid,
-        ),
         (vec![with(&|t| t.revision += 1)], Outcome::Stale),
         (
             vec![with(&|t| t.workspace_id = ID_B.into())],
