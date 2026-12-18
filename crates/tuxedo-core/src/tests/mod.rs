@@ -10,6 +10,7 @@ mod todo;
 mod todo_delete;
 mod todo_edit;
 mod todo_query;
+mod todo_reorder;
 mod todo_write;
 mod workspace_write;
 

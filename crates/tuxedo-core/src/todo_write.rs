@@ -1,5 +1,5 @@
-//! Todo-file commands: complete/reopen, create, edit or delete Todo items, and Undo the last
-//! change.
+//! Todo-file commands: complete/reopen, create, edit, delete or reorder Todo items, and Undo
+//! the last change.
 //!
 //! Each command runs in three steps, like opening a Workspace: a foreground `prepare_*` that
 //! checks the session and captures owned expectations without I/O, a background
@@ -15,6 +15,7 @@ use crate::recurrence::plan_recurring_completion;
 use crate::todo::parse_raw_lines;
 use crate::todo_delete::delete_lines;
 use crate::todo_edit::{EditorChange, EditorPlan};
+use crate::todo_reorder::ReorderChange;
 use crate::{
     load_catalogue, parse_todo_text, CoreError, LineEnding, TodoDate, TodoFile, Workspace,
     WorkspaceSession, WorkspaceSnapshot,
@@ -85,6 +86,11 @@ enum TodoCommand {
     /// Todo item deletion (`todo_delete`): every target's line, in one write.
     Delete {
         targets: Vec<TodoTarget>,
+    },
+    /// Todo-item reordering; `kept` is the Undo step an order that writes nothing leaves.
+    Reorder {
+        change: ReorderChange,
+        kept: Option<UndoToken>,
     },
 }
 
@@ -210,6 +216,32 @@ impl WorkspaceSession {
             path,
             origin,
             command: TodoCommand::Delete { targets },
+        })
+    }
+
+    /// Foreground step for Todo-item reordering (`todo_reorder`): `build` checks the order
+    /// against the confirmed file. Performs no I/O.
+    pub(crate) fn prepare_reorder_write(
+        &self,
+        catalogue_path: &Path,
+        workspace_id: &str,
+        revision: u64,
+        build: impl FnOnce(&TodoFile) -> Result<ReorderChange, CoreError>,
+    ) -> Result<TodoWriteRequest, CoreError> {
+        let (origin, path) = self.current_origin(workspace_id, revision)?;
+        let file = &self
+            .selected
+            .as_ref()
+            .expect("checked by current_origin")
+            .file;
+        Ok(TodoWriteRequest {
+            catalogue_path: catalogue_path.to_path_buf(),
+            path,
+            origin,
+            command: TodoCommand::Reorder {
+                change: build(file)?,
+                kept: self.undo.clone(),
+            },
         })
     }
 
@@ -365,6 +397,35 @@ impl TodoWriteRequest {
                     before: before.clone(),
                     after: after.clone(),
                     label: "Undo deletion",
+                };
+                (after, Some(token), None)
+            }
+            TodoCommand::Reorder { change, kept } => {
+                if before != change.expected.as_bytes() {
+                    return conflict(
+                        workspace,
+                        before,
+                        "The Todo file changed on disk. Review its current contents.",
+                    );
+                }
+                let current = snapshot(workspace.clone(), before.clone())?;
+                let after = change.plan(&current.file).map_err(invalid)?.into_bytes();
+                if after == before {
+                    // Equal lines swapped places; the previous Undo step still matches.
+                    return Ok(TodoWriteResult {
+                        snapshot: current,
+                        undo: kept.filter(|token| token.after == before),
+                        status: TodoWriteStatus::Applied,
+                        notice: None,
+                        origin,
+                    });
+                }
+                let token = UndoToken {
+                    workspace_id: workspace.id.clone(),
+                    path: self.path.clone(),
+                    before: before.clone(),
+                    after: after.clone(),
+                    label: "Undo reordering",
                 };
                 (after, Some(token), None)
             }
