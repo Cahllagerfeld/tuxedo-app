@@ -57,25 +57,6 @@ Complete this, then press Cmd-Z or the title-bar Undo to restore the exact line 
 Move the row cursor here, press Delete or Backspace, confirm, then press Cmd-Z to bring this line back +TuxedoApp @review
 Press Delete or Backspace on this row and cancel with Escape to keep it unchanged +TuxedoApp @review
 
-(A) Use the checklist icon to select and complete this with another open item +BulkReview @computer
-Keep existing selections when this item becomes visible; select it explicitly to include it +BulkReview t:2099-01-01
-Keep this unselected line unchanged during bulk completion +BulkReview @desk
-x 2026-10-16 Leave an already-completed selection unchanged +BulkReview
-Generate one successor when bulk completing this recurring item +BulkReview rec:1w
-Generate another adjacent successor in the same batch and undo both together +BulkReview rec:1m
-Count this unsupported Repeat rule as skipped while completing the batch +BulkReview rec:+1w
-Recomplete this marked original without generating a duplicate successor +BulkReview rec:1w tuxedo-generated:1
-
-x 2026-10-16 2026-10-01 Select completed items and Mark incomplete to restore dates and Priority together +BulkReopen pri:A
-x Reopen this legacy completed item in the same selection +BulkReopen
-Leave this selected open item unchanged when marking the selection incomplete +BulkReopen
-x 2026-10-16 Reopen all matching completed items then use Done to leave selection mode and undo the whole batch +BulkReopen
-
-(B) 2026-10-01 Select this and the completed item below then confirm Delete 2 Todo items +BulkDelete @review custom:keep
-Keep this unselected neighbor and its formatting when deleting a selection +BulkDelete @desk
-x 2026-10-16 2026-10-02 Cancel or Escape preserves selection then leave selection mode to undo the whole deletion +BulkDelete pri:A
-Keep this filtered-out Todo item when deleting only matching selections +HiddenFromBulkDelete
-
 Click Workspace options to remove an unavailable saved reference without opening its Todo file +TuxedoApp @review
 Use the entry page to choose a colored Workspace by its Todo-file path without showing workspace filters +TuxedoApp @review
 Restart Tuxedo to resume the last Workspace without flashing Home +TuxedoApp @review
@@ -92,8 +73,6 @@ Edit this line and delete both t: tokens to remove every threshold +Imported @re
 Quick add an open Todo item with a future t: date to see hidden-until feedback +TuxedoApp @review
 Quick add a whole line with a Priority and tokens, such as (A) Call Mom +Home due:2026-11-10 +TuxedoApp @review
 Hover or focus each toolbar button to see its action and available shortcut +TuxedoApp @review
-Complete an item and keep its reader open while the Workspace loader refreshes +TuxedoApp @review
-Open Shortcuts and search by action, group, or key to find a keyboard shortcut +TuxedoApp @review
 
 Type rec: in quick add or a row edit to choose a Repeat rule such as rec:1w +Home @review
 Edit this line to keep one rec: rule; completing it follows the last rec: token +Home rec:1d rec:+1w
@@ -113,3 +92,12 @@ x 2026-11-03 Choose Open to hide this completed item; it keeps its line while op
 Press Option-Up here, then Cmd-Z to undo the reordering and restore the file +Reorder @review
 Drag this row onto another +Reorder row to put it in that row's place; blank lines stay where they are +Reorder @review
 Sort by Due or Group by Due, then press Option-Up: rows do not move and a notice explains why +Reorder @review due:2026-12-31
+
+Press Cmd-P, type part of a Workspace name, and press Enter to switch; Escape closes the switcher without switching +TuxedoApp @review
+Press Cmd-1 to Cmd-9 to switch to a Workspace by its sidebar position; the Go menu lists them by name +TuxedoApp @review
+Press Cmd-B to slide the sidebar closed and open again; View > Toggle Sidebar does the same +TuxedoApp @review
+Press Shift-Cmd-N to start creating a Workspace, or Shift-Cmd-S with a Query typed to save it as a view +TuxedoApp @review
+Turn Show deferred on and off from the View menu; its check mark follows the toolbar toggle +TuxedoApp @review
+Put the row cursor here and use Item > Complete/Reopen and Item > Edit; both are disabled while a row is edited +TuxedoApp @review
+Edit this row and type x, e, n and spaces: they stay text and never complete, edit or quick add +TuxedoApp @review
+Search the Help menu for Quick Add to find it in the File menu with its shortcut +TuxedoApp @review

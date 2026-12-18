@@ -182,8 +182,7 @@ pub fn render_toolbar(
 ) -> impl IntoElement {
     let id = selected.workspace.id.clone();
     let shown = selected.workspace.show_deferred.unwrap_or(false);
-    // Deferred Todo items are open ones; the Completed view never shows them.
-    let completed = projection.filters().completion == CompletionView::Completed;
+    let completed = !show_deferred_applies(projection);
     let hidden = projection.deferred();
     let toggle_session = session.clone();
     let deferred = Button::new("show-deferred")
@@ -200,27 +199,10 @@ pub fn render_toolbar(
         } else {
             format!("Show deferred Todo items ({hidden} hidden)")
         })
-        .on_click(move |_, _, cx| {
-            let command = workspace_commands::set_show_deferred(id.clone(), !shown);
-            toggle_session.update(cx, |model, cx| {
-                model.enqueue(Command::Workspace(command), cx)
-            });
-        });
+        .on_click(move |_, _, cx| toggle_show_deferred(&toggle_session, &id, shown, cx));
 
     let query = projection.query().to_owned();
-    let unsaveable = if js_trim(&query).is_empty() {
-        Some("Enter a Query to save it as a view")
-    } else if projection.error().is_some() {
-        Some("Fix the Query before saving it")
-    } else if session
-        .read(cx)
-        .saved_views()
-        .is_none_or(|v| v.error().is_some())
-    {
-        Some("Saved views are unavailable")
-    } else {
-        None
-    };
+    let unsaveable = save_unavailable(&session, projection, cx);
     let workspace_id = selected.workspace.id.clone();
     let save = Button::new("save-view")
         .ghost()
@@ -244,6 +226,42 @@ pub fn render_toolbar(
         .flex_shrink_0()
         .child(deferred)
         .child(save)
+}
+
+/// Whether Show deferred can change what the List view shows: deferred Todo items are open
+/// ones, so the Completed view never shows them.
+pub fn show_deferred_applies(projection: &TodoProjection) -> bool {
+    projection.filters().completion != CompletionView::Completed
+}
+
+/// Turns Show deferred for the Workspace `id` off when `shown`, else on. The toolbar toggle and
+/// the View menu share it.
+pub fn toggle_show_deferred(session: &Entity<SessionModel>, id: &str, shown: bool, cx: &mut App) {
+    let command = workspace_commands::set_show_deferred(id.to_owned(), !shown);
+    session.update(cx, |model, cx| {
+        model.enqueue(Command::Workspace(command), cx)
+    });
+}
+
+/// Why the current Query cannot be saved as a view, if it cannot.
+pub fn save_unavailable(
+    session: &Entity<SessionModel>,
+    projection: &TodoProjection,
+    cx: &App,
+) -> Option<&'static str> {
+    if js_trim(projection.query()).is_empty() {
+        Some("Enter a Query to save it as a view")
+    } else if projection.error().is_some() {
+        Some("Fix the Query before saving it")
+    } else if session
+        .read(cx)
+        .saved_views()
+        .is_none_or(|v| v.error().is_some())
+    {
+        Some("Saved views are unavailable")
+    } else {
+        None
+    }
 }
 
 /// Opens the Save view dialog for the current Query.

@@ -25,6 +25,7 @@ use crate::command_queue::OutcomeKind;
 use crate::model::{SessionModel, SessionState};
 use crate::theme::{self, hex, Palette};
 use crate::todo_commands::local_today;
+use crate::{saved_views_ui, workspace_switcher, workspace_ui};
 use list_view::ListView;
 use sidebar::WorkspaceSidebar;
 
@@ -35,27 +36,170 @@ const SIDEBAR_TRANSITION: Duration = Duration::from_millis(200);
 /// The content card's radius (`rounded-xl`).
 const CARD_RADIUS: f32 = 14.;
 
-actions!(tuxedo, [UndoTodo, FocusQuery, QuickAdd, Quit]);
+actions!(
+    tuxedo,
+    [
+        UndoTodo,
+        FocusQuery,
+        QuickAdd,
+        Quit,
+        ToggleSidebar,
+        NewWorkspace,
+        SaveView,
+        ToggleDeferred,
+        SwitchWorkspace,
+        CompleteItem,
+        EditItem,
+    ]
+);
+
+/// Cmd-1 to Cmd-9: shows the Workspace at this 1-based position in sidebar order.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = tuxedo, no_json)]
+pub struct SelectWorkspace(pub usize);
+
+/// A key context no element has: bindings in it never fire and only label menu items.
+const MENU_ONLY: &str = "MenuOnly";
+
+/// One Item-menu entry: a menu-only action that forwards to the List view's row action while
+/// the Item menu applies, labeled with the row key that runs the row action directly.
+struct ItemEntry {
+    label: &'static str,
+    menu: Box<dyn Action>,
+    row: Box<dyn Action>,
+    label_key: KeyBinding,
+}
+
+impl ItemEntry {
+    fn new<M: Action + Clone>(
+        label: &'static str,
+        menu: M,
+        row: impl Action,
+        key: &'static str,
+    ) -> Self {
+        Self {
+            label,
+            menu: menu.boxed_clone(),
+            row: row.boxed_clone(),
+            label_key: KeyBinding::new(key, menu, Some(MENU_ONLY)),
+        }
+    }
+}
+
+/// The Item menu, in order; each entry is one line.
+///
+/// Its own actions (not the row actions) keep bare-letter keys out of text fields: macOS offers a
+/// key the focused element did not handle to the menu bar, and a menu item is enabled only while
+/// its action has a handler on the focus path. The row editor's field sits inside the list,
+/// whose row-action handlers are always on that path; these handlers exist only while the Item
+/// menu applies (see [`ListView::item_menu_applies`]).
+fn item_menu() -> Vec<ItemEntry> {
+    vec![
+        ItemEntry::new("Complete/Reopen", CompleteItem, row_editor::ToggleRow, "x"),
+        ItemEntry::new("Edit", EditItem, row_editor::EditRow, "e"),
+    ]
+}
 
 /// App-wide key bindings. Undo last change and quick add stay out of text fields, so Cmd-Z
 /// there undoes typing instead of the last Todo-file change.
 pub fn bind_keys(cx: &mut App) {
+    const APP: Option<&str> = Some("Tuxedo");
     cx.bind_keys([
         KeyBinding::new("cmd-z", UndoTodo, Some("Tuxedo && !Input")),
         KeyBinding::new("cmd-f", FocusQuery, None),
         KeyBinding::new("cmd-n", QuickAdd, Some("Tuxedo && !Input")),
         KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("cmd-b", ToggleSidebar, APP),
+        KeyBinding::new("cmd-shift-n", NewWorkspace, APP),
+        KeyBinding::new("cmd-shift-s", SaveView, APP),
+        KeyBinding::new("cmd-p", SwitchWorkspace, APP),
+        KeyBinding::new("cmd-1", SelectWorkspace(1), APP),
+        KeyBinding::new("cmd-2", SelectWorkspace(2), APP),
+        KeyBinding::new("cmd-3", SelectWorkspace(3), APP),
+        KeyBinding::new("cmd-4", SelectWorkspace(4), APP),
+        KeyBinding::new("cmd-5", SelectWorkspace(5), APP),
+        KeyBinding::new("cmd-6", SelectWorkspace(6), APP),
+        KeyBinding::new("cmd-7", SelectWorkspace(7), APP),
+        KeyBinding::new("cmd-8", SelectWorkspace(8), APP),
+        KeyBinding::new("cmd-9", SelectWorkspace(9), APP),
     ]);
     row_editor::bind_keys(cx);
+    cx.bind_keys(item_menu().into_iter().map(|entry| entry.label_key));
 }
 
-/// The app menu, whose Quit (Cmd-Q) lets admitted commands finish before the app quits.
+/// Installs the menu bar. Quit (Cmd-Q) lets admitted commands finish before the app quits.
 pub fn install_menu(root: &Entity<TuxedoApp>, cx: &mut App) {
     let session = root.read(cx).session.clone();
     cx.on_action(move |_: &Quit, cx| session.update(cx, |model, cx| model.request_quit(cx)));
-    cx.set_menus(vec![
-        Menu::new("Tuxedo").items([MenuItem::action("Quit Tuxedo", Quit)])
-    ]);
+    let menus = root.read(cx).menu_state(cx);
+    cx.set_menus(menus.menus());
+    root.update(cx, |app, _| app.menu_state = Some(menus));
+}
+
+/// What the menu bar shows beyond fixed items: rebuilt only when this changes.
+#[derive(Clone, Debug, PartialEq)]
+struct MenuState {
+    /// Show deferred's check mark, while a Workspace is shown.
+    show_deferred: Option<bool>,
+    /// The Go menu's first nine Workspaces, in sidebar order.
+    workspaces: Vec<SharedString>,
+}
+
+impl MenuState {
+    /// Every menu shows each action with its shortcut, which macOS also finds through the Help
+    /// menu's search. A menu item is enabled while its action has a handler on the focus path
+    /// (see `TuxedoApp::render`).
+    fn menus(&self) -> Vec<Menu> {
+        use gpui_kit::component::input;
+        let item_actions = item_menu().into_iter().map(|entry| MenuItem::Action {
+            name: entry.label.into(),
+            action: entry.menu,
+            os_action: None,
+            checked: false,
+            disabled: false,
+        });
+        let workspaces = self
+            .workspaces
+            .iter()
+            .enumerate()
+            .map(|(index, name)| MenuItem::action(name.clone(), SelectWorkspace(index + 1)));
+        vec![
+            Menu::new("Tuxedo").items([MenuItem::action("Quit Tuxedo", Quit)]),
+            Menu::new("File").items([
+                MenuItem::action("New Workspace…", NewWorkspace),
+                MenuItem::action("Quick Add", QuickAdd),
+            ]),
+            Menu::new("Edit").items([
+                MenuItem::os_action("Undo", UndoTodo, OsAction::Undo),
+                MenuItem::os_action("Redo", input::Redo, OsAction::Redo),
+                MenuItem::separator(),
+                MenuItem::os_action("Cut", input::Cut, OsAction::Cut),
+                MenuItem::os_action("Copy", input::Copy, OsAction::Copy),
+                MenuItem::os_action("Paste", input::Paste, OsAction::Paste),
+                MenuItem::os_action("Select All", input::SelectAll, OsAction::SelectAll),
+                MenuItem::separator(),
+                MenuItem::action("Find", FocusQuery),
+            ]),
+            Menu::new("View").items([
+                MenuItem::action("Toggle Sidebar", ToggleSidebar),
+                MenuItem::action("Show Deferred", ToggleDeferred)
+                    .checked(self.show_deferred == Some(true)),
+                MenuItem::separator(),
+                MenuItem::action("Save View…", SaveView),
+            ]),
+            Menu::new("Item").items(item_actions),
+            Menu::new("Go").items(
+                [
+                    MenuItem::action("Switch Workspace…", SwitchWorkspace),
+                    MenuItem::separator(),
+                ]
+                .into_iter()
+                .chain(workspaces),
+            ),
+            // macOS adds its menu search here.
+            Menu::new("Help"),
+        ]
+    }
 }
 
 pub struct TuxedoApp {
@@ -65,6 +209,8 @@ pub struct TuxedoApp {
     sidebar_open: bool,
     sidebar: WorkspaceSidebar,
     list_view: ListView,
+    /// What the installed menu bar shows; `None` until [`install_menu`].
+    menu_state: Option<MenuState>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -101,6 +247,7 @@ impl TuxedoApp {
             sidebar_open: true,
             sidebar: WorkspaceSidebar,
             list_view: ListView::new(window, cx),
+            menu_state: None,
             _subscriptions: subscriptions,
         };
         app.session_changed(cx);
@@ -115,7 +262,120 @@ impl TuxedoApp {
         self.list_view.reproject(selected, local_today());
         self.list_view.sync_query_field(cx);
         self.list_view.follow_replies(&self.session, cx);
+        if self.menu_state.is_some() {
+            let menus = self.menu_state(cx);
+            if self.menu_state.as_ref() != Some(&menus) {
+                cx.set_menus(menus.menus());
+                self.menu_state = Some(menus);
+            }
+        }
         cx.notify();
+    }
+
+    fn menu_state(&self, cx: &App) -> MenuState {
+        let model = self.session.read(cx);
+        MenuState {
+            show_deferred: model
+                .selected()
+                .map(|s| s.workspace.show_deferred.unwrap_or(false)),
+            workspaces: model
+                .workspaces()
+                .iter()
+                .take(9)
+                .map(|w| w.name.clone().into())
+                .collect(),
+        }
+    }
+
+    /// Cmd-B and the title bar's toggle: opens or closes the sidebar with its slide.
+    fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        // macOS posts no change notification; re-read the setting here.
+        gpui_kit::base::apply_system_reduce_motion(cx);
+        self.set_sidebar_open(!self.sidebar_open, cx);
+    }
+
+    /// Cmd-1 to Cmd-9: switches to the Workspace at that sidebar position, like a click there.
+    fn select_workspace(&mut self, position: usize, cx: &mut Context<Self>) {
+        let id = position
+            .checked_sub(1)
+            .and_then(|index| self.session.read(cx).workspaces().get(index))
+            .map(|w| w.id.clone());
+        if let Some(id) = id {
+            self.session.update(cx, |model, cx| model.select(&id, cx));
+        }
+    }
+
+    /// The handlers of menu actions that apply now. A menu item is enabled while its action has
+    /// a handler on the focus path, so registering a handler only while its action applies is
+    /// what disables the item (and keeps its key equivalent from taking a key).
+    fn menu_handlers(&self, root: Div, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let model = self.session.read(cx);
+        let restored = !matches!(model.state(), SessionState::Restoring);
+        let selected = model.selected();
+        let projection = self.list_view.projection(selected);
+        let shows_workspace = selected.is_some();
+        let deferred = selected
+            .zip(projection)
+            .filter(|(_, projection)| saved_views_ui::show_deferred_applies(projection))
+            .map(|(s, _)| {
+                let shown = s.workspace.show_deferred.unwrap_or(false);
+                (s.workspace.id.clone(), shown)
+            });
+        let saveable = selected.zip(projection).is_some_and(|(_, projection)| {
+            saved_views_ui::save_unavailable(&self.session, projection, cx).is_none()
+        });
+        let can_switch = restored && !model.workspaces().is_empty();
+        let item_menu_applies = self.list_view.item_menu_applies(window);
+        // Quick add stays out of text fields, from the keyboard and from the menu.
+        let quick_add = shows_workspace && !window.has_focused_input(cx);
+        root.when(quick_add, |root| {
+            root.on_action(cx.listener(|this, _: &QuickAdd, window, cx| {
+                if !window.has_active_dialog(cx) {
+                    this.list_view.focus_quick_add(window, cx);
+                }
+            }))
+        })
+        .when(shows_workspace, |root| {
+            root.on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
+        })
+        .when(restored, |root| {
+            root.on_action(cx.listener(|this, _: &NewWorkspace, window, cx| {
+                workspace_ui::open_create(this.session.clone(), window, cx)
+            }))
+        })
+        .when(saveable, |root| {
+            root.on_action(cx.listener(|this, _: &SaveView, window, cx| {
+                let model = this.session.read(cx);
+                let Some(selected) = model.selected() else {
+                    return;
+                };
+                let id = selected.workspace.id.clone();
+                let query = this.list_view.projection.query().to_owned();
+                saved_views_ui::open_save(this.session.clone(), id, query, window, cx);
+            }))
+        })
+        .when_some(deferred, |root, (id, shown)| {
+            root.on_action(cx.listener(move |this, _: &ToggleDeferred, _, cx| {
+                saved_views_ui::toggle_show_deferred(&this.session, &id, shown, cx)
+            }))
+        })
+        .when(can_switch, |root| {
+            root.on_action(cx.listener(|this, _: &SwitchWorkspace, window, cx| {
+                workspace_switcher::open(this.session.clone(), window, cx)
+            }))
+            .on_action(cx.listener(|this, action: &SelectWorkspace, _, cx| {
+                this.select_workspace(action.0, cx)
+            }))
+        })
+        .when(item_menu_applies, |root| {
+            item_menu().into_iter().fold(root, |root, entry| {
+                let row = entry.row;
+                // The list has focus, so the row action reaches its handler there.
+                root.on_boxed_action(&*entry.menu, move |_, window, cx| {
+                    window.dispatch_action(row.boxed_clone(), cx)
+                })
+            })
+        })
     }
 
     /// Cmd-F, and screenshot mode's `TUXEDO_FOCUS=query`.
@@ -200,6 +460,7 @@ impl Render for TuxedoApp {
             window,
             cx,
         );
+        let root = self.menu_handlers(v_flex(), window, cx);
         let model = self.session.read(cx);
         let selected = model.selected();
         let restored = !matches!(model.state(), SessionState::Restoring);
@@ -207,8 +468,7 @@ impl Render for TuxedoApp {
         // the slot's clip leaves it nothing to paint or hit-test.
         let shows_sidebar = restored;
 
-        v_flex()
-            .size_full()
+        root.size_full()
             // Key bindings need a context to match; `!Input` keeps Undo last change out of fields.
             .key_context("Tuxedo")
             .track_focus(&self.focus_handle)
@@ -216,16 +476,17 @@ impl Render for TuxedoApp {
             .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, cx| {
                 this.list_view.outside_click(event.position, cx)
             }))
-            .on_action(cx.listener(|this, _: &UndoTodo, _, cx| {
-                this.session.update(cx, |model, cx| model.undo(cx));
+            // From the keyboard only outside text fields (its binding); the Edit menu's Undo
+            // undoes typing while a field has focus.
+            .on_action(cx.listener(|this, _: &UndoTodo, window, cx| {
+                if window.has_focused_input(cx) {
+                    window.dispatch_action(Box::new(gpui_kit::component::input::Undo), cx);
+                } else {
+                    this.session.update(cx, |model, cx| model.undo(cx));
+                }
             }))
             .on_action(cx.listener(|this, _: &FocusQuery, window, cx| {
                 this.focus_query(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &QuickAdd, window, cx| {
-                if this.session.read(cx).selected().is_some() && !window.has_active_dialog(cx) {
-                    this.list_view.focus_quick_add(window, cx);
-                }
             }))
             .bg(hex(p.window_background))
             .text_color(hex(p.foreground))
@@ -310,11 +571,7 @@ impl TuxedoApp {
                                 .small()
                                 .icon(Icon::new(IconName::PanelLeft))
                                 .tooltip("Toggle sidebar")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    // macOS posts no change notification; re-read the setting here.
-                                    gpui_kit::base::apply_system_reduce_motion(cx);
-                                    this.set_sidebar_open(!this.sidebar_open, cx);
-                                })),
+                                .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
                         )
                         .child(
                             Button::new("undo")
@@ -458,6 +715,7 @@ mod tests {
     use crate::model::tests::{catalogue, A, C};
     use crate::model::SessionModel;
     use crate::query_ui::FilterEdit;
+    use gpui_kit::component::WindowExt as _;
 
     #[gpui::test]
     fn the_autocomplete_popover_takes_keys_only_while_open(cx: &mut TestAppContext) {
@@ -470,10 +728,7 @@ mod tests {
         )
         .unwrap();
         let session = cx.new(|cx| SessionModel::restore_from(Some(path), cx));
-        let (app, cx) = cx.add_window_view(|window, cx| {
-            crate::theme::init(window, cx);
-            TuxedoApp::with_session(session.clone(), window, cx)
-        });
+        let (app, cx) = rooted(session.clone(), cx);
         cx.run_until_parked();
         let query = |cx: &mut gpui::VisualTestContext| {
             app.read_with(cx, |app, cx| app.list_view.query_text(cx))
@@ -544,7 +799,11 @@ mod tests {
         // Outside the field, Cmd-Z is Undo last change again.
         app.update_in(cx, |app, window, cx| window.focus(&app.focus_handle, cx));
         cx.run_until_parked();
-        let undo_todo = cx.update(|window, _| window.bindings_for_action(&super::UndoTodo).len());
+        let undo_todo = app.update_in(cx, |app, window, _| {
+            window
+                .bindings_for_action_in(&super::UndoTodo, &app.focus_handle)
+                .len()
+        });
         assert_eq!(undo_todo, 1);
         let filters = |cx: &mut gpui::VisualTestContext| {
             app.read_with(cx, |app, cx| {
@@ -608,10 +867,7 @@ mod tests {
         cx.update(gpui_kit::init);
         let path = catalogue("inert-sidebar");
         let session = cx.new(|cx| SessionModel::restore_from(Some(path), cx));
-        let (app, cx) = cx.add_window_view(|window, cx| {
-            crate::theme::init(window, cx);
-            TuxedoApp::with_session(session.clone(), window, cx)
-        });
+        let (app, cx) = rooted(session.clone(), cx);
         cx.run_until_parked();
         let selected = |cx: &mut gpui::VisualTestContext| {
             session.read_with(cx, |m, _| m.selected().map(|s| s.workspace.id.clone()))
@@ -665,5 +921,128 @@ mod tests {
         cx.simulate_click(row.center(), Modifiers::none());
         cx.run_until_parked();
         assert_eq!(selected(cx).as_deref(), Some(C));
+    }
+
+    /// The app over `session`, in a window whose root hosts dialogs.
+    fn rooted(
+        session: gpui::Entity<SessionModel>,
+        cx: &mut TestAppContext,
+    ) -> (gpui::Entity<TuxedoApp>, &mut gpui::VisualTestContext) {
+        let mut app = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            crate::theme::init(window, cx);
+            let view = cx.new(|cx| TuxedoApp::with_session(session, window, cx));
+            app = Some(view.clone());
+            gpui_kit::base::Root::new(view, window, cx)
+        });
+        (app.unwrap(), cx)
+    }
+
+    /// The app in a window whose root hosts dialogs, showing Workspace A with `contents`.
+    fn rooted_app<'a>(
+        name: &str,
+        contents: &str,
+        cx: &'a mut TestAppContext,
+    ) -> (
+        gpui::Entity<TuxedoApp>,
+        std::path::PathBuf,
+        &'a mut gpui::VisualTestContext,
+    ) {
+        cx.update(gpui_kit::init);
+        cx.update(super::bind_keys);
+        let path = catalogue(name);
+        let todo = path.with_file_name("A.txt");
+        std::fs::write(&todo, contents).unwrap();
+        let session = cx.new(|cx| SessionModel::restore_from(Some(path), cx));
+        let (app, cx) = rooted(session, cx);
+        cx.run_until_parked();
+        (app, todo, cx)
+    }
+
+    #[gpui::test]
+    fn the_item_menu_applies_only_to_the_focused_list_outside_a_row_edit(cx: &mut TestAppContext) {
+        let (app, todo, cx) = rooted_app("item-menu", "One\nTwo\n", cx);
+        // The menu bar enables an item while its action is available on the focus path; a
+        // disabled item's key equivalent takes no key.
+        let applies = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| {
+                (
+                    window.is_action_available(&super::CompleteItem, cx),
+                    window.is_action_available(&super::EditItem, cx),
+                )
+            })
+        };
+        assert_eq!(applies(cx), (false, false), "nothing has focus");
+
+        // On the focused list with the cursor on a row, Complete/Reopen and Edit apply, and the
+        // menu's actions run the row actions.
+        app.update_in(cx, |app, window, cx| {
+            window.focus(&app.list_view.list_focus, cx)
+        });
+        cx.run_until_parked();
+        assert_eq!(applies(cx), (false, false), "no row under the cursor");
+        cx.simulate_keystrokes("down");
+        assert_eq!(applies(cx), (true, true));
+        cx.dispatch_action(super::CompleteItem);
+        cx.run_until_parked();
+        let first = std::fs::read_to_string(&todo).unwrap();
+        assert!(first.starts_with("x "), "{first:?}");
+
+        // While a row is edited (its field sits inside the list), neither applies, so bare
+        // letters reach the field.
+        cx.dispatch_action(super::EditItem);
+        cx.run_until_parked();
+        assert!(app.read_with(cx, |app, _| app.list_view.editing.is_some()));
+        assert_eq!(applies(cx), (false, false), "a row is being edited");
+        cx.simulate_input("xe");
+        let edited = app.read_with(cx, |app, cx| {
+            let edit = app.list_view.editing.as_ref().unwrap();
+            edit.field.input.read(cx).value().to_string()
+        });
+        assert!(edited.ends_with("xe"), "{edited:?}");
+
+        // Quick add and the query field take them too.
+        cx.simulate_keystrokes("escape cmd-n");
+        assert_eq!(applies(cx), (false, false), "quick add has focus");
+        cx.simulate_keystrokes("cmd-f");
+        assert_eq!(applies(cx), (false, false), "the query has focus");
+    }
+
+    #[gpui::test]
+    fn the_switcher_filters_and_switches_and_cmd_digits_follow_sidebar_order(
+        cx: &mut TestAppContext,
+    ) {
+        let (app, _todo, cx) = rooted_app("switcher", "One\n", cx);
+        let session = app.read_with(cx, |app, _| app.session.clone());
+        let selected = |cx: &mut gpui::VisualTestContext| {
+            session.read_with(cx, |m, _| m.selected().map(|s| s.workspace.name.clone()))
+        };
+        let dialog =
+            |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| window.has_active_dialog(cx));
+
+        // Cmd-3 shows the third Workspace in sidebar order.
+        cx.simulate_keystrokes("cmd-3");
+        cx.run_until_parked();
+        assert_eq!(selected(cx).as_deref(), Some("C"));
+
+        // Escape closes the switcher with a query typed, and switches nothing.
+        cx.simulate_keystrokes("cmd-p");
+        cx.run_until_parked();
+        assert!(dialog(cx));
+        cx.simulate_input("b");
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(!dialog(cx));
+        assert_eq!(selected(cx).as_deref(), Some("C"));
+
+        // Typing filters to the matching Workspace; Enter switches to it and closes.
+        cx.simulate_keystrokes("cmd-p");
+        cx.run_until_parked();
+        cx.simulate_input("b");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert!(!dialog(cx));
+        assert_eq!(selected(cx).as_deref(), Some("B"));
     }
 }

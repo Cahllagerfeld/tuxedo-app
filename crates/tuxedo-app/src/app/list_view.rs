@@ -593,6 +593,17 @@ impl ListView {
             .update(cx, |state, cx| state.replace_all(next, window, cx));
     }
 
+    /// Whether the Item menu applies: the list itself has focus, its keyboard cursor rests on a
+    /// Todo item, and no row is being edited.
+    pub(super) fn item_menu_applies(&self, window: &Window) -> bool {
+        self.editing.is_none()
+            && self.list_focus.is_focused(window)
+            && self
+                .cursor
+                .and_then(|row| self.projection.rows().get(row).copied())
+                .is_some_and(|row| matches!(row, Row::Item(_)))
+    }
+
     /// The projection, while the selected Workspace has Todo items to filter.
     pub(super) fn projection(
         &self,

@@ -15,6 +15,7 @@ mod todo_line_ui;
 mod todo_projection;
 mod todo_row;
 mod workspace_commands;
+mod workspace_switcher;
 mod workspace_ui;
 
 use gpui_kit::component::TitleBar;
