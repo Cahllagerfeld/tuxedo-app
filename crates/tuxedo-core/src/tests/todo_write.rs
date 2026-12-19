@@ -111,6 +111,8 @@ fn conflicting_priority_metadata_and_empty_reopening_refuse_without_writing() {
         "Conflicting priority metadata; edit the Todo file before completing this item.";
     let reopening =
         "Conflicting priority metadata; edit the Todo file before uncompleting this item.";
+    let ambiguous_completing = "This line would read differently once completed; edit the Todo file before completing this item.";
+    let ambiguous_reopening = "This line would read differently once uncompleted; edit the Todo file before uncompleting this item.";
     let empty =
         "Cannot uncomplete a Todo item without remaining content. Edit the Todo file first.";
     for (initial, completed, message) in [
@@ -122,6 +124,20 @@ fn conflicting_priority_metadata_and_empty_reopening_refuse_without_writing() {
         ("x \t\u{85}\u{a0}\r\nOther\n", false, empty),
         ("x 2026-01-01\r\nOther\n", false, empty),
         ("x 2026-01-01   \r\nOther\n", false, empty),
+        // What follows the removed marker or Priority would read as another one, or as a date.
+        ("(A) (B) Buy", true, ambiguous_completing),
+        ("x 2026-01-01 x 2026-01-02 Buy", false, ambiguous_reopening),
+        ("x x Buy", false, ambiguous_reopening),
+        (
+            "x 2026-01-01 pri:A 2026-13-01 Buy",
+            false,
+            ambiguous_reopening,
+        ),
+        (
+            "x 2026-01-01 pri:A 2025-12-31 Buy",
+            false,
+            ambiguous_reopening,
+        ),
     ] {
         let mut f = Fixture::new(initial);
         let revision = f.session.revision();
