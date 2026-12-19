@@ -17,7 +17,8 @@ Really call Mom (A) later; a Priority counts only at the start @phone
 (B)->No space after the parenthesis, so this is plain text
 
 2026-11-01 Pay rent +Finance rec:1m due:2026-12-01
-Back up the laptop; the last rec: rule counts +Computer rec:1d rec:1w
+Back up the laptop weekly +Computer rec:1w
+Renew the passport; the last rec: rule counts +Admin rec:1d rec:1y
 An unsupported Repeat rule completes without a successor +Imported rec:+1w
 x 2026-12-05 2026-11-28 Water the plants +Home rec:3d due:2026-12-05 pri:A tuxedo-generated:1
 (A) 2026-12-05 Water the plants +Home rec:3d due:2026-12-08
