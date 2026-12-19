@@ -93,20 +93,14 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         std::os::unix::fs::symlink(&path, &path).unwrap();
         assert!(!path.exists());
-        assert!(matches!(
-            restore(Some(&path)),
-            Restored::Unavailable(_)
-        ));
+        assert!(matches!(restore(Some(&path)), Restored::Unavailable(_)));
     }
 
     #[test]
     fn unreadable_catalogue_is_reported_and_left_untouched() {
         let path = temp_dir("unreadable").join("workspaces.json");
         std::fs::write(&path, "{ not json").unwrap();
-        assert!(matches!(
-            restore(Some(&path)),
-            Restored::Unavailable(_)
-        ));
+        assert!(matches!(restore(Some(&path)), Restored::Unavailable(_)));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
     }
 
