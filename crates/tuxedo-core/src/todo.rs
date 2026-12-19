@@ -1,4 +1,5 @@
-//! todo.txt parsing.
+//! todo.txt parsing: the Todo file as physical lines, Todo items, and skipped lines, with
+//! everything a write needs to keep untouched bytes as they were.
 
 use std::path::{Path, PathBuf};
 
@@ -23,7 +24,7 @@ pub struct TodoItem {
     /// Plain description words; falls back to the remaining text when only tokens remain.
     pub description: String,
     /// Editor projection: description words only, and metadata tokens in source order.
-    pub edit: TodoItemEdit,
+    pub(crate) edit: TodoItemEdit,
     /// Project names without the leading `+`, in source order, duplicates kept.
     pub projects: Vec<String>,
     /// Context names without the leading `@`, in source order, duplicates kept.
@@ -34,48 +35,48 @@ pub struct TodoItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct TodoItemEdit {
-    pub description: String,
-    pub metadata: Vec<String>,
+pub(crate) struct TodoItemEdit {
+    pub(crate) description: String,
+    pub(crate) metadata: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SkippedLine {
-    pub line_number: u32,
-    pub raw: String,
-    pub reason: String,
+pub(crate) struct SkippedLine {
+    pub(crate) line_number: u32,
+    pub(crate) raw: String,
+    pub(crate) reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodoFile {
     pub path: PathBuf,
     /// The decoded source text, unchanged (including any leading BOM).
-    pub source: String,
+    pub(crate) source: String,
     /// Every physical line in order, including blank ones, with its line ending.
-    pub lines: Vec<SourceLine>,
+    pub(crate) lines: Vec<SourceLine>,
     pub items: Vec<TodoItem>,
-    pub skipped: Vec<SkippedLine>,
+    pub(crate) skipped: Vec<SkippedLine>,
 }
 
 /// One physical line of the source. `text` equals the parsed `raw`: a file-leading BOM is a
 /// property of the file, not part of line 1 (see [`TodoFile::bom`]), and a lone trailing `\r`
 /// without `\n` stays in `text` with ending `None`, so writing the line back keeps its bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SourceLine {
-    pub line_number: u32,
-    pub text: String,
-    pub ending: LineEnding,
+pub(crate) struct SourceLine {
+    pub(crate) line_number: u32,
+    pub(crate) text: String,
+    pub(crate) ending: LineEnding,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LineEnding {
+pub(crate) enum LineEnding {
     Lf,
     CrLf,
     None,
 }
 
 impl TodoFile {
-    pub fn has_bom(&self) -> bool {
+    pub(crate) fn has_bom(&self) -> bool {
         self.source.starts_with(BOM)
     }
 
@@ -88,19 +89,6 @@ impl TodoFile {
             ""
         }
     }
-
-    pub fn has_final_newline(&self) -> bool {
-        self.source.ends_with('\n')
-    }
-}
-
-/// The Todo-file summary counts shown in the status bar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct TodoFileSummary {
-    pub total: usize,
-    pub open: usize,
-    pub completed: usize,
-    pub skipped: usize,
 }
 
 /// Due-date category relative to the local `today`.
@@ -115,7 +103,7 @@ pub enum DueCategory {
 
 /// Parses a Todo file's decoded text. Exactly one U+FEFF at the very start is the file's BOM
 /// and belongs to no line.
-pub fn parse_todo_text(path: PathBuf, text: &str) -> TodoFile {
+pub(crate) fn parse_todo_text(path: PathBuf, text: &str) -> TodoFile {
     parse_body(path, text, text.strip_prefix(BOM).unwrap_or(text))
 }
 
@@ -168,7 +156,7 @@ fn parse_body(path: PathBuf, source: &str, text: &str) -> TodoFile {
     file
 }
 
-pub fn read_todo_file(path: &Path) -> Result<TodoFile, CoreError> {
+pub(crate) fn read_todo_file(path: &Path) -> Result<TodoFile, CoreError> {
     let bytes = std::fs::read(path).map_err(|source| CoreError::Io {
         path: path.to_path_buf(),
         source,
@@ -286,18 +274,6 @@ fn parse_line(line_number: u32, raw: &str) -> Result<TodoItem, &'static str> {
         contexts,
         metadata,
     })
-}
-
-impl TodoFile {
-    pub fn summary(&self) -> TodoFileSummary {
-        let completed = self.items.iter().filter(|i| i.completed).count();
-        TodoFileSummary {
-            total: self.items.len(),
-            open: self.items.len() - completed,
-            completed,
-            skipped: self.skipped.len(),
-        }
-    }
 }
 
 impl TodoItem {

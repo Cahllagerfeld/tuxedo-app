@@ -1,4 +1,4 @@
-//! Atomic file replacement shared by Todo-file and catalogue writes: an adjacent temporary
+//! Atomic replacement of the Todo file: an adjacent temporary
 //! file is written and synced, renamed over the target, and the parent directory is synced.
 //! `tempfile` owns the exclusive adjacent temporary file and removes it (and only it) if the
 //! replacement fails before the rename, including on panic.
@@ -44,9 +44,9 @@ pub(crate) fn atomic_replace(path: &Path, contents: &[u8], mode: u32) -> Result<
             source: error.error,
         })?;
 
-    #[cfg(any(test, all(feature = "fault-injection", debug_assertions)))]
+    #[cfg(test)]
     let synced = fault::check(&directory).and_then(|()| sync_directory(&directory));
-    #[cfg(not(any(test, all(feature = "fault-injection", debug_assertions))))]
+    #[cfg(not(test))]
     let synced = sync_directory(&directory);
     synced.map_err(|source| CoreError::WriteUnconfirmed {
         path: path.to_path_buf(),
@@ -84,7 +84,7 @@ fn sync_directory(_directory: &Path) -> io::Result<()> {
 }
 
 /// Test-only fault injection: fails the parent-directory sync after the rename.
-#[cfg(any(test, all(feature = "fault-injection", debug_assertions)))]
+#[cfg(test)]
 pub(crate) mod fault {
     use std::io;
     use std::path::{Path, PathBuf};

@@ -4,7 +4,7 @@ use crate::atomic_file::atomic_replace;
 
 #[test]
 fn atomic_replace_creates_parents_replaces_contents_and_leaves_no_temporary_file() {
-    let root = super::temp_dir();
+    let root = tempfile::tempdir().unwrap();
     let root = root.path();
     let dir = root.join("nested/dir");
     let path = dir.join("todo.txt");
@@ -29,7 +29,7 @@ fn atomic_replace_creates_parents_replaces_contents_and_leaves_no_temporary_file
 
 #[test]
 fn atomic_replace_failure_leaves_the_destination_unchanged() {
-    let root = super::temp_dir();
+    let root = tempfile::tempdir().unwrap();
     let root = root.path();
     // Renaming a file over a non-empty directory fails after the temporary file is written.
     let path = root.join("occupied");
@@ -49,7 +49,7 @@ fn atomic_replace_failure_leaves_the_destination_unchanged() {
 
 #[test]
 fn a_failed_directory_sync_after_the_rename_is_unconfirmed_with_the_new_bytes_on_disk() {
-    let root = super::temp_dir();
+    let root = tempfile::tempdir().unwrap();
     let path = root.path().join("todo.txt");
     fs::write(&path, "old").unwrap();
     crate::atomic_file::fault::fail_directory_sync(root.path());

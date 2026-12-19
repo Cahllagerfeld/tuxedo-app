@@ -1,3 +1,5 @@
+//! Errors from reading and writing the Todo file.
+
 use std::path::PathBuf;
 
 #[derive(Debug, thiserror::Error)]
@@ -10,19 +12,7 @@ pub enum CoreError {
     },
     #[error("{path} is not valid UTF-8")]
     InvalidUtf8 { path: PathBuf },
-    #[error("Workspace catalogue at {path} is not valid JSON: {source}")]
-    Json {
-        path: PathBuf,
-        #[source]
-        source: serde_json::Error,
-    },
-    #[error("Workspace catalogue at {path} has unsupported version {version}")]
-    UnsupportedVersion { path: PathBuf, version: u64 },
-    #[error("invalid Workspace catalogue at {path}: {}", issues.join("; "))]
-    InvalidCatalogue { path: PathBuf, issues: Vec<String> },
-    #[error("no Workspace with id {id}")]
-    UnknownWorkspace { id: String },
-    #[error("the Workspace changed after this command was issued; nothing was written")]
+    #[error("the Todo file changed after this command was issued; nothing was written")]
     StaleCommand,
     #[error("{message}")]
     InvalidCommand { message: String },

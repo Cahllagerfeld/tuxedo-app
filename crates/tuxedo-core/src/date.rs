@@ -1,3 +1,5 @@
+//! `TodoDate`, the calendar date todo.txt writes as `YYYY-MM-DD`.
+
 use std::fmt;
 
 /// A `YYYY-MM-DD`-shaped token (ASCII digits only), regardless of calendar validity.
