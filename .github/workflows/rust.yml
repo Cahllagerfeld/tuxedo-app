@@ -2,26 +2,13 @@ name: Rust
 
 on:
   pull_request:
-    paths:
-      - crates/**
-      - Cargo.toml
-      - Cargo.lock
-      - examples/todo.txt
-      - rust-toolchain
-      - rust-toolchain.toml
-      - .github/workflows/rust.yml
+    branches:
+      - main
+      - rust-gpui
   push:
     branches:
       - main
       - rust-gpui
-    paths:
-      - crates/**
-      - Cargo.toml
-      - Cargo.lock
-      - examples/todo.txt
-      - rust-toolchain
-      - rust-toolchain.toml
-      - .github/workflows/rust.yml
   workflow_dispatch:
 
 concurrency:
