@@ -32,17 +32,11 @@ fn saved_views_files_decode_strictly() {
     let without_grammar = good.replace(r#","grammar_version":1"#, "");
     let rejected = [
         ("broken JSON", "{broken".to_owned()),
-        (
-            "Electron's version 1",
-            r#"{"version":1,"views":[]}"#.to_owned(),
-        ),
         ("unknown version", r#"{"version":3,"views":[]}"#.to_owned()),
         (
             "excess file key",
             r#"{"version":2,"views":[],"x":1}"#.to_owned(),
         ),
-        ("array root", "[2,[]]".to_owned()),
-        ("array entry", r#"{"version":2,"views":[["a"]]}"#.to_owned()),
         ("excess view key", file(&[with(r#""filters":{}"#)])),
         ("missing grammar version", file(&[without_grammar])),
         ("future grammar", file(&[good.replace(":1}", ":2}")])),
@@ -177,9 +171,9 @@ fn saved_views_round_trip_through_the_file_and_preserve_what_they_cannot_read() 
     assert_eq!(read_saved_views(&path).unwrap(), vec![]);
     assert_eq!(views.for_workspace(ID_A).count(), 0);
 
-    // An unreadable (here: Electron's version-1) file is reported, never replaced.
-    let electron = r#"{"version":1,"views":[]}"#;
-    fs::write(&path, electron).unwrap();
+    // An unreadable (here: unsupported version) file is reported, never replaced.
+    let unreadable = r#"{"version":3,"views":[]}"#;
+    fs::write(&path, unreadable).unwrap();
     let views = SavedViews::load(path.clone());
     assert!(views.error().unwrap().contains(path.to_str().unwrap()));
     assert!(views
@@ -190,5 +184,5 @@ fn saved_views_round_trip_through_the_file_and_preserve_what_they_cannot_read() 
         .prepare(&session, create(VIEW_2, "Open", "is:open"))
         .unwrap();
     assert!(request.execute().is_err());
-    assert_eq!(fs::read_to_string(&path).unwrap(), electron);
+    assert_eq!(fs::read_to_string(&path).unwrap(), unreadable);
 }

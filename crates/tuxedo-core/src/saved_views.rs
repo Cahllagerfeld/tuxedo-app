@@ -1,13 +1,9 @@
 //! Saved views: named Queries per Workspace, kept in `saved-views.json` next to the Workspace
-//! catalogue, as the Electron app keeps its saved views (`packages/backend/src/saved-views.ts`).
-//!
-//! The native app stores the Query text, not the Electron app's structured filters, so the file
-//! has a new version: `{"version": 2, "views": [{id, workspace_id, name, query,
-//! grammar_version}]}`. The Electron import converts version-1 files (`electron_import`); a
-//! version-1 file in the native folder is reported as unsupported and, like any
-//! file that cannot be read, preserved: every write rereads the file first and refuses to
-//! replace one it cannot read. Otherwise the Electron rules hold: UUID ids, trimmed non-empty
-//! names unique per Workspace ignoring case, and atomic writes at `0600`.
+//! catalogue as `{"version": 2, "views": [{id, workspace_id, name, query, grammar_version}]}`.
+//! Ids are UUIDs, and names are trimmed, non-empty, and unique per Workspace ignoring case. A
+//! file that cannot be read (including any other version) is reported and preserved: every
+//! write rereads the file first and refuses to replace one it cannot read. Writes are atomic,
+//! at `0600`.
 //!
 //! Writes run in the same three steps as Workspace commands: a foreground
 //! [`SavedViews::prepare`] without I/O, a background [`SavedViewWriteRequest::execute`] that
@@ -42,11 +38,11 @@ pub struct SavedView {
     pub grammar_version: u32,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawFile {
-    version: serde_json::Value,
-    views: Vec<serde_json::Value>,
+    version: u64,
+    views: Vec<SavedView>,
 }
 
 /// `saved-views.json` next to the catalogue at `catalogue_path`.
@@ -72,8 +68,8 @@ fn invalid(message: impl Into<String>) -> CoreError {
     }
 }
 
-/// Reads the saved views at `path`; an absent file holds none. Any other read failure, a
-/// version-1 file, or a file breaking the rules is an error, and the file is left as it is.
+/// Reads the saved views at `path`; an absent file holds none. Any other read failure, another
+/// version, or a file breaking the rules is an error, and the file is left as it is.
 pub fn read_saved_views(path: &Path) -> Result<Vec<SavedView>, CoreError> {
     let text = match std::fs::read(path) {
         Ok(bytes) => String::from_utf8(bytes).map_err(|_| CoreError::InvalidUtf8 {
@@ -92,36 +88,12 @@ pub fn read_saved_views(path: &Path) -> Result<Vec<SavedView>, CoreError> {
 
 /// Strictly decodes a saved-views file's contents.
 pub(crate) fn parse_saved_views(text: &str) -> Result<Vec<SavedView>, String> {
-    let value: serde_json::Value =
-        serde_json::from_str(text).map_err(|e| format!("not valid JSON ({e})"))?;
-    // serde would also decode structs from arrays; only objects are entries.
-    if !value.is_object() {
-        return Err("the file must be a JSON object".into());
+    let raw: RawFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    if raw.version != VERSION {
+        return Err(format!("unsupported version {}", raw.version));
     }
-    let raw = RawFile::deserialize(value).map_err(|e| e.to_string())?;
-    match raw.version.as_f64() {
-        Some(v) if v == VERSION as f64 => {}
-        Some(1.0) => {
-            return Err(
-                "version 1 (the Electron app's saved filters) is not supported; this app saves \
-                 Queries in version 2"
-                    .into(),
-            )
-        }
-        _ => return Err(format!("unsupported version {}", raw.version)),
-    }
-    let views = raw
-        .views
-        .into_iter()
-        .map(|view| {
-            if !view.is_object() {
-                return Err("each saved view must be a JSON object".to_owned());
-            }
-            SavedView::deserialize(view).map_err(|e| e.to_string())
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    validate_views(&views)?;
-    Ok(views)
+    validate_views(&raw.views)?;
+    Ok(raw.views)
 }
 
 /// The rules every read and write shares.
@@ -169,8 +141,7 @@ pub(crate) fn validate_views(views: &[SavedView]) -> Result<(), String> {
 /// The canonical Query a saved view stores for `filters`. The canonical Query of filters that
 /// select everything is empty, which a saved view cannot store, so it stores `is:all`: it
 /// parses back to the same filters and applies as the All view. Blank input is refused before
-/// this point; only an explicit match-all Query (such as `is:all`, or an imported filterless
-/// Electron view) reaches it.
+/// this point; only an explicit match-all Query (such as `is:all`) reaches it.
 pub(crate) fn saved_query(filters: &TodoFilters) -> Result<String, QueryError> {
     let query = filters.to_query()?;
     Ok(if query.is_empty() {

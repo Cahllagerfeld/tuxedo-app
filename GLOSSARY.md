@@ -122,7 +122,7 @@ The sidebar-header control for viewing saved Workspaces, in creation order, choo
 The saved collection of Workspaces and the Active workspace reference. If it cannot be read, it is preserved and the app shows an error instead of replacing it.
 
 **Saved view**:
-A named, Workspace-specific copy of the Todo-item text search, completion view, and Project, Context, Priority, and Due-date filters. Applying it replaces the current filters, keeps date categories relative to the current local date, and retains absent selections so that they produce zero matches.
+A named, Workspace-specific Query. Applying it replaces the current Query, keeps date categories relative to the current local date, and retains absent selections so that they produce zero matches.
 
 **Query**:
 The native List view's filter text, the single source of its filters: `+Project`, `@Context`, `pri:A`, `due:<category>`, and `is:<view>` conditions plus search words, all ANDed. Several Projects or Contexts require every one; Priority, Due date, and completion view appear at most once. Quoted phrases search literally. An invalid Query keeps the last valid results, and selections the data no longer offers stay in the Query and match nothing.
