@@ -14,5 +14,7 @@ devenv.local.yaml
 # pre-commit
 .pre-commit-config.yaml
 
+reference
+
 # Rust
 /target
