@@ -12,7 +12,7 @@ A native desktop app for one [todo.txt](https://github.com/todotxt/todo.txt) fil
 ## Layout
 
 - `crates/tuxedo-core`: the todo.txt engine. Parsing, the single-file session and its writes, Undo, the Query. No UI dependencies.
-- `crates/tuxedo-app`: the GPUI desktop app.
+- `crates/tuxedo-app`: the GPUI desktop app, built from scratch on the core (it may not exist yet).
 
 ## Prerequisites
 
