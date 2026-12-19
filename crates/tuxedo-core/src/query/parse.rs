@@ -27,8 +27,6 @@ pub(crate) enum QueryErrorKind {
     Repeated(QueryKey),
     /// A value the key does not accept, as typed.
     UnknownValue(QueryKey, String),
-    /// `is:done` together with `pri:` or `due:`.
-    DoneWithPriorityOrDue,
     /// A Project or Context name that no Todo item can carry: empty or with whitespace.
     InvalidName(char),
     /// `""`, which would match everything.
@@ -105,9 +103,6 @@ impl fmt::Display for QueryError {
                     "Unknown {} \u{201c}{value}\u{201d}; use {expected}.",
                     key.noun()
                 )
-            }
-            QueryErrorKind::DoneWithPriorityOrDue => {
-                f.write_str("is:done cannot filter by Due date or Priority.")
             }
             QueryErrorKind::InvalidName(sigil) => {
                 let noun = if *sigil == '+' { "Project" } else { "Context" };
@@ -237,12 +232,12 @@ fn split_key(word: &str) -> Option<(QueryKey, &str)> {
 
 impl Query {
     /// Parses a text query. Conditions AND together; Projects and Contexts may repeat, while
-    /// a second `pri:`, `due:`, or `is:` is an error, as is `is:done` with `pri:` or `due:`.
+    /// a second `pri:`, `due:`, or `is:` is an error.
     /// Keys and their values are case-insensitive; Project and Context names are exact.
     /// Without `is:`, the Query shows open Todo items.
     pub fn parse(query: &str) -> Result<Self, QueryError> {
         let mut parsed = Self::default();
-        let mut seen: [Option<Range<usize>>; 3] = [None, None, None];
+        let mut seen = [false; 3];
         for Word { span, kind } in tokenize(query)? {
             let invalid = |kind| QueryError {
                 span: span.clone(),
@@ -276,10 +271,10 @@ impl Query {
                 continue;
             };
             let slot = &mut seen[key as usize];
-            if slot.is_some() {
+            if *slot {
                 return Err(invalid(QueryErrorKind::Repeated(key)));
             }
-            *slot = Some(span.clone());
+            *slot = true;
             let unknown = || invalid(QueryErrorKind::UnknownValue(key, value.to_owned()));
             let lower = value.to_ascii_lowercase();
             match key {
@@ -306,21 +301,6 @@ impl Query {
                         .ok_or_else(unknown)?;
                     parsed.completion = view;
                 }
-            }
-        }
-        if parsed.completion == CompletionView::Done {
-            // Point at whichever of the conflicting conditions came last.
-            let [priority, due, completion] = seen;
-            if priority.is_some() || due.is_some() {
-                let span = [priority, due, completion]
-                    .into_iter()
-                    .flatten()
-                    .max_by_key(|span| span.start)
-                    .unwrap_or_default();
-                return Err(QueryError {
-                    span,
-                    kind: QueryErrorKind::DoneWithPriorityOrDue,
-                });
             }
         }
         parsed.projects.sort();

@@ -67,6 +67,9 @@ fn every_condition_ands_including_several_projects_and_contexts() {
     assert_eq!(run("+Work +Home @phone pri:A due:today both"), [1]);
     assert_eq!(run("is:open +Work +Home"), [1]);
     assert_eq!(run("is:done +Work +Home"), [4]);
+    // Conditions simply AND: a Due condition matches open items only.
+    assert_eq!(run("is:done +Work due:today"), Vec::<u32>::new());
+    assert_eq!(run("is:all +Work pri:A due:today"), [1]);
     assert_eq!(run("+Work +Home +Away"), Vec::<u32>::new());
 }
 
@@ -163,8 +166,6 @@ fn invalid_queries_report_the_offending_bytes_and_why() {
             0..11,
             UnknownValue(QueryKey::Due, "invalid".into()),
         ),
-        ("pri:A is:done", 6..13, DoneWithPriorityOrDue),
-        ("is:done x due:today", 10..19, DoneWithPriorityOrDue),
         (r#"say "hi there"#, 4..13, UnterminatedQuote),
         (r#""abc\""#, 0..6, UnterminatedQuote),
         (r#""foo"bar baz"#, 5..8, TextAfterQuote),
@@ -181,10 +182,6 @@ fn invalid_queries_report_the_offending_bytes_and_why() {
         );
     }
     let message = |input| Query::parse(input).unwrap_err().to_string();
-    assert_eq!(
-        message("is:done pri:A"),
-        "is:done cannot filter by Due date or Priority."
-    );
     assert_eq!(
         message("due:soon"),
         "Unknown Due date \u{201c}soon\u{201d}; use overdue, today, upcoming, or none."
