@@ -18,11 +18,11 @@ Single-context repo (this repo):
 /
 ├── GLOSSARY.md
 ├── docs/adr/
-│   ├── 0003-replace-tauri-and-rust-with-electron.md
-│   └── 0004-own-domain-operations-in-the-electron-main-process.md
-├── apps/desktop/              ← renderer, Electron host, runtime and Promise bridge
-├── packages/backend/          ← Effect-native domain services and scoped Layers
-└── packages/contracts/        ← browser-safe schemas and desktop DTOs
+│   ├── 0001-native-rust-gpui-app.md
+│   ├── 0002-todo-file-is-the-source-of-truth.md
+│   └── 0003-one-file-per-window.md
+├── crates/tuxedo-core/        ← todo.txt engine: parsing, single-file session, writes, Query
+└── crates/tuxedo-app/         ← GPUI desktop app
 ```
 
 Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):

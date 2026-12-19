@@ -1,111 +1,29 @@
-(A) 2026-05-24 Review todo.txt parser +TuxedoApp @computer due:2026-05-25
-(B) Schedule Goodwill pickup +GarageSale @phone
-(C) Test collapsible priority section +TuxedoApp @computer
-(D) Confirm overflow priority is hidden by default +TuxedoApp @computer
-2026-05-24 Document parser behavior +TuxedoApp @computer
-Plan next feature
-Drag this card from To do to In progress +Kanban board:to-do
-Review this work in progress +Kanban board:in-progress
-Repair this imported board value by moving the card +Kanban board:unknown
-The last repeated board value determines its column +Kanban board:to-do board:in-progress
-Use Space and Tab to move this Unassigned card +Kanban board:unassigned
-An empty imported board value is retained until the card moves +Kanban board:
-A positioned assignment is recognized as To do +Kanban board:to-do/2
-Positioned first in To do; reorder with Space and the arrow keys +Kanban board:to-do/0
-An equal position falls back to Todo-file order +Kanban board:to-do/2
-Drag this card to Done to complete it +Kanban board:in-progress
-x 2026-10-28 Uncomplete this card in the list to return it to In progress +Kanban board:in-progress
-x 2026-10-28 Drag this completed card out of Done to reopen it in the chosen column +Kanban
-x 2026-10-28 First in Done; uncompleting it returns it first in To do +Kanban board:to-do/0 board-done:0
-Create an empty Todo file from New workspace, open it after setup, and add your first Todo item +TuxedoApp @computer
-Open an existing work.txt without changing its contents +TuxedoApp @computer
-Capture inbox item @home @computer +TuxedoApp +Ideas
-Email Sam about launch notes @email +TuxedoApp
-Buy milk @GroceryStore due:2026-05-26
-x 2026-05-24 2026-05-23 Call Mom +Family @phone
-x Ship completed task with no extra metadata
-x 2026-05-24 Archive completed todo examples +TuxedoApp pri:C
-Post signs around the neighborhood +GarageSale
-@GroceryStore pies
-Learn how to add 2+2
-Really gotta call Mom (A) @phone
-(b) Lowercase priority-looking token is plain text @work
-(B)->Priority without space is plain text +SpecExamples
-x 2026-10-14 2026-05-23 Finish release +TuxedoApp +Release @computer @github due:2026-05-24 pri:A
-x Completed task without completion date +OptionalDateExample
+(A) 2026-12-01 Overdue: review the quarterly budget +Finance @computer due:2026-12-10
+(B) Call the plumber about the leak +Home @phone
+(Z) Any letter from A to Z is a Priority +Home
+2026-12-15 Creation date without a Priority +Home @desk
+Plain line without dates, Projects or Contexts
+Upcoming: buy milk and eggs @store +Groceries due:2099-01-01
+Several Projects and Contexts +Garden +Home @outside @weekend
+Set this Due date to today's date to see a Today item +Home due:2026-12-01
+A non-date Due value means no Due date +Imported due:soon
+An impossible Due date means no Due date +Imported due:2026-02-30
+The last due: token counts +Imported due:2026-12-01 due:2099-06-30
+t: is plain Metadata and hides nothing +Finance t:2099-02-01
+Unknown Metadata stays untouched +Imported estimate:2h id:42
+Not Metadata or tokens: email@example.com, 2+2, a:b:c, url:https://example.com
+Really call Mom (A) later; a Priority counts only at the start @phone
+(b) A lowercase letter is no Priority
+(B)->No space after the parenthesis, so this is plain text
 
-(A) Review a crowded row with one Project and Context visible +TuxedoApp +Release +Team @computer @review due:2026-10-13
-(B) Test the Today date slot +TuxedoApp @computer due:2026-10-14
-Test an Upcoming date with Project-only overflow +TuxedoApp +Release +Team +Planning due:2026-10-15
-Test Context-only overflow @home @computer @review @phone
-Repair an impossible Due date using the editor +Imported @computer due:2026-02-30
-Repair a non-date Due value using the editor +Imported @review due:soon
-x 2026-10-12 2026-10-01 Show Completion date instead of historical Due date +TuxedoApp +Release +Team @computer @review due:2026-10-10
-x Leave the date slot empty without a Completion date +Legacy @computer due:2026-10-10
+2026-11-01 Pay rent +Finance rec:1m due:2026-12-01
+Back up the laptop weekly +Computer rec:1w
+Renew the passport; the last rec: rule counts +Admin rec:1d rec:1y
+An unsupported Repeat rule completes without a successor +Imported rec:+1w
+x 2026-12-05 2026-11-28 Water the plants +Home rec:3d due:2026-12-05 pri:A tuxedo-generated:1
+(A) 2026-12-05 Water the plants +Home rec:3d due:2026-12-08
 
-(A) Reveal a deferred Todo item with the clock toggle and its deferred count +TuxedoApp @computer t:2099-01-01
-(B) Keep an overdue Todo item deferred until its Show from date +TuxedoApp @computer due:2026-10-13 t:2099-01-01
-Show an actionable Todo item after its Show from date +TuxedoApp @computer t:2026-10-14
-Inspect an unsupported relative Show from value through its warning tooltip +Imported @review t:+2d
-Repair an impossible Show from date with the editor calendar +Imported @review t:2026-02-30
-Edit another field to preserve repeated Show from tokens, or choose a date to replace them +TuxedoApp @computer t:2026-10-14 t:2099-01-01
-x 2026-10-14 Keep completed Todo items visible despite a future Show from date +TuxedoApp @computer t:2099-01-01
-
-(A) 2026-10-01 Repeat a chore one month after recorded completion +Home @desk rec:1m board:in-progress
-Repeat two weeks after completion even without an original Due date +Home rec:2w
-Use the last recurrence token +Home rec:1d rec:1y due:2026-12-31
-Complete unsupported recurrence normally with a notice +Imported rec:+1w
-x 2026-10-14 Show the generated-original marker only in the raw line of details +Home rec:1w tuxedo-generated:1
-2026-10-14 The open successor has its own Due date and no generated-original marker +Home rec:1w due:2026-10-21
-Carry a Show from lead time onto the next occurrence +Home rec:1w due:2026-10-17 t:2026-10-14
-Keep a Show from after its Due date on a recurring chore +Home rec:1w due:2026-10-14 t:2026-10-17
-Omit an absolute Show from when a recurring chore has no Due date +Home rec:1w t:2099-01-01
-Keep an unsupported Show from on a recurring chore +Imported rec:1w t:+2d
-
-(A) Use the checklist icon to select and complete this with another open item +BulkReview @computer
-Keep existing selections when this item becomes visible; select it explicitly to include it +BulkReview t:2099-01-01
-Keep this unselected line unchanged during bulk completion +BulkReview @desk
-x 2026-10-16 Leave an already-completed selection unchanged +BulkReview
-Generate one successor when bulk completing this recurring item +BulkReview rec:1w
-Generate another adjacent successor in the same batch and undo both together +BulkReview rec:1m
-Count this unsupported Repeat rule as skipped while completing the batch +BulkReview rec:+1w
-Recomplete this marked original without generating a duplicate successor +BulkReview rec:1w tuxedo-generated:1
-
-x 2026-10-16 2026-10-01 Select completed items and Mark incomplete to restore dates and Priority together +BulkReopen pri:A
-x Reopen this legacy completed item in the same selection +BulkReopen
-Leave this selected open item unchanged when marking the selection incomplete +BulkReopen
-x 2026-10-16 Reopen all matching completed items then use Done to leave selection mode and undo the whole batch +BulkReopen
-
-(B) 2026-10-01 Select this and the completed item below then confirm Delete 2 Todo items +BulkDelete @review custom:keep
-Keep this unselected neighbor and its formatting when deleting a selection +BulkDelete @desk
-x 2026-10-16 2026-10-02 Cancel or Escape preserves selection then leave selection mode to undo the whole deletion +BulkDelete pri:A
-Keep this filtered-out Todo item when deleting only matching selections +HiddenFromBulkDelete
-
-Click Workspace options to remove an unavailable saved reference without opening its Todo file +TuxedoApp @review
-Use the entry page to choose a colored Workspace by its Todo-file path without showing workspace filters +TuxedoApp @review
-Restart Tuxedo to resume the last Workspace without flashing Home +TuxedoApp @review
-Remove a saved Workspace from its Home row options and confirm without deleting its Todo file +TuxedoApp @review
-Return Home to see the last-opened Workspace first while other Workspaces keep their creation order +TuxedoApp @review
-Use the switcher for everyday navigation and return to the entry page when a Todo file cannot open +TuxedoApp @review
-Pause over or focus the Workspace rail icons to identify the switcher, List, and Kanban views +TuxedoApp @review
-See a helpful missing-file message on the entry page when a Todo file is moved or deleted +TuxedoApp @review
-Retry a failed refresh after a Todo file disappears to return Home with its missing-file message +TuxedoApp @review
-Click anywhere in a Workspace row to open it; its separate options trigger opens only the menu +TuxedoApp @review
-
-Choose Show from after Due date to see the non-blocking editor warning +TuxedoApp @review due:2026-10-14 t:2099-01-01
-Clear Show from in the editor to remove every threshold token +Imported @review t:2026-10-14 t:+2d
-Create an open Todo item with a future Show from to see hidden-until feedback +TuxedoApp @review
-Use the plus button to create a Todo item with paired fields and compact date controls +TuxedoApp @review
-Hover or focus each toolbar button to see its action and available shortcut +TuxedoApp @review
-Complete an item and keep its reader open while the Workspace loader refreshes +TuxedoApp @review
-Open Shortcuts and search by action, group, or key to find a keyboard shortcut +TuxedoApp @review
-
-Choose Repeat and its paired interval in the compact editor +Home @review
-Change Repeat to replace all recurrence tokens with one supported rule +Home rec:1d rec:+1w
-Turn Repeat Off to clear all recurrence tokens while keeping generation history +Home rec:2w tuxedo-generated:1
-x 2026-10-14 Edit historical Repeat without generating another occurrence +Home rec:1y
-
-(A) Open the Kanban view to see this unassigned item and its indicators +Kanban @review due:2026-11-01
-Use the keyboard to navigate a long Kanban column while its cards scroll into view +Kanban @review
-x 2026-10-14 See this completed item in the Kanban Done column +Kanban
-x See a legacy completed item without a Completion date in Kanban Done +Kanban
+x 2026-12-14 2026-12-10 Send the invoice; reopening restores (B) +Finance @computer pri:B
+x 2026-12-13 Return library books @errands
+x Completed without a Completion date @errands
+2026-02-30 An impossible Creation date makes this a Skipped line

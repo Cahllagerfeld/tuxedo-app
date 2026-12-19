@@ -1,0 +1,10 @@
+//! The notice line at the bottom of the sheet: one quiet message (an invalid Query, a Conflict,
+//! a reload, an Undo hint, an error).
+
+use gpui_kit::*;
+
+use super::style;
+
+pub fn notice(text: &str, cx: &App) -> impl IntoElement {
+    style::notice(cx).child(text.to_owned())
+}
