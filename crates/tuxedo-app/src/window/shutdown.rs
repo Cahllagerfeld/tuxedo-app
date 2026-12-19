@@ -35,6 +35,8 @@ impl TodoWindow {
             return;
         }
         (self.closing, self.close_failed) = (true, false);
+        // Nothing typed now could be saved before the window closes.
+        self.set_fields_readonly(true, cx);
         self.document
             .update(cx, |document, _| document.set_closing(true));
         cx.spawn_in(window, async move |this, cx| {
@@ -58,6 +60,7 @@ impl TodoWindow {
         self.closing = false;
         let busy = self.document.read(cx).busy();
         if busy || self.close_failed {
+            self.set_fields_readonly(false, cx);
             self.document
                 .update(cx, |document, _| document.set_closing(false));
             if busy {
@@ -68,5 +71,20 @@ impl TodoWindow {
         }
         self.may_close = true;
         window.remove_window();
+    }
+
+    /// Locks (or unlocks) the editor and Quick add while the window waits to close. The editor
+    /// stays locked while its own save runs.
+    fn set_fields_readonly(&mut self, readonly: bool, cx: &mut Context<Self>) {
+        let saving = self
+            .list
+            .editing
+            .as_ref()
+            .is_some_and(|e| e.saving.is_some());
+        self.edit_input
+            .update(cx, |input, cx| input.set_readonly(readonly || saving, cx));
+        self.quick_add_input
+            .update(cx, |input, cx| input.set_readonly(readonly, cx));
+        cx.notify();
     }
 }

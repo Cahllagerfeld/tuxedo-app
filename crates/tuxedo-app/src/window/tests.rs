@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::{Action, Entity, Keystroke, TestAppContext, VisualTestContext};
 
-use super::editing::{DRAFT_HINT, UNEDITABLE};
+use super::editing::{DETACHED, DRAFT_HINT, UNEDITABLE};
 use super::TodoWindow;
 use crate::actions::{EditItem, OpenRecent, Quit, SelectView};
 use crate::document::Options;
@@ -69,29 +69,6 @@ fn enter_saves_an_edit_and_escape_cancels_it_without_writing(cx: &mut TestAppCon
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\nb!\n");
 }
 
-#[gpui_kit::test]
-fn a_reload_during_an_edit_keeps_the_typed_line(cx: &mut TestAppContext) {
-    let (_dir, path) = todo_file("a\nb\n");
-    let (view, cx) = open(&path, cx);
-    cx.simulate_keystrokes("down enter");
-    cx.simulate_input(" typed");
-
-    std::fs::write(&path, "a changed\nb\n").unwrap();
-    view.update(cx, |this, cx| {
-        this.document
-            .update(cx, |document, cx| document.observe(cx))
-    });
-    cx.run_until_parked();
-    assert_eq!(typed(&view, cx), "b typed");
-
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    assert_eq!(
-        std::fs::read_to_string(&path).unwrap(),
-        "a changed\nb typed\n"
-    );
-}
-
 fn notice(view: &Entity<TodoWindow>, cx: &mut VisualTestContext) -> Option<String> {
     view.read_with(cx, |this, cx| {
         this.document.read(cx).notice().map(str::to_owned)
@@ -109,6 +86,49 @@ fn press_without_running(keys: &'static str, cx: &mut VisualTestContext) {
         cx.cx
             .dispatch_keystroke(window, Keystroke::parse(key).unwrap());
     }
+}
+
+#[gpui_kit::test]
+fn a_reload_detaches_an_edit_so_it_cannot_overwrite_a_look_alike(cx: &mut TestAppContext) {
+    let (_dir, path) = todo_file("a\nb\nb\nc\n");
+    let (view, cx) = open(&path, cx);
+    cx.simulate_keystrokes("down enter");
+    cx.simulate_input(" typed");
+
+    // Another program removes the edited "b"; the other "b" now has its line number and text.
+    std::fs::write(&path, "a\nb\nc\n").unwrap();
+    view.update(cx, |this, cx| {
+        this.document
+            .update(cx, |document, cx| document.observe(cx))
+    });
+    cx.run_until_parked();
+    assert_eq!(typed(&view, cx), "b typed");
+
+    cx.simulate_keystrokes("enter");
+    assert!(editing(&view, cx));
+    let error = view.read_with(cx, |this, _| this.list.editing.clone().unwrap().error);
+    assert_eq!(error.as_deref(), Some(DETACHED));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\nb\nc\n");
+
+    cx.simulate_keystrokes("escape");
+    assert!(!editing(&view, cx));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\nb\nc\n");
+}
+
+#[gpui_kit::test]
+fn nothing_can_be_typed_while_the_window_waits_to_close(cx: &mut TestAppContext) {
+    let (_dir, path) = todo_file("a\nb\n");
+    let (view, cx) = open(&path, cx);
+    cx.simulate_keystrokes("down");
+
+    // A completion is still pending when an (unchanged) edit opens and Quit is chosen.
+    press_without_running("space enter", cx);
+    assert!(editing(&view, cx));
+    dispatch_without_running(Quit, cx);
+    assert!(view.read_with(cx, |this, _| this.closing));
+    press_without_running("x", cx);
+    assert_eq!(typed(&view, cx), "b");
+    assert!(view.read_with(cx, |this, cx| !this.quick_add_input.read(cx).is_editable()));
 }
 
 #[gpui_kit::test]

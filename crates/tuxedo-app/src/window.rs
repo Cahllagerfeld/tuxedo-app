@@ -143,7 +143,7 @@ impl TodoWindow {
                 window.set_window_title("Tuxedo");
                 window.focus(&self.root_focus, cx);
             }
-            DocumentEvent::Reloaded => self.list.clear_selection(),
+            DocumentEvent::Reloaded => self.changed_elsewhere(),
             DocumentEvent::Changed => {}
             DocumentEvent::Written(done) => self.written(done, window, cx),
         }
@@ -166,8 +166,8 @@ impl TodoWindow {
     /// A write finished: the text it was typed from is no longer needed once it landed.
     fn written(&mut self, done: &WriteDone, window: &mut Window, cx: &mut Context<Self>) {
         if !done.written {
-            // The file may have changed under the selection.
-            self.list.clear_selection();
+            // The file may have changed under the selection and the edit.
+            self.changed_elsewhere();
             self.close_failed |= self.closing;
         }
         let mut notice = done.message.clone();
@@ -319,12 +319,6 @@ impl TodoWindow {
             }
         })
         .detach();
-    }
-
-    fn copy_lost_draft(&mut self, cx: &mut Context<Self>) {
-        if let Some(draft) = &self.lost_draft {
-            cx.write_to_clipboard(ClipboardItem::new_string(draft.clone()));
-        }
     }
 
     fn about(&mut self, window: &mut Window, cx: &mut Context<Self>) {

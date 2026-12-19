@@ -31,6 +31,9 @@ pub struct Editing {
     pub error: Option<String>,
     /// The running save's submission number. The editor is read-only until it settles.
     pub saving: Option<u64>,
+    /// The file changed elsewhere while editing: the line can no longer be identified safely,
+    /// so the draft can only be copied or discarded.
+    pub detached: bool,
 }
 
 /// One line of the list: a Todo item, or the header of the Completed section.
@@ -259,6 +262,7 @@ impl ListState {
             loaded: item.raw.clone(),
             error: None,
             saving: None,
+            detached: false,
         });
         Some(item.raw.clone())
     }
@@ -266,7 +270,7 @@ impl ListState {
     /// The index into `file.items` of the edited row, while the file still holds its line
     /// unchanged. `None` once another program changed or removed it.
     pub fn edited_item(&self, file: &TodoFile) -> Option<usize> {
-        let editing = self.editing.as_ref()?;
+        let editing = self.editing.as_ref().filter(|editing| !editing.detached)?;
         index_of(file, editing.line_number, &editing.raw)
     }
 }

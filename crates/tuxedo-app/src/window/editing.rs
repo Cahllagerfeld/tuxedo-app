@@ -11,6 +11,7 @@ use crate::list;
 
 const EDITED_LINE_CHANGED: &str = "This Todo item changed on disk. Press Escape to see it.";
 pub(super) const DRAFT_HINT: &str = "Press Enter to save or Esc to discard.";
+pub(super) const DETACHED: &str = "The file changed elsewhere. Copy your text, then press Esc.";
 pub(super) const UNEDITABLE: &str =
     "This line contains tabs or carriage returns; edit it in a text editor.";
 
@@ -118,7 +119,12 @@ impl TodoWindow {
         let Some(editing) = self.list.editing.as_ref() else {
             return;
         };
-        if editing.saving.is_some() {
+        if editing.saving.is_some() || self.closing {
+            return;
+        }
+        if editing.detached {
+            self.list.editing.as_mut().expect("checked above").error = Some(DETACHED.to_owned());
+            cx.notify();
             return;
         }
         let typed = self.typed(cx);
@@ -203,6 +209,29 @@ impl TodoWindow {
                 &self.root_focus
             };
             window.focus(focus, cx);
+        }
+    }
+
+    /// Another program changed the file: a line with the same number and text may be another
+    /// item now, so the selection is forgotten and an open edit is detached from its line.
+    pub(super) fn changed_elsewhere(&mut self) {
+        self.list.clear_selection();
+        if let Some(editing) = &mut self.list.editing {
+            editing.detached = true;
+        }
+    }
+
+    /// Copies the draft that can no longer be saved: a detached edit's, or the one kept when
+    /// the file became unreadable.
+    pub(super) fn copy_lost_draft(&mut self, cx: &mut Context<Self>) {
+        let detached = self.list.editing.as_ref().is_some_and(|e| e.detached);
+        let draft = if detached {
+            Some(self.typed(cx))
+        } else {
+            self.lost_draft.clone()
+        };
+        if let Some(draft) = draft {
+            cx.write_to_clipboard(ClipboardItem::new_string(draft));
         }
     }
 }

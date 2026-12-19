@@ -49,9 +49,9 @@ pub struct Document {
     /// The notice reports a failed write; only a person's action replaces it, never a reload or
     /// a file switch.
     notice_kept: bool,
-    /// Advances with every observation that found the file, so a pending confirmation of an
-    /// earlier absence is dropped.
-    presence: u64,
+    /// Why the file a person asked to open could not be read; shown beside the notice, so a
+    /// kept failure cannot hide which file is open.
+    open_failure: Option<String>,
     /// The window is closing: no new writes.
     closing: bool,
     /// The Recent files list changed since its last save started.
@@ -72,7 +72,7 @@ impl Document {
             empty_reason: None,
             notice: None,
             notice_kept: false,
-            presence: 0,
+            open_failure: None,
             closing: false,
             recent_dirty: false,
             recent_saving: false,
@@ -95,8 +95,13 @@ impl Document {
         self.notice.as_deref()
     }
 
+    pub fn open_failure(&self) -> Option<&str> {
+        self.open_failure.as_deref()
+    }
+
     /// Replaces the notice on a person's action; `kept` for a failed write's message.
     pub fn set_notice(&mut self, notice: Option<String>, kept: bool, cx: &mut Context<Self>) {
+        self.open_failure = None;
         self.notice_kept = kept && notice.is_some();
         self.notice = notice;
         cx.emit(DocumentEvent::Changed);
@@ -193,7 +198,7 @@ impl Document {
         match accepted {
             Accepted::Opened { path, switched } => {
                 self.empty_reason = None;
-                self.presence += 1;
+                self.open_failure = None;
                 if switched {
                     self.auto_notice(None);
                     self.watch(path.clone(), cx);
@@ -205,27 +210,21 @@ impl Document {
                 }
             }
             Accepted::OpenFailed { reason, closed } if closed => self.closed(reason, cx),
-            Accepted::OpenFailed { reason, .. } => self.auto_notice(Some(reason)),
+            Accepted::OpenFailed { reason, .. } => self.open_failure = Some(reason),
             Accepted::Observed(Observed::Stale) => {}
-            Accepted::Observed(Observed::Unchanged) => self.presence += 1,
+            Accepted::Observed(Observed::Unchanged) => {}
             Accepted::Observed(Observed::Changed) => {
-                self.presence += 1;
                 self.auto_notice(Some("File updated elsewhere.".into()));
                 cx.emit(DocumentEvent::Reloaded);
             }
             Accepted::Observed(Observed::Missing) => {
-                // Confirms this absence of this file only: dropped if the file, the revision or
-                // its presence moved on meanwhile.
-                let confirming = jobs::at(&self.session);
-                let presence = self.presence;
+                // Confirms this absence of this file only: the job is dropped when it starts if
+                // the file, the revision or its presence moved on meanwhile.
+                let confirming = jobs::at(&self.session).map(|at| (at, self.jobs.presence()));
                 cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(DEBOUNCE).await;
-                    this.update(cx, |this, cx| {
-                        if this.presence == presence {
-                            this.run(Job::Observe { confirming }, cx);
-                        }
-                    })
-                    .ok();
+                    this.update(cx, |this, cx| this.run(Job::Observe { confirming }, cx))
+                        .ok();
                 })
                 .detach();
             }

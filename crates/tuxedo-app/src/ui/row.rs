@@ -9,7 +9,7 @@ use jiff::civil::Date;
 use tuxedo_core::{DueCategory, TodoDate, TodoItem};
 
 use super::style::{self, DueTone};
-use crate::actions::{SelectRow, ToggleCompletedSection, ToggleItem};
+use crate::actions::{CopyDraft, SelectRow, ToggleCompletedSection, ToggleItem};
 
 /// What a read-only row needs to know.
 pub struct RowProps<'a> {
@@ -107,18 +107,20 @@ fn checkbox(item: &TodoItem, revision: u64, cx: &App) -> impl IntoElement {
 }
 
 /// The raw todo.txt line being edited, with the reason a save was refused and the ↵ hint. It
-/// is read-only while its save runs (`saving`).
+/// is `readonly` while its save runs or the window waits to close, and offers Copy when
+/// `detached` from its line.
 pub fn editor_row(
     completed: bool,
     line_number: u32,
     input: &Entity<InputState>,
     error: Option<String>,
-    saving: bool,
+    readonly: bool,
+    detached: bool,
     cx: &App,
 ) -> AnyElement {
     let field = Input::new(input)
         .appearance(false)
-        .readonly(saving)
+        .readonly(readonly)
         .font_family(style::mono_font(cx))
         .text_size(style::MONO_SIZE);
     let row = style::row(("row", line_number as usize), cx);
@@ -127,6 +129,11 @@ pub fn editor_row(
         .child(style::checkbox("editing-check", completed, cx))
         .child(div().flex_1().min_w_0().child(field))
         .children(error.map(|error| style::edit_error(cx).child(error)))
+        .children(detached.then(|| {
+            style::primary_button("copy-edit", cx)
+                .child("Copy")
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(CopyDraft), cx))
+        }))
         .child(style::hint(cx).child("↵"))
         .into_any_element()
 }

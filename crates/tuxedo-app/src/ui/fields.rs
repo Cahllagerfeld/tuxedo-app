@@ -42,8 +42,13 @@ pub fn search(
         })
 }
 
-/// The "New item…" row under the title.
-pub fn add_row(state: &Entity<InputState>, window: &Window, cx: &App) -> impl IntoElement {
+/// The "New item…" row under the title; `readonly` while the window waits to close.
+pub fn add_row(
+    state: &Entity<InputState>,
+    readonly: bool,
+    window: &Window,
+    cx: &App,
+) -> impl IntoElement {
     let focused = state.focus_handle(cx).is_focused(window);
     let empty = state.read(cx).value().is_empty();
     style::add_row(focused, cx)
@@ -56,7 +61,7 @@ pub fn add_row(state: &Entity<InputState>, window: &Window, cx: &App) -> impl In
             div()
                 .flex_1()
                 .min_w_0()
-                .child(Input::new(state).appearance(false)),
+                .child(Input::new(state).appearance(false).readonly(readonly)),
         )
         .when(empty && !focused, |row| {
             row.child(style::hint(cx).child("⌘N"))

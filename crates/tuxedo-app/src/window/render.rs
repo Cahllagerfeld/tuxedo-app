@@ -89,7 +89,8 @@ impl TodoWindow {
                     editing.line_number,
                     &self.edit_input,
                     editing.error.clone(),
-                    editing.saving.is_some(),
+                    editing.saving.is_some() || self.closing,
+                    editing.detached,
                     cx,
                 )
             }))
@@ -131,7 +132,8 @@ impl TodoWindow {
                         item.line_number,
                         &self.edit_input,
                         editing.error.clone(),
-                        editing.saving.is_some(),
+                        editing.saving.is_some() || self.closing,
+                        editing.detached,
                         cx,
                     ),
                     _ => {
@@ -171,11 +173,15 @@ impl Render for TodoWindow {
             },
             cx,
         );
-        let notices = [self.list.query_error(), document.notice()]
-            .into_iter()
-            .flatten()
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
+        let notices = [
+            self.list.query_error(),
+            document.notice(),
+            document.open_failure(),
+        ]
+        .into_iter()
+        .flatten()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
         if file.is_none() {
             let reason = document.empty_reason().map(str::to_owned);
             let body = empty(
@@ -195,7 +201,8 @@ impl Render for TodoWindow {
         let invalid = self.list.query_error().is_some();
         let search = fields::search(&self.query_input, invalid, window, cx);
         let heading = layout::heading(self.list.view().title(), search);
-        let add_row = fields::add_row(&self.quick_add_input, window, cx).into_any_element();
+        let add_row =
+            fields::add_row(&self.quick_add_input, self.closing, window, cx).into_any_element();
         let list = self.render_list(cx);
         let sheet = layout::sheet(Some(heading), Some(add_row), list, &notices, cx);
         root.child(side).child(sheet)
