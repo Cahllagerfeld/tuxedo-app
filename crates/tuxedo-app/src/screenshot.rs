@@ -28,8 +28,7 @@
 //!   the List view and shows its notice. It writes the file, so point `TUXEDO_USER_DATA` at a
 //!   throwaway catalogue
 //!
-//! `TUXEDO_USER_DATA` names the native data folder; `TUXEDO_ELECTRON_USER_DATA` names the
-//! Electron import's source folder. Point both at throwaway copies to screenshot the import.
+//! `TUXEDO_USER_DATA` names the app's data folder.
 
 use std::time::Duration;
 

@@ -119,27 +119,14 @@ struct WatchOwner {
 
 impl SessionModel {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        Self::restore_importing(session::catalogue_path(), session::electron_data_dir(), cx)
+        Self::restore_from(session::catalogue_path(), cx)
     }
 
-    /// Workspace session restoration from the catalogue at `path`, without an import (tests).
-    #[cfg(test)]
+    /// Workspace session restoration from the catalogue at `path` (see [`session::restore`]).
     pub fn restore_from(path: Option<PathBuf>, cx: &mut Context<Self>) -> Self {
-        Self::restore_importing(path, None, cx)
-    }
-
-    /// Workspace session restoration from the catalogue at `path`, first importing the Electron
-    /// app's data from `import_from` when the catalogue's folder has none (see
-    /// [`session::restore`]).
-    fn restore_importing(
-        path: Option<PathBuf>,
-        import_from: Option<PathBuf>,
-        cx: &mut Context<Self>,
-    ) -> Self {
         let catalogue_path = path.clone();
         let load = cx.background_spawn(async move {
-            // Restoration runs first: the import may write the saved views read next.
-            let restored = session::restore(path.as_deref(), import_from.as_deref());
+            let restored = session::restore(path.as_deref());
             let views = path
                 .as_deref()
                 .map(|p| SavedViews::load(saved_views_path(p)));
@@ -150,14 +137,9 @@ impl SessionModel {
             this.update(cx, |model, cx| {
                 match restored {
                     Restored::Unavailable(error) => model.state = SessionState::Unavailable(error),
-                    Restored::Ready {
-                        session,
-                        warning,
-                        notices,
-                    } => {
+                    Restored::Ready { session, warning } => {
                         model.state = SessionState::Ready(session);
                         model.warning = warning;
-                        model.outcomes.extend(notices);
                         model.saved_views = views;
                     }
                 }

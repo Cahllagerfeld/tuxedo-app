@@ -11,6 +11,9 @@ use serde::{Deserialize, Deserializer};
 use crate::date::TodoDate;
 use crate::CoreError;
 
+/// The catalogue file name in the app's data folder.
+pub const CATALOGUE_FILE: &str = "workspaces.json";
+
 /// A Workspace's distinguishing color, as persisted in the catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkspaceColor {
