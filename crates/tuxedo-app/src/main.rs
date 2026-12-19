@@ -8,12 +8,12 @@ mod jobs;
 mod list;
 mod recent;
 mod ui;
+mod views;
 mod watcher;
 mod window;
 
 use std::path::PathBuf;
 
-use gpui_kit::component::Theme;
 use gpui_kit::*;
 
 use actions::Quit;
@@ -33,7 +33,7 @@ fn main() {
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            Theme::sync_system_appearance(None, cx);
+            ui::style::sync_theme(None, cx);
             actions::bind_keys(cx);
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.on_window_closed(|cx, _| cx.quit()).detach();
@@ -41,9 +41,11 @@ fn main() {
             let window_options = WindowOptions {
                 titlebar: Some(TitlebarOptions {
                     title: Some("Tuxedo".into()),
-                    ..Default::default()
+                    appears_transparent: true,
+                    traffic_light_position: Some(ui::style::TRAFFIC_LIGHTS),
                 }),
-                window_bounds: Some(WindowBounds::centered(None, size(px(760.), px(720.)), cx)),
+                window_bounds: Some(WindowBounds::centered(None, ui::style::WINDOW_SIZE, cx)),
+                window_min_size: Some(ui::style::MIN_WINDOW_SIZE),
                 ..Default::default()
             };
             let options = Options {

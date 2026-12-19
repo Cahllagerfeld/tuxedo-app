@@ -26,6 +26,8 @@ pub enum Job {
 pub enum Origin {
     QuickAdd(String),
     Edit,
+    /// A Deletion of the item with this description.
+    Delete(String),
     Other,
 }
 
@@ -37,6 +39,9 @@ pub enum Outcome {
     Observed(ObserveResult),
     Written(Result<TodoWriteResult, CoreError>, Origin),
 }
+
+/// What a refused write says; the session shows the file's current contents.
+const CONFLICT: &str = "File changed elsewhere. Your change wasn't saved.";
 
 /// A job's background step. Owns everything it needs.
 pub type Work = Box<dyn FnOnce() -> Outcome + Send>;
@@ -129,7 +134,8 @@ impl Jobs {
                     session.accept_write(result).map(|status| (status, notice))
                 });
                 let (written, message) = match accepted {
-                    Ok((status, notice)) => (status == TodoWriteStatus::Applied, notice),
+                    Ok((TodoWriteStatus::Applied, notice)) => (true, notice),
+                    Ok((TodoWriteStatus::Conflict, _)) => (false, Some(CONFLICT.to_owned())),
                     Err(error) => {
                         // The write landed (or may have) but is not in the session: reread
                         // before anything else, never retry.

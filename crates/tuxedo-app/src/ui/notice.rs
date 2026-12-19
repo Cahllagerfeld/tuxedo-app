@@ -1,4 +1,5 @@
-//! The notice line: one quiet message (an invalid Query, a Conflict, a reload, an error).
+//! The notice line at the bottom of the sheet: one quiet message (an invalid Query, a Conflict,
+//! a reload, an Undo hint, an error).
 
 use gpui_kit::*;
 

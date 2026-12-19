@@ -1,14 +1,15 @@
-//! One row of the list: a Todo item read as text, or the raw-line editor that replaces it.
-//! A row reports clicks as actions; it never changes anything itself.
+//! One row of the list: a Todo item read as text, the raw-line editor that replaces it, or the
+//! Completed section's header. A row reports clicks as actions; it never changes anything.
 
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::{Icon, IconName, Sizable};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use jiff::civil::Date;
-use tuxedo_core::{TodoDate, TodoItem};
+use tuxedo_core::{DueCategory, TodoDate, TodoItem};
 
-use super::style;
-use crate::actions::{SelectRow, ToggleItem};
+use super::style::{self, DueTone};
+use crate::actions::{SelectRow, ToggleCompletedSection, ToggleItem};
 
 /// What a read-only row needs to know.
 pub struct RowProps<'a> {
@@ -20,73 +21,109 @@ pub struct RowProps<'a> {
     pub list_focused: bool,
 }
 
-/// Checkbox, quiet Priority, the description with Projects and Contexts inline, and the Due date
-/// on the right. Metadata and dates are hidden.
+/// Priority in the margin, checkbox, the description with Projects and Contexts inline, and the
+/// Due date on the right. Metadata and dates are hidden.
 pub fn todo_row(props: RowProps, cx: &App) -> AnyElement {
     let RowProps { item, position, .. } = props;
-    let subdued = HighlightStyle {
-        color: Some(style::subdued(cx)),
+    let p = style::palette(cx);
+    let tag = |color| HighlightStyle {
+        color: Some(color),
         ..Default::default()
     };
     let mut text = String::new();
     let mut highlights = Vec::new();
-    if let Some(priority) = item.priority {
-        text.push_str(&format!("({priority}) "));
-        highlights.push((0..text.len(), subdued));
-    }
     for word in words(item) {
         let start = text.len();
         match word {
             Word::Text(word) => text.push_str(word),
-            Word::Tag(tag) => {
-                text.push_str(tag);
-                highlights.push((start..text.len(), subdued));
+            Word::Project(name) => {
+                text.push_str(name);
+                highlights.push((start..text.len(), tag(p.tag)));
+            }
+            Word::Context(name) => {
+                text.push_str(name);
+                highlights.push((start..text.len(), tag(p.soft)));
             }
         }
         text.push(' ');
     }
     text.truncate(text.trim_end().len());
+    if item.completed {
+        highlights.clear();
+    }
     let due = (!item.completed)
-        .then(|| relative_due(item, props.today))
+        .then(|| due_label(item, props.today))
         .flatten();
-    let toggle = ToggleItem {
-        line_number: item.line_number,
-        raw: item.raw.clone(),
-    };
-    let mut row = style::row(("row", item.line_number as usize));
+    let mut row = style::row(("row", item.line_number as usize), cx);
     if props.selected {
         row = style::selected(row, props.list_focused, cx);
     }
+    let description = StyledText::new(text).with_highlights(highlights);
     row.on_click(move |event, window, cx| {
         let edit = event.click_count() == 2;
         window.dispatch_action(Box::new(SelectRow { position, edit }), cx);
     })
-    .child(
-        Checkbox::new(("check", item.line_number as usize))
-            .checked(item.completed)
-            .on_click(move |_, window, cx| window.dispatch_action(Box::new(toggle.clone()), cx)),
-    )
-    .child(
-        style::description(item.completed).child(StyledText::new(text).with_highlights(highlights)),
-    )
-    .children(due.map(|(label, overdue)| style::due(overdue, cx).child(label)))
+    .child(style::priority(item.priority, cx).children(item.priority.map(String::from)))
+    .child(checkbox(item, cx))
+    .child(style::description(item.completed, cx).child(description))
+    .children(due.map(|(label, tone)| {
+        let icon = match tone {
+            DueTone::Overdue | DueTone::Today => Some(IconName::Calendar),
+            DueTone::Invalid => Some(IconName::TriangleAlert),
+            DueTone::Later => None,
+        };
+        style::due(tone, cx)
+            .children(icon.map(|icon| Icon::new(icon).with_size(style::SMALL_ICON)))
+            .child(label)
+    }))
     .into_any_element()
 }
 
-/// The raw todo.txt line being edited, with the reason a save was refused.
+fn checkbox(item: &TodoItem, cx: &App) -> impl IntoElement {
+    let toggle = ToggleItem {
+        line_number: item.line_number,
+        raw: item.raw.clone(),
+    };
+    style::checkbox(("check", item.line_number as usize), item.completed, cx)
+        .on_click(move |_, window, cx| window.dispatch_action(Box::new(toggle.clone()), cx))
+        .when(item.completed, |check| {
+            check.child(Icon::new(IconName::Check).with_size(style::CHECK_ICON))
+        })
+}
+
+/// The raw todo.txt line being edited, with the reason a save was refused and the ↵ hint.
 pub fn editor_row(
+    completed: bool,
     line_number: u32,
     input: &Entity<InputState>,
     error: Option<String>,
     cx: &App,
 ) -> AnyElement {
-    let error = style::edit_error(cx).children(error.map(SharedString::from));
-    style::row(("row", line_number as usize))
-        .child(
-            Input::new(input)
-                .font_family(style::mono_font(cx))
-                .suffix(error),
-        )
+    let field = Input::new(input)
+        .appearance(false)
+        .font_family(style::mono_font(cx))
+        .text_size(style::MONO_SIZE);
+    let row = style::row(("row", line_number as usize), cx);
+    style::editing(row, cx)
+        .child(style::priority(None, cx))
+        .child(style::checkbox("editing-check", completed, cx))
+        .child(div().flex_1().min_w_0().child(field))
+        .children(error.map(|error| style::edit_error(cx).child(error)))
+        .child(style::hint(cx).child("↵"))
+        .into_any_element()
+}
+
+/// The header of the Completed section.
+pub fn completed_header(count: usize, expanded: bool, cx: &App) -> AnyElement {
+    let chevron = if expanded {
+        IconName::ChevronDown
+    } else {
+        IconName::ChevronRight
+    };
+    style::completed_header(cx)
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleCompletedSection), cx))
+        .child(Icon::new(chevron).with_size(style::SMALL_ICON))
+        .child(format!("Completed ({count})"))
         .into_any_element()
 }
 
@@ -94,8 +131,8 @@ pub fn editor_row(
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Word<'a> {
     Text(&'a str),
-    /// A `+Project` or `@Context`.
-    Tag(&'a str),
+    Project(&'a str),
+    Context(&'a str),
 }
 
 /// The words after the line's prefix (`x`, Completion date, Priority, Creation date), without
@@ -110,14 +147,11 @@ fn words(item: &TodoItem) -> Vec<Word<'_>> {
     item.raw
         .split_whitespace()
         .skip(prefix.iter().filter(|present| **present).count())
-        .filter_map(|token| {
-            if (token.starts_with('+') || token.starts_with('@')) && token.len() > 1 {
-                Some(Word::Tag(token))
-            } else if is_metadata(token) {
-                None
-            } else {
-                Some(Word::Text(token))
-            }
+        .filter_map(|token| match token.as_bytes() {
+            [b'+', _, ..] => Some(Word::Project(token)),
+            [b'@', _, ..] => Some(Word::Context(token)),
+            _ if is_metadata(token) => None,
+            _ => Some(Word::Text(token)),
         })
         .collect()
 }
@@ -128,20 +162,35 @@ fn is_metadata(token: &str) -> bool {
         .is_some_and(|(key, value)| !key.is_empty() && !value.is_empty() && !value.contains(':'))
 }
 
-/// The Due date relative to `today` ("today", "in 3 days", "2 days overdue"), and whether it is
-/// overdue. `None` without a valid Due date.
-fn relative_due(item: &TodoItem, today: TodoDate) -> Option<(String, bool)> {
+/// How far ahead a Due date still reads as "in N days" rather than as a date.
+const RELATIVE_DAYS: i32 = 13;
+
+/// The Due date as it reads in a row: relative near today ("today", "tomorrow", "in 3 days",
+/// "2 days overdue"), as a date further out, and flagged when the value is not a date.
+fn due_label(item: &TodoItem, today: TodoDate) -> Option<(String, DueTone)> {
+    match item.due_category(today) {
+        DueCategory::None => return None,
+        DueCategory::Invalid => return Some(("Invalid due".into(), DueTone::Invalid)),
+        _ => {}
+    }
     let due: Date = item.due_date()?.as_str().parse().ok()?;
     let today: Date = today.as_str().parse().ok()?;
     let days = (due - today).get_days();
-    let text = match days {
+    let label = match days {
         0 => "today".to_owned(),
         1 => "tomorrow".to_owned(),
         -1 => "1 day overdue".to_owned(),
-        d if d > 1 => format!("in {d} days"),
-        d => format!("{} days overdue", -d),
+        d if d < 0 => format!("{} days overdue", -d),
+        d if d <= RELATIVE_DAYS => format!("in {d} days"),
+        _ if due.year() == today.year() => due.strftime("%b %-d").to_string(),
+        _ => due.strftime("%b %-d, %Y").to_string(),
     };
-    Some((text, days < 0))
+    let tone = match days {
+        0 => DueTone::Today,
+        d if d < 0 => DueTone::Overdue,
+        _ => DueTone::Later,
+    };
+    Some((label, tone))
 }
 
 #[cfg(test)]
@@ -162,8 +211,8 @@ mod tests {
             words(&file.items[0]),
             [
                 Word::Text("Call"),
-                Word::Tag("+Mom"),
-                Word::Tag("@phone"),
+                Word::Project("+Mom"),
+                Word::Context("@phone"),
                 Word::Text("about")
             ]
         );

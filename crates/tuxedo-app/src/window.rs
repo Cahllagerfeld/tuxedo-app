@@ -4,7 +4,6 @@
 use std::path::PathBuf;
 
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::Theme;
 use gpui_kit::*;
 use tuxedo_core::{CoreError, TodoLine};
 
@@ -13,7 +12,8 @@ use crate::document::{Document, DocumentEvent, Options};
 use crate::jobs::{Origin, WriteDone};
 use crate::list::{self, ListState};
 use crate::recent::RecentFiles;
-use crate::ui::fields;
+use crate::ui::{fields, style};
+use crate::views::View;
 
 const EDITED_LINE_CHANGED: &str = "This Todo item changed on disk. Press Escape to see it.";
 
@@ -61,7 +61,7 @@ impl TodoWindow {
                 }
             }),
             cx.observe_window_appearance(window, |_, window, cx| {
-                Theme::sync_system_appearance(Some(window), cx);
+                style::sync_theme(Some(window), cx);
             }),
         ];
         let root_focus = cx.focus_handle();
@@ -123,13 +123,27 @@ impl TodoWindow {
                     editing.error = notice.take();
                 }
             }
-            Origin::QuickAdd(text) => {
-                if done.written && self.quick_add_input.read(cx).value() == *text {
+            Origin::QuickAdd(text) if done.written => {
+                if self.quick_add_input.read(cx).value() == *text {
                     self.quick_add_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                 }
+                // Quick add appends, so the new item is the file's last one.
+                self.refresh(cx);
+                let file = self.document.read(cx).session().file();
+                let last = file.map(|file| file.items.len().saturating_sub(1));
+                let shown = self
+                    .list
+                    .rows()
+                    .contains(&list::Row::Item(last.unwrap_or(0)));
+                if notice.is_none() && !shown {
+                    notice = Some("Added outside this view.".to_owned());
+                }
             }
-            Origin::Other => {}
+            Origin::Delete(description) if done.written => {
+                notice = Some(format!("Deleted “{description}” — Undo ⌘Z"));
+            }
+            Origin::QuickAdd(_) | Origin::Delete(_) | Origin::Other => {}
         }
         self.set_notice(notice, cx);
     }
@@ -149,14 +163,15 @@ impl TodoWindow {
     /// Queues a write; a refusal becomes the notice.
     fn command(
         &mut self,
+        origin: Origin,
         cx: &mut Context<Self>,
         prepare: impl FnOnce(
             &tuxedo_core::TodoSession,
         ) -> Result<tuxedo_core::TodoWriteRequest, CoreError>,
     ) {
-        let result = self.document.update(cx, |document, cx| {
-            document.command(Origin::Other, cx, prepare)
-        });
+        let result = self
+            .document
+            .update(cx, |document, cx| document.command(origin, cx, prepare));
         if let Err(message) = result {
             self.set_notice(Some(message), cx);
         }
@@ -164,15 +179,44 @@ impl TodoWindow {
 
     fn select(&mut self, position: usize, cx: &mut Context<Self>) {
         if self.list.select(position) {
-            self.scroll
-                .scroll_to_item(position, ScrollStrategy::Nearest);
-            cx.notify();
+            self.scroll_to_selection(cx);
         }
+    }
+
+    /// Moves the selection one item up (`-1`) or down (`1`).
+    fn step(&mut self, direction: isize, cx: &mut Context<Self>) {
+        self.list.step(direction);
+        self.scroll_to_selection(cx);
+    }
+
+    fn scroll_to_selection(&mut self, cx: &mut Context<Self>) {
+        self.scroll
+            .scroll_to_item(self.list.selected(), ScrollStrategy::Nearest);
+        cx.notify();
+    }
+
+    fn select_view(&mut self, view: View, cx: &mut Context<Self>) {
+        self.list.set_view(view);
+        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        self.refresh(cx);
+    }
+
+    fn toggle_completed_section(&mut self, cx: &mut Context<Self>) {
+        self.list.toggle_completed();
+        self.refresh(cx);
+    }
+
+    fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.query_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.list.set_query("");
+        self.refresh(cx);
+        window.focus(&self.list_focus, cx);
     }
 
     fn toggle_complete(&mut self, index: usize, cx: &mut Context<Self>) {
         let today = list::today();
-        self.command(cx, |session| {
+        self.command(Origin::Other, cx, |session| {
             let target = session.target(index).ok_or(CoreError::StaleCommand)?;
             let completed = !session.file().expect("a target needs a file").items[index].completed;
             session.prepare_completion(target, completed, today)
@@ -189,15 +233,18 @@ impl TodoWindow {
     }
 
     fn delete(&mut self, cx: &mut Context<Self>) {
-        if let Some(index) = self.list.selected_item() {
-            self.command(cx, |session| {
+        let file = self.document.read(cx).session().file();
+        let selected = self.list.selected_item();
+        if let Some((index, file)) = selected.zip(file) {
+            let origin = Origin::Delete(file.items[index].description.clone());
+            self.command(origin, cx, |session| {
                 session.prepare_delete(session.target(index).ok_or(CoreError::StaleCommand)?)
             });
         }
     }
 
     fn undo(&mut self, cx: &mut Context<Self>) {
-        self.command(cx, |session| session.prepare_undo());
+        self.command(Origin::Other, cx, |session| session.prepare_undo());
     }
 
     fn quick_add(&mut self, cx: &mut Context<Self>) {

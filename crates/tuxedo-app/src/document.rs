@@ -68,6 +68,10 @@ impl Document {
         self.empty_reason.as_deref()
     }
 
+    pub fn recent(&self) -> &RecentFiles {
+        &self.recent
+    }
+
     pub fn notice(&self) -> Option<&str> {
         self.notice.as_deref()
     }
@@ -146,7 +150,7 @@ impl Document {
             Accepted::OpenFailed { reason, .. } => self.notice = Some(reason),
             Accepted::Observed(Observed::Unchanged | Observed::Stale) => {}
             Accepted::Observed(Observed::Changed) => {
-                self.notice = Some("The Todo file changed on disk and was reloaded.".into());
+                self.notice = Some("File updated elsewhere.".into());
             }
             Accepted::Observed(Observed::Missing) => {
                 cx.spawn(async move |this, cx| {

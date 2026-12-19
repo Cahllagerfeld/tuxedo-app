@@ -6,4 +6,5 @@ pub mod fields;
 pub mod layout;
 pub mod notice;
 pub mod row;
+pub mod sidebar;
 pub mod style;

@@ -6,6 +6,7 @@ use gpui_kit::component::input;
 use gpui_kit::*;
 
 use crate::recent::RecentFiles;
+use crate::views::View;
 
 actions!(
     tuxedo,
@@ -22,8 +23,17 @@ actions!(
         EditItem,
         ToggleComplete,
         DeleteItem,
+        ToggleCompletedSection,
+        ClearSearch,
     ]
 );
+
+/// Shows one of the sidebar's views.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = tuxedo, no_json)]
+pub struct SelectView {
+    pub view: View,
+}
 
 /// Opens one of the Recent files.
 #[derive(Clone, PartialEq, Debug, Action)]
