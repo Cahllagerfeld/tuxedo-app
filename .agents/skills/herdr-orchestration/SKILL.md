@@ -21,7 +21,7 @@ You are the **orchestrator**: you brief, dispatch, relay, triage and verify. Wor
 | Consultant / reviewer | `codex --no-daemon -m gpt-6.1-sol -c model_reasoning_effort=high "<task>"` | Read-only; design, diagnosis, reviews |
 
 - Codex is a consultant, not only a reviewer. Start a fresh Codex whenever a question would benefit from a second opinion: a seam contract or architecture before a slice, a dependency or library choice, a design trade-off a worker raises, diagnosis of a visual or runtime bug, a brief you are about to send, and a review after each worker milestone. Don't hesitate and don't batch questions up: a consult is cheap, runs in parallel with the workers, and costs nothing to ignore.
-- Codex answers are advice, and so are its hints. **Triage** each finding as accept, defer or push back, and reply with your reasons; pushing back is expected whenever a finding conflicts with the ticket, the contract, the user's direction, or what you have verified yourself. Example: Codex wanted the Rust catalogue reader to be as strict as Electron's validator. The pushback: a lenient reader is safer while Rust only reads a file Electron writes; tighten it once Rust writes the file.
+- Codex answers are advice, and so are its hints. **Triage** each finding as accept, defer or push back, and reply with your reasons; pushing back is expected whenever a finding conflicts with the ticket, the contract, the user's direction, or what you have verified yourself.
 - Forward accepted findings to the worker that owns the path. Never fix code yourself.
 
 ## Herdr mechanics
@@ -58,7 +58,7 @@ You are the **orchestrator**: you brief, dispatch, relay, triage and verify. Wor
   - the public API at the seam, with fixed names.
 - The upstream worker's first milestone is a compiling skeleton with stub signatures. Unblock the downstream worker as soon as that lands; until then, it studies the code and the design.
 - Relay every API change between workers, including the exact signatures.
-- Add the user's direction to every brief. Here: keep domain behavior identical to the TypeScript app (glossary rules, todo.txt semantics, file formats), but write idiomatic Rust/GPUI state management rather than ports of the TypeScript architecture.
+- Add the user's direction to every brief. Here: follow the glossary rules and todo.txt semantics, and write idiomatic Rust/GPUI state management.
 
 ## Fresh context
 
@@ -75,7 +75,7 @@ Every launch prompt includes:
 - verification to run: `~/.nix-profile/bin/devenv shell -- cargo test|clippy -- -D warnings`;
 - report with `hc send <orchestrator-id> "<commit, verified, not verified>"`, writing long reports to a file and sending its path;
 - no sub-agents; ask the orchestrator for decisions;
-- the testing rule from `AGENTS.md`: the smallest set of tests that protects meaningful behavior, no low-value or redundant tests that only slow CI or flake. When porting TypeScript parity tests, port the cases that cover distinct risks, not every spec line; prefer table-driven cases over many test functions.
+- the testing rule from `AGENTS.md`: the smallest set of tests that protects meaningful behavior, no low-value or redundant tests that only slow CI or flake. Prefer table-driven cases over many test functions.
 
 ## Verifying
 
