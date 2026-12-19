@@ -13,7 +13,7 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{h_flex, v_flex, Disableable, Icon, Selectable, Sizable, WindowExt as _};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use tuxedo_core::{js_trim, CompletionView, SavedView, TodoFilters, WorkspaceSnapshot};
+use tuxedo_core::{CompletionView, SavedView, TodoFilters, WorkspaceSnapshot};
 
 use crate::command_queue::Command;
 use crate::model::SessionModel;
@@ -249,7 +249,7 @@ pub fn save_unavailable(
     projection: &TodoProjection,
     cx: &App,
 ) -> Option<&'static str> {
-    if js_trim(projection.query()).is_empty() {
+    if projection.query().trim().is_empty() {
         Some("Enter a Query to save it as a view")
     } else if projection.error().is_some() || TodoFilters::parse(projection.query()).is_err() {
         // The core saves only a complete Query; one still being typed (`due:t` with the caret
@@ -330,7 +330,7 @@ impl SaveViewForm {
                     .any(|v| v.name.to_lowercase() == lower)
             })
         };
-        self.error = match js_trim(&name) {
+        self.error = match name.trim() {
             "" => Some("Enter a view name."),
             trimmed if taken(trimmed) => {
                 Some("A saved view with this name already exists in this Workspace.")

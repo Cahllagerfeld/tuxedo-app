@@ -12,7 +12,7 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{h_flex, v_flex, WindowExt as _};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use tuxedo_core::{js_trim, Workspace, WorkspaceChange, WorkspaceColor};
+use tuxedo_core::{Workspace, WorkspaceChange, WorkspaceColor};
 
 use crate::command_queue::Command;
 use crate::model::SessionModel;
@@ -252,15 +252,14 @@ impl Render for WorkspaceForm {
     }
 }
 
-/// The command a submitted form issues. The name is passed as typed: the core trims it with
-/// JavaScript's whitespace rules, which keep characters such as U+0085 that Rust's `trim` drops.
+/// The command a submitted form issues. The name is passed as typed; the core trims it.
 fn form_command(
     editing: Option<String>,
     name: String,
     color: WorkspaceColor,
     todo_file: Option<PathBuf>,
 ) -> Result<WorkspaceCommand, &'static str> {
-    if js_trim(&name).is_empty() {
+    if name.trim().is_empty() {
         return Err("Enter a workspace name.");
     }
     let todo_file = todo_file.ok_or("Choose the exact Todo file for this workspace.")?;
@@ -294,47 +293,5 @@ fn color_label(color: WorkspaceColor) -> &'static str {
         WorkspaceColor::Pink => "Pink",
         WorkspaceColor::Cyan => "Cyan",
         WorkspaceColor::Orange => "Orange",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use tuxedo_core::{load_catalogue, WorkspaceColor, WorkspaceSession};
-
-    use super::form_command;
-    use crate::model::tests::{catalogue, A};
-
-    #[test]
-    fn editing_only_the_color_keeps_a_name_javascript_does_not_trim() {
-        let path = catalogue("form-name");
-        let mut session = WorkspaceSession::new(load_catalogue(&path).unwrap());
-        session.open(A).unwrap();
-        let mut save = |name: &str, color| {
-            let a = session.catalogue().workspace(A).unwrap().clone();
-            let command = form_command(Some(A.into()), name.into(), color, Some(a.todo_file))?;
-            let result = session
-                .prepare_workspace_change(&path, command)
-                .unwrap()
-                .execute();
-            session.accept_workspace_change(result.unwrap()).unwrap();
-            Ok::<_, &str>(session.catalogue().workspace(A).unwrap().name.clone())
-        };
-        // Electron can save this name; changing only the color must not rename it.
-        assert_eq!(
-            save("\u{85}Home", WorkspaceColor::Blue),
-            Ok("\u{85}Home".into())
-        );
-        assert_eq!(
-            save("\u{85}Home", WorkspaceColor::Green),
-            Ok("\u{85}Home".into())
-        );
-        assert_eq!(
-            save(" \u{feff}", WorkspaceColor::Green),
-            Err("Enter a workspace name.")
-        );
-        assert!(matches!(
-            form_command(None, "Home".into(), WorkspaceColor::Blue, None),
-            Err("Choose the exact Todo file for this workspace.")
-        ));
     }
 }

@@ -20,7 +20,7 @@ mod todo_write;
 mod workspace_write;
 
 pub use catalogue::{
-    js_trim, load_catalogue, Catalogue, TodoSortOrder, Workspace, WorkspaceColor, CATALOGUE_FILE,
+    load_catalogue, Catalogue, TodoSortOrder, Workspace, WorkspaceColor, CATALOGUE_FILE,
 };
 pub use date::TodoDate;
 pub use error::CoreError;

@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::atomic_file::atomic_replace;
-use crate::catalogue::{is_uuid, js_trim};
+use crate::catalogue::is_uuid;
 use crate::{CoreError, QueryError, TodoFilters, WorkspaceSession, QUERY_GRAMMAR_VERSION};
 
 /// The saved-views file name, next to the catalogue.
@@ -104,7 +104,7 @@ pub(crate) fn validate_views(views: &[SavedView]) -> Result<(), String> {
         if !is_uuid(&view.id) || !is_uuid(&view.workspace_id) {
             issues.push(format!("saved view {label} has an id that is not a UUID"));
         }
-        if view.name.is_empty() || js_trim(&view.name) != view.name {
+        if view.name.is_empty() || view.name.trim() != view.name {
             issues.push(format!(
                 "saved view {label} name must be non-empty without surrounding whitespace"
             ));
@@ -114,7 +114,7 @@ pub(crate) fn validate_views(views: &[SavedView]) -> Result<(), String> {
                 "saved view {label} uses Query grammar version {}",
                 view.grammar_version
             ));
-        } else if js_trim(&view.query).is_empty() {
+        } else if view.query.trim().is_empty() {
             issues.push(format!("saved view {label} has an empty Query"));
         } else if let Err(error) = TodoFilters::parse(&view.query) {
             issues.push(format!("saved view {label} has an invalid Query ({error})"));
@@ -269,7 +269,7 @@ impl SavedViews {
                 if !is_uuid(&id) {
                     return Err(invalid("A saved view id must be a UUID."));
                 }
-                let name = js_trim(&name).to_owned();
+                let name = name.trim().to_owned();
                 if name.is_empty() {
                     return Err(invalid("Enter a name for the saved view."));
                 }
@@ -282,7 +282,7 @@ impl SavedViews {
                         "A saved view with this name already exists in this Workspace.",
                     ));
                 }
-                if js_trim(&query).is_empty() {
+                if query.trim().is_empty() {
                     return Err(invalid("Enter a Query before saving a view."));
                 }
                 let query = TodoFilters::parse(&query)

@@ -193,13 +193,13 @@ pub(crate) fn validate(catalogue: &Catalogue) -> Result<(), Vec<String>> {
         if !is_uuid(&w.id) {
             issues.push(format!("Workspace id {label} is not a UUID"));
         }
-        if w.name.is_empty() || js_trim(&w.name) != w.name {
+        if w.name.is_empty() || w.name.trim() != w.name {
             issues.push(format!(
                 "Workspace {label} name must be non-empty without surrounding whitespace"
             ));
         }
         match w.todo_file.to_str() {
-            Some(path) if !js_trim(path).is_empty() => {}
+            Some(path) if !path.trim().is_empty() => {}
             Some(_) => issues.push(format!("Workspace {label} has an empty todo_path")),
             None => issues.push(format!("Workspace {label} todo_path is not valid UTF-8")),
         }
@@ -235,13 +235,6 @@ pub(crate) fn validate(catalogue: &Catalogue) -> Result<(), Vec<String>> {
     } else {
         Err(issues)
     }
-}
-
-/// JavaScript's `String.prototype.trim`. Its whitespace differs from Rust's: it includes
-/// U+FEFF and excludes U+0085.
-pub fn js_trim(value: &str) -> &str {
-    let is_space = |c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}';
-    value.trim_matches(is_space)
 }
 
 /// A hyphenated UUID: 8-4-4-4-12 hex digits in either case.

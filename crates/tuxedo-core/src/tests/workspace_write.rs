@@ -68,7 +68,7 @@ fn workspace_commands_persist_and_select_without_touching_todo_files() {
     // Create trims the name, canonicalizes the path, appends, and activates.
     fs::create_dir(root.join("sub")).unwrap();
     fs::write(root.join("c.txt"), "Task C\r\n").unwrap();
-    let mut c = workspace(ID_C, "  New\u{feff} ", &root.join("sub/../c.txt"));
+    let mut c = workspace(ID_C, "  New\t ", &root.join("sub/../c.txt"));
     c.color = WorkspaceColor::Green;
     run(
         &mut session,

@@ -27,17 +27,6 @@ fn decodes_a_version_1_catalogue() {
     assert_eq!(catalogue.workspaces[1].sort_order, None);
     assert_eq!(home.color, WorkspaceColor::Blue);
 
-    // JS `trim` keeps U+0085, so Electron can persist it; one odd name must not reject the file.
-    let json = format!(
-        r#"{{"version":1,"active_workspace_id":null,"workspaces":[{}]}}"#,
-        workspace_json(ID_A, "\\u0085Home", "/a/todo.txt")
-    );
-    let catalogue = parse_catalogue(Path::new("/w.json"), &json).unwrap();
-    assert_eq!(catalogue.workspaces[0].name, "\u{85}Home");
-    let json = json.replace("\\u0085Home", "\\u0085");
-    let catalogue = parse_catalogue(Path::new("/w.json"), &json).unwrap();
-    assert_eq!(catalogue.workspaces[0].name, "\u{85}");
-
     let missing = Path::new(env!("CARGO_MANIFEST_DIR")).join("no-such-workspaces.json");
     assert_eq!(load_catalogue(&missing).unwrap(), Catalogue::default());
 }
@@ -89,7 +78,7 @@ fn validates_the_catalogue_rules() {
         // Names are non-empty and trimmed; paths are not blank.
         case("null", &a.replace("Home", "")),
         case("null", &a.replace("Home", " Home ")),
-        case("null", &a.replace("Home", "\\ufeffHome")),
+        case("null", &a.replace("Home", "Home\\n")),
         case("null", &a.replace("/a/todo.txt", " ")),
         case("null", &a.replace("blue", "purple")),
         // Ids are hyphenated UUIDs.

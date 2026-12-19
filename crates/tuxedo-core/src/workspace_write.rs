@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::catalogue::{js_trim, read_catalogue, validate};
+use crate::catalogue::{read_catalogue, validate};
 use crate::catalogue_write::write_catalogue;
 use crate::{
     Catalogue, CoreError, OpenRequest, Workspace, WorkspaceColor, WorkspaceSession,
@@ -67,18 +67,18 @@ fn invalid(message: impl Into<String>) -> CoreError {
     }
 }
 
-/// The Electron app's `WorkspaceName`: trimmed (JavaScript whitespace) and non-empty.
+/// A Workspace name: trimmed and non-empty.
 fn workspace_name(name: &str) -> Result<String, CoreError> {
-    let name = js_trim(name);
+    let name = name.trim();
     if name.is_empty() {
         return Err(invalid("Enter a workspace name."));
     }
     Ok(name.to_owned())
 }
 
-/// The Electron app's `TodoPath`: not blank.
+/// A Todo-file path: not blank.
 fn check_todo_path(path: &Path) -> Result<(), CoreError> {
-    if js_trim(&path.to_string_lossy()).is_empty() {
+    if path.to_string_lossy().trim().is_empty() {
         return Err(invalid("Choose the exact Todo file for this workspace."));
     }
     Ok(())
