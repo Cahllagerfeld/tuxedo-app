@@ -1,135 +1,79 @@
 # Tuxedo
 
-Tuxedo organizes a person's todo.txt files into saved workspaces so they can return to and switch between those files easily.
+Tuxedo shows and edits one todo.txt file per window.
 
 ## Language
 
-**Workspace**:
-A saved, user-named reference to one todo file, identified by a stable opaque ID and distinguished by a color. Workspace names and Todo-file references are each unique.
-_Avoid_: Folder, project, profile
-
 **Todo file**:
-The plain-text todo.txt-format file a Workspace references; it remains the source of truth for its tasks.
-_Avoid_: Workspace file, workspace root
+The plain-text todo.txt file a window shows. It is the source of truth; Tuxedo keeps no copy of its contents.
+_Avoid_: Workspace, list, document
 
 **Todo item**:
-A parsed task represented by one line in a Todo file. A Todo item is either open or completed.
-_Avoid_: Task, todo
+One parsed line of the Todo file. It is either open or completed.
+_Avoid_: Task, todo, row
 
 **Open Todo item**:
-A Todo item without a completion marker or Completion date. Uncompleting a Todo item returns it to this state while preserving its Creation date and remaining content.
-_Avoid_: Active Todo item, pending Todo item
+A Todo item whose line does not start with `x `.
 
 **Completed Todo item**:
-A Todo item with a completion marker that remains part of its Todo file. Completing it in Tuxedo records the current local Completion date and retains its position; the parser also accepts legacy completed items without a Completion date.
-_Avoid_: Archived Todo item, Done Todo item
-
-**Todo item deletion**:
-The permanent removal of a Todo item's line from its Todo file. It is distinct from completing a Todo item; the deleted line no longer exists in the file.
-_Avoid_: Archive, remove, clear
-
-**Todo-item creation**:
-Appending a new Todo item to the Active workspace's Todo file by typing its todo.txt line into quick add. A line without a Creation date gets today's; nothing else is rewritten.
-
-**Todo-item editing**:
-Replacing one Todo item's line in place, as todo.txt text, while retaining its physical-line position and line ending. A completed Todo item keeps its recorded Completion date.
-
-**Todo-item reordering**:
-Moving the displayed Todo items among their existing physical-line positions. Hidden Todo items, blank lines, skipped lines, and each position's line ending remain in place.
-
-**Undo last change**:
-Restoring the Active workspace's Todo file to its state before the most recent successful Todo-item creation, edit, completion, uncompletion, deletion, or reordering. Only one change can be undone; switching Workspaces, closing the app, or discovering an external Todo-file change clears that opportunity.
-
-**Completion date**:
-The local calendar date on which an open Todo item became completed.
-
-**Creation date**:
-The optional calendar date recorded for a Todo item's creation.
-
-**Due date**:
-The optional valid calendar date in a Todo item's effective `due:YYYY-MM-DD` value. Overdue dates precede today, Today dates equal today, and Upcoming dates follow today in the user's local calendar; absent or malformed values belong to No due date.
-
-**Show from date**:
-The optional valid absolute date in a Todo item's effective `t:YYYY-MM-DD` value. An open Todo item with a future Show from date is deferred until that local calendar date.
-
-**Show deferred**:
-A saved Workspace preference that includes deferred open Todo items alongside actionable items. It is independent of filters and saved views.
-
-**Todo-file summary**:
-A read-only projection of one parsed Todo file: its items and skipped lines, counts of total, open, and completed Todo items, and a Skipped-line count. Without a loaded Todo file it is empty, and it does not filter Todo items.
-
-**Todo-file observation**:
-Observation of the Active workspace's loaded Todo file for external disk changes. Debounced change signals refresh confirmed data, including relevant signals received during another Workspace session operation. A changed parsed summary reports an info notice; a stably unreadable Todo file enters the Empty state with a warning.
-
-**Facet**:
-A distinct, locale-sorted collection of exact parsed values for one Todo-item attribute, such as Projects, Contexts, or Priorities. Facets preserve source spelling and do not merge values that differ only by case.
-
-**Project**:
-An exact `+`-prefixed token parsed from a Todo item. Projects with different spelling are distinct.
-
-**Context**:
-An exact `@`-prefixed token parsed from a Todo item. Contexts with different spelling are distinct.
+A Todo item whose line starts with `x `, usually followed by its Completion date. It stays in the Todo file.
+_Avoid_: Done, archived
 
 **Skipped line**:
-A non-empty Todo-file line that could not be parsed as a Todo item. It is reported separately from parsed Todo-item counts.
+A non-blank line that is not a Todo item because a date-shaped token where a date belongs is not a calendar date (such as `2026-02-30`). It is not listed and stays byte-for-byte.
 
 **Priority**:
-An uppercase letter parsed from a leading Priority token in an open Todo item or a legacy completed Todo item. Completion stores it as `pri:A` metadata, and uncompletion restores a valid single-letter Priority. Priority facets expose leading Priority values and their Todo-item counts in the selected completion view; `pri:` metadata is not a Priority facet.
+A leading `(A)`–`(Z)` on an open Todo item. Completion moves it to `pri:A` metadata; reopening restores it.
 
-**Active workspace**:
-The most recently successfully selected Workspace and the one the app attempts to open on startup. A failed switch does not change it.
+**Project**:
+A `+`-prefixed token in a Todo item, such as `+Garden`. Spelling and case are exact.
 
-**Workspace session snapshot**:
-The coherent state returned after a Workspace lifecycle operation: the persisted Workspace catalogue and, when a Workspace is successfully opened or created, that active Workspace's loaded Todo file.
+**Context**:
+An `@`-prefixed token in a Todo item, such as `@phone`. Spelling and case are exact.
 
-**Workspace session**:
-The current in-app state of the Workspace catalogue and whether the Active workspace's Todo file is loaded. It is Loading, Empty, Ready, or unavailable because the Workspace catalogue cannot be read.
+**Metadata**:
+A `key:value` token in a Todo item, such as `due:2026-05-01`. Tuxedo reads `due:`, `rec:`, `pri:` and the Successor-generated marker; it preserves every other key, including `t:`, untouched.
 
-**Workspace session operation**:
-An operation that updates confirmed Workspace session data, including restoration, Workspace creation, switching or deletion, and Todo-item creation, editing, completion, deletion, or reordering. Workspace session operations do not overlap; a saved change awaiting a usable screen refresh permits read-only recovery.
+**Creation date**:
+The optional date after the Priority. Quick add gives a line without one today's date.
 
-**Workspace session restoration**:
-The startup attempt to return the Workspace session snapshot for the saved Active workspace. If its Todo file cannot open, the Workspace catalogue remains available and the app enters the Empty state with a warning.
+**Completion date**:
+The local date on which a Todo item was completed, right after `x `. Optional when reading.
 
-**Workspace operation failure**:
-An unsuccessful user-initiated Workspace creation, switch, or deletion. It reports an error notice, clears on the next Workspace operation, and leaves the current Workspace session snapshot unchanged.
+**Due date**:
+The valid date in a Todo item's last `due:` token. Relative to the local today it is overdue, today, or upcoming; a missing or invalid value means no Due date.
 
-**Workspace replacement**:
-The MVP remedy for a saved Workspace whose name, color, or Todo file must change: delete it, then create a new Workspace. Direct editing is not part of the MVP.
+**Quick add**:
+Appending one todo.txt line, typed into the field at the top, to the end of the Todo file.
 
-**Workspace deletion**:
-The confirmed removal of a Workspace from the saved catalogue followed by a refreshed Workspace session snapshot. It never removes the referenced Todo file; deleting the Active workspace enters the Empty state, while failure to reopen a remaining Active workspace enters the Empty state with a warning without undoing the deletion.
+**Line editing**:
+Replacing one Todo item's line in place by editing its raw todo.txt text. The line keeps its position and line ending.
 
-**Empty state**:
-The state with no active Todo file loaded. It prompts the user to open an existing Workspace or create one, including after the Active workspace is deleted or cannot be opened.
-
-**Home**:
-The setup and recovery screen listing saved Workspaces to open, with Workspace creation. It appears when no Workspace is loaded or a Workspace cannot open. Visiting it never changes the Active workspace; everyday navigation uses the Workspace switcher.
-
-**Workspace destination**:
-The view of one Workspace, reachable through navigation history. It shows Todo items only after that Workspace is confirmed as the Active workspace; otherwise it is loading, or returns to Home with an explanation when unavailable. Navigation waits while a Workspace session operation runs and its refreshed contents are confirmed.
-
-**Workspace creation**:
-The act of saving a new Workspace after its chosen Todo file has been successfully read and parsed. A successful creation opens and makes that Workspace active.
-
-**Workspace color**:
-A fixed-palette color token that distinguishes a Workspace and has appropriate light- and dark-theme representations. The initial palette is blue, green, amber, red, violet, pink, cyan, and orange.
-
-**Workspace switcher**:
-The sidebar-header control for viewing saved Workspaces, in creation order, choosing the Active workspace, starting Workspace creation, and removing any saved Workspace through its own options menu without opening its Todo file.
-
-**Workspace catalogue**:
-The saved collection of Workspaces and the Active workspace reference. If it cannot be read, it is preserved and the app shows an error instead of replacing it.
-
-**Saved view**:
-A named, Workspace-specific Query. Applying it replaces the current Query, keeps date categories relative to the current local date, and retains absent selections so that they produce zero matches.
-
-**Query**:
-The native List view's filter text, the single source of its filters: `+Project`, `@Context`, `pri:A`, `due:<category>`, and `is:<view>` conditions plus search words, all ANDed. Several Projects or Contexts require every one; Priority, Due date, and completion view appear at most once. Quoted phrases search literally. An invalid Query keeps the last valid results, and selections the data no longer offers stay in the Query and match nothing.
-_Avoid_: Filter string, search bar
+**Completion**:
+Completing or reopening a Todo item. Completing records today's Completion date and moves the Priority to `pri:` metadata; reopening removes both and restores the Priority.
 
 **Recurring Todo item**:
-A Todo item configured to generate one open successor when completed, with its next Due date relative to the recorded Completion date.
+An open Todo item with a supported `rec:` rule (`1d`, `2w`, `1m`, `1y`, …; the last `rec:` token counts). Completing it inserts an open successor right after it, due one interval after the Completion date.
 
 **Successor-generated marker**:
-A persistent indication that a Todo item has already generated its successor. It prevents another generation when the original is reopened and completed again.
+The `tuxedo-generated:1` token added to a Recurring Todo item when its successor is generated. It prevents a second successor if the item is reopened and completed again.
+
+**Deletion**:
+Removing a Todo item's line from the Todo file.
+_Avoid_: Archive, clear
+
+**Undo**:
+Reverting the last Quick add, Line editing, Completion, or Deletion. One step only; opening another Todo file or an External change clears it.
+
+**External change**:
+A change to the Todo file made by another program. Tuxedo reloads the list when it sees one.
+
+**Conflict**:
+A refused write: before writing, Tuxedo rereads the Todo file, and if what the write depends on changed, it writes nothing and shows the current file.
+
+**Query**:
+The text that filters the list: `+project`, `@context`, `pri:A`, `due:overdue|today|upcoming|none`, `is:open|done|all` and search words, all ANDed. Without an `is:` condition it shows open Todo items.
+_Avoid_: Filter, search bar
+
+**Recent files**:
+The Todo files opened most recently, listed under File > Open Recent. The most recent one opens on startup. It is the only data the app stores itself.
