@@ -23,7 +23,7 @@ _Avoid_: Done, archived
 A non-blank line that is not a Todo item because a date-shaped token where a date belongs is not a calendar date (such as `2026-02-30`). It is not listed and stays byte-for-byte.
 
 **Priority**:
-A leading `(A)`–`(Z)` on an open Todo item. Completion moves it to `pri:A` metadata; reopening restores it.
+An `(A)`–`(Z)` at the start of a Todo item, after `x ` and its Completion date on a completed one (`x 2026-12-05 (B) Test`). Completion moves it to `pri:B` metadata.
 
 **Project**:
 A `+`-prefixed token in a Todo item, such as `+Garden`. Spelling and case are exact.
@@ -50,7 +50,7 @@ Appending one todo.txt line, typed into the field at the top, to the end of the 
 Replacing one Todo item's line in place by editing its raw todo.txt text. The line keeps its position and line ending.
 
 **Completion**:
-Completing or reopening a Todo item. Completing records today's Completion date and moves the Priority to `pri:` metadata; reopening removes both and restores the Priority.
+Completing or reopening a Todo item. Completing records today's Completion date and moves the Priority to `pri:` metadata. Reopening removes the Completion date and restores a missing Priority only from a valid `pri:A`–`pri:Z`. Conflicting Priority values refuse the change.
 
 **Recurring Todo item**:
 An open Todo item with a supported `rec:` rule (`1d`, `2w`, `1m`, `1y`, …; the last `rec:` token counts). Completing it inserts an open successor right after it, due one interval after the Completion date.
