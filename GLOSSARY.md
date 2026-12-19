@@ -44,10 +44,10 @@ The local date on which a Todo item was completed, right after `x `. Optional wh
 The valid date in a Todo item's last `due:` token. Relative to the local today it is overdue, today, or upcoming; a missing or invalid value means no Due date.
 
 **Quick add**:
-Appending one todo.txt line, typed into the field at the top, to the end of the Todo file.
+Appending one todo.txt line, typed into the field at the top, to the end of the Todo file. The line needs a plain description, and a completed one needs a Completion date.
 
 **Line editing**:
-Replacing one Todo item's line in place by editing its raw todo.txt text. The line keeps its position and line ending.
+Replacing one Todo item's line in place by editing its raw todo.txt text. The line keeps its position and line ending and needs a plain description. A newly completed line needs a Completion date and a completed one keeps its recorded date; a completed line without one may stay without.
 
 **Completion**:
 Completing or reopening a Todo item. Completing records today's Completion date and moves the Priority to `pri:` metadata. Reopening removes the Completion date and restores a missing Priority only from a valid `pri:A`–`pri:Z`. Conflicting Priority values refuse the change.
