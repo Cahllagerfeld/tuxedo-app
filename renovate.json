@@ -1,23 +1,13 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
 	"extends": [
-		"config:js-app",
+		"config:recommended",
 		"helpers:pinGitHubActionDigests",
-		"security:minimumReleaseAgeNpm",
 		":configMigration",
 		":maintainLockFilesWeekly"
 	],
-	"ignorePaths": [
-		"**/node_modules/**",
-		"**/bower_components/**",
-		"**/vendor/**",
-		"**/examples/**",
-		"**/__tests__/**",
-		"**/test/**",
-		"**/tests/**",
-		"**/__fixtures__/**",
-		".repos/effect/**"
-	],
+	"enabledManagers": ["cargo", "github-actions"],
+	"ignorePaths": ["**/examples/**"],
 	"timezone": "Europe/Berlin",
 	"schedule": ["* 0-5 * * *"],
 	"updateNotScheduled": false,
@@ -25,11 +15,6 @@
 		{
 			"matchUpdateTypes": ["major"],
 			"dependencyDashboardApproval": true
-		},
-		{
-			"matchPackageNames": ["effect", "@effect/*"],
-			"groupName": "Effect dependencies",
-			"separateMajorMinor": false
 		}
 	]
 }
