@@ -17,10 +17,7 @@ pub enum CoreError {
         source: serde_json::Error,
     },
     #[error("Workspace catalogue at {path} has unsupported version {version}")]
-    UnsupportedVersion {
-        path: PathBuf,
-        version: serde_json::Value,
-    },
+    UnsupportedVersion { path: PathBuf, version: u64 },
     #[error("invalid Workspace catalogue at {path}: {}", issues.join("; "))]
     InvalidCatalogue { path: PathBuf, issues: Vec<String> },
     #[error("no Workspace with id {id}")]

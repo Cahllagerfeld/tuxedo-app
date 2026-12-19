@@ -1,21 +1,20 @@
-//! Persisting the Workspace catalogue exactly as the Electron app does
-//! (`packages/backend/src/workspace-catalogue.ts`): `JSON.stringify(catalogue, null, 2)` plus a
-//! final LF, keys in schema order, absent preferences omitted, written atomically at `0600`.
+//! Persisting the Workspace catalogue: two-space-indented JSON plus a final LF, keys in a fixed
+//! order, absent preferences omitted, written atomically at `0600` (it is private to the user).
 
 use std::path::Path;
 
 use serde::Serialize;
 
 use crate::atomic_file::atomic_replace;
-use crate::catalogue::validate;
-use crate::{Catalogue, CoreError, TodoSortOrder};
+use crate::catalogue::{validate, VERSION};
+use crate::{Catalogue, CoreError, TodoSortOrder, WorkspaceColor};
 
-/// The catalogue file's permission bits, as the Electron app's `atomicWrite` default.
+/// The catalogue file's permission bits: readable and writable by the user only.
 const CATALOGUE_MODE: u32 = 0o600;
 
 #[derive(Serialize)]
 struct RawCatalogue<'a> {
-    version: u8,
+    version: u64,
     active_workspace_id: Option<&'a str>,
     workspaces: Vec<RawWorkspace<'a>>,
 }
@@ -24,23 +23,16 @@ struct RawCatalogue<'a> {
 struct RawWorkspace<'a> {
     id: &'a str,
     name: &'a str,
-    color: &'static str,
+    color: WorkspaceColor,
     todo_path: &'a str,
     created_at: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    sort_order: Option<&'static str>,
+    sort_order: Option<TodoSortOrder>,
     #[serde(skip_serializing_if = "Option::is_none")]
     show_deferred: Option<bool>,
 }
 
-fn sort_order(order: TodoSortOrder) -> &'static str {
-    match order {
-        TodoSortOrder::File => "file",
-        TodoSortOrder::Due => "due",
-    }
-}
-
-/// The catalogue's file contents. Refuses a catalogue the Electron app would not read.
+/// The catalogue's file contents. Refuses a catalogue that would not read back.
 pub(crate) fn serialize_catalogue(path: &Path, catalogue: &Catalogue) -> Result<String, CoreError> {
     let invalid = |issues| CoreError::InvalidCatalogue {
         path: path.to_path_buf(),
@@ -54,7 +46,7 @@ pub(crate) fn serialize_catalogue(path: &Path, catalogue: &Catalogue) -> Result<
             Ok(RawWorkspace {
                 id: &w.id,
                 name: &w.name,
-                color: w.color.as_str(),
+                color: w.color,
                 // `validate` has already refused non-UTF-8 paths.
                 todo_path: w.todo_file.to_str().ok_or_else(|| {
                     invalid(vec![format!(
@@ -63,21 +55,16 @@ pub(crate) fn serialize_catalogue(path: &Path, catalogue: &Catalogue) -> Result<
                     )])
                 })?,
                 created_at: &w.created_at,
-                sort_order: w.sort_order.map(sort_order),
+                sort_order: w.sort_order,
                 show_deferred: w.show_deferred,
             })
         })
         .collect::<Result<_, CoreError>>()?;
     let raw = RawCatalogue {
-        version: 1,
+        version: VERSION,
         active_workspace_id: catalogue.active_workspace_id.as_deref(),
         workspaces,
     };
-    // Keys follow schema order. Electron may emit preference keys in insertion order instead
-    // (after a preference update); both orders decode identically in either app.
-    // serde_json's pretty printer matches `JSON.stringify(value, null, 2)`: two-space indent,
-    // `"key": value`, `[]` for an empty array, and the same string escapes (only `"`, `\`, and
-    // control characters, with lowercase `\u00xx`).
     let mut text = serde_json::to_string_pretty(&raw).expect("catalogue serialization is total");
     text.push('\n');
     Ok(text)
