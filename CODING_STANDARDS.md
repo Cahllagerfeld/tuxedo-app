@@ -21,7 +21,7 @@ Principles the Rust code follows. When the code and this file disagree, fix one 
 ## Files
 
 - Write only through the atomic replace: adjacent temporary file, sync, rename, directory sync.
-- Preserve what the person wrote: change only the targeted lines; keep the BOM, line endings, final-newline presence, blank lines, Skipped lines and unknown Metadata byte-for-byte.
+- Preserve what the person wrote: change only the targeted lines; untouched lines, line endings, the BOM and unknown Metadata keep their bytes, and the final-newline state is kept unless the last line itself is removed.
 
 ## Errors
 
