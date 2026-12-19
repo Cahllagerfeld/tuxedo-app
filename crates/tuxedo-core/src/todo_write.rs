@@ -275,7 +275,9 @@ impl TodoWriteRequest {
                         "The Todo file changed on disk. Undo is no longer available.",
                     );
                 }
-                atomic_replace(&path, &step.before, file_mode(&path)?)?;
+                if let Some(changed) = replace(&path, &step.before, &before, revision)? {
+                    return Ok(changed);
+                }
                 let file = parse(&path, step.before)?;
                 return Ok(result(file, None, TodoWriteStatus::Applied, None));
             }
@@ -296,7 +298,9 @@ impl TodoWriteRequest {
             let undo = kept.filter(|step| step.after == before);
             return Ok(result(current, undo, TodoWriteStatus::Applied, notice));
         }
-        atomic_replace(&path, &after, file_mode(&path)?)?;
+        if let Some(changed) = replace(&path, &after, &before, revision)? {
+            return Ok(changed);
+        }
         let undo = UndoStep {
             path: path.clone(),
             before,
@@ -350,6 +354,30 @@ fn delete_line(file: &TodoFile, line_number: u32) -> String {
         out.push_str(ending_str(line.ending));
     }
     out
+}
+
+/// Atomically replaces `path` with `after` while it still holds `before`; otherwise nothing is
+/// written and the Conflict result showing the current file is returned.
+fn replace(
+    path: &Path,
+    after: &[u8],
+    before: &[u8],
+    revision: u64,
+) -> Result<Option<TodoWriteResult>, CoreError> {
+    if atomic_replace(path, after, file_mode(path)?, before)? {
+        return Ok(None);
+    }
+    let current = fs::read(path).map_err(|source| CoreError::Io {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    Ok(Some(TodoWriteResult {
+        status: TodoWriteStatus::Conflict,
+        notice: Some("The Todo file changed on disk. Review its current contents.".to_owned()),
+        file: parse(path, current)?,
+        undo: None,
+        revision,
+    }))
 }
 
 fn parse(path: &Path, bytes: Vec<u8>) -> Result<TodoFile, CoreError> {
