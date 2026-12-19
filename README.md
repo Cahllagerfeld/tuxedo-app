@@ -2,7 +2,7 @@
 
 Tuxedo is a native desktop app for [todo.txt](https://github.com/todotxt/todo.txt) files, written in Rust with a [GPUI](https://www.gpui.rs) interface. It organizes plain-text Todo files into saved Workspaces, filters them with text Queries and Saved views, and creates, edits, completes, reorders, and deletes Todo items directly in the file. macOS comes first.
 
-The Todo file stays the source of truth: Tuxedo writes it atomically, keeps external edits, and reloads when another editor changes it. [examples/todo.txt](examples/todo.txt) shows every supported case.
+The Todo file stays the source of truth: Tuxedo writes it atomically, refuses a write when what it depends on changed in the file, and reloads when another editor changes it. [examples/todo.txt](examples/todo.txt) is sample input covering the todo.txt syntax Tuxedo supports.
 
 ## Layout
 

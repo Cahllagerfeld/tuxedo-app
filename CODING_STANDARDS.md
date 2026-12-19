@@ -10,10 +10,10 @@ Conventions the Rust code follows today. When the code and this file disagree, f
 
 ## Commands and state
 
-- Every read or write runs in three steps: a foreground `prepare` that checks input and captures expectations without I/O, a background `execute`/`load` that owns everything it needs (`Send`, no session access), and a foreground `accept` that installs the result into the `WorkspaceSession`. See `session.rs`, `todo_write.rs`, `workspace_write.rs`.
-- Commands capture the session revision and the file contents they expect at admission. A changed revision refuses the command as stale; changed disk contents refuse it as a Conflict. Never retarget a command.
+- Every read or write runs in three steps: a foreground `prepare` that checks input and captures expectations without I/O, a background `execute`/`load` that owns everything it needs (`Send`, no session access), and a foreground `accept` that installs the result. See `session.rs`, `todo_write.rs`, `workspace_write.rs`.
+- Commands capture what they expect in their prepare step and refuse when it no longer holds. A write rereads the file and refuses with a Conflict when what it depends on changed. Never retarget a command.
 - The app runs every write through the one `CommandQueue` (`crates/tuxedo-app/src/command_queue.rs`): one command at a time, and a running write task is never dropped, so each admitted command commits or fails visibly. Todo-file observation rereads only when the queue is idle.
-- Failed loads and writes leave confirmed state unchanged. A write that cannot be confirmed on disk (`CoreError::WriteUnconfirmed`) triggers an authoritative reread, never an automatic retry.
+- Failed loads and writes leave confirmed state unchanged, except that a file observed as gone or unreadable is deselected. A write that cannot be confirmed on disk (`CoreError::WriteUnconfirmed`) triggers an authoritative reread, never an automatic retry.
 
 ## Files
 
