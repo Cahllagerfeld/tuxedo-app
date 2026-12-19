@@ -27,12 +27,18 @@ fn opening_another_file_clears_undo_and_refuses_results_prepared_before() {
         f.session.accept_write(pending),
         Err(CoreError::StaleCommand)
     ));
-    assert_eq!(f.session.file().unwrap().path, other);
+    assert_eq!(
+        f.session.file().unwrap().path,
+        other.canonicalize().unwrap()
+    );
 
     // A failed open leaves the open file as it was.
     let missing = f.dir.path().join("missing.txt");
     assert!(matches!(f.open(&missing), Err(CoreError::Io { .. })));
-    assert_eq!(f.session.file().unwrap().path, other);
+    assert_eq!(
+        f.session.file().unwrap().path,
+        other.canonicalize().unwrap()
+    );
 }
 
 #[test]
@@ -47,4 +53,27 @@ fn a_reread_confirms_the_disk_and_clears_undo() {
 
     f.session.close();
     assert!(f.session.file().is_none() && f.session.prepare_reread().is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_file_is_written_through_the_link_and_the_link_survives() {
+    let mut f = Fixture::new("Buy milk\n");
+    let link = f.dir.path().join("link.txt");
+    std::os::unix::fs::symlink(&f.todo, &link).unwrap();
+    f.open(&link).unwrap();
+    assert_eq!(
+        f.session.file().unwrap().path,
+        f.todo.canonicalize().unwrap()
+    );
+
+    assert_eq!(f.set_completion(1, true, "2030-01-02"), applied());
+    assert_eq!(f.disk(), "x 2030-01-02 Buy milk\n");
+    assert_eq!(f.undo(), applied());
+    assert_eq!(f.disk(), "Buy milk\n");
+    assert!(fs::symlink_metadata(&link)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(fs::read_to_string(&link).unwrap(), "Buy milk\n");
 }

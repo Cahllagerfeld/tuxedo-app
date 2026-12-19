@@ -96,6 +96,9 @@ fn a_read_prepared_before_the_session_moved_is_stale() {
     f.open(&other).unwrap();
     let revision = f.session.revision();
     assert_eq!(f.session.accept_observed(result), Observed::Stale);
-    assert_eq!(f.session.file().unwrap().path, other);
+    assert_eq!(
+        f.session.file().unwrap().path,
+        other.canonicalize().unwrap()
+    );
     assert_eq!(f.session.revision(), revision);
 }

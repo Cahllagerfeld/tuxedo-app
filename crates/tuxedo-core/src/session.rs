@@ -112,8 +112,15 @@ impl OpenRequest {
         &self.path
     }
 
-    /// Background step: reads and parses the Todo file. Touches no session state.
+    /// Background step: resolves the path once (symlinks and relative parts) and reads and
+    /// parses the file there. The file's `path` is the resolved one, so every later read, write
+    /// and observation addresses the real file and a symlink stays a symlink. Touches no
+    /// session state.
     pub fn execute(self) -> Result<TodoFile, CoreError> {
-        read_todo_file(&self.path)
+        let path = std::fs::canonicalize(&self.path).map_err(|source| CoreError::Io {
+            path: self.path.clone(),
+            source,
+        })?;
+        read_todo_file(&path)
     }
 }
