@@ -194,10 +194,14 @@ fn preserves_source_lines_endings_and_bom() {
 }
 
 #[test]
-fn example_todo_file_parses_without_skipped_lines() {
+fn example_todo_file_has_only_its_intentional_skipped_line() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/todo.txt");
     let file = read_todo_file(&path).unwrap();
-    assert!(file.skipped.is_empty());
+    let skipped: Vec<_> = file.skipped.iter().map(|s| s.raw.as_str()).collect();
+    assert_eq!(
+        skipped,
+        ["2026-02-30 An impossible Creation date makes this a Skipped line"]
+    );
     assert!(file.items.iter().any(|i| i.completed));
     assert!(file.items.iter().any(|i| !i.completed));
 }
