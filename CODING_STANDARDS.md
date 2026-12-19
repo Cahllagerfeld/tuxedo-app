@@ -16,7 +16,7 @@ Principles the Rust code follows. When the code and this file disagree, fix one 
 
 - No I/O on the UI thread. A command is prepared on the UI thread without I/O (checks input, captures what it expects), executed in the background (owns what it needs, `Send`), and its result accepted on the UI thread.
 - A write rereads the Todo file and refuses with a Conflict when what it depends on changed. Never retarget a command or overwrite an External change.
-- A failed read or write leaves confirmed state unchanged, except that a Todo file observed as gone or unreadable is cleared along with Undo, and a write that cannot be confirmed after the rename triggers a reread, never a retry.
+- A failed read or write leaves confirmed state unchanged, except that a Todo file observed as gone or unreadable is cleared along with Undo, and a write that cannot be confirmed after the rename, or that landed after the session moved on (`StaleWrite`), triggers a reread, never a retry.
 
 ## Files
 

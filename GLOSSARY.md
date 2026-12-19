@@ -50,7 +50,7 @@ Appending one todo.txt line, typed into the field at the top, to the end of the 
 Replacing one Todo item's line in place by editing its raw todo.txt text. The line keeps its position and line ending and needs a plain description. A newly completed line needs a Completion date and a completed one keeps its recorded date; a completed line without one may stay without.
 
 **Completion**:
-Completing or reopening a Todo item. Completing records today's Completion date and moves the Priority to `pri:` metadata. Reopening removes the Completion date and restores a missing Priority only from a valid `pri:A`–`pri:Z`. Conflicting Priority values refuse the change.
+Completing or reopening a Todo item. Completing records today's Completion date and moves the Priority to `pri:` metadata. Reopening removes the Completion date and restores a missing Priority only from a valid `pri:A`–`pri:Z`. Conflicting Priority values, or a result that would not parse back as the same Todo item, refuse the change.
 
 **Recurring Todo item**:
 An open Todo item with a supported `rec:` rule (`1d`, `2w`, `1m`, `1y`, …; the last `rec:` token counts). Completing it inserts an open successor right after it, due one interval after the Completion date.
