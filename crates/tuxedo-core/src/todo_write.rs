@@ -85,6 +85,8 @@ pub struct TodoWriteResult {
     file: TodoFile,
     undo: Option<UndoStep>,
     revision: u64,
+    /// Whether the file on disk was replaced.
+    written: bool,
 }
 
 fn invalid(message: &str) -> CoreError {
@@ -187,9 +189,15 @@ impl TodoSession {
     }
 
     /// Foreground step: installs the result's file and Undo step. A result prepared against an
-    /// older revision is refused as [`CoreError::StaleCommand`]; the caller then rereads the file
-    /// to recover (see [`TodoSession::prepare_reread`]).
+    /// older revision is refused: as [`CoreError::StaleWrite`] when it changed the file, so the
+    /// caller must reread it (see [`TodoSession::prepare_reread`]), and as
+    /// [`CoreError::StaleCommand`] when nothing was written.
     pub fn accept_write(&mut self, result: TodoWriteResult) -> Result<TodoWriteStatus, CoreError> {
+        if let (Err(_), true) = (self.current_path(result.revision), result.written) {
+            return Err(CoreError::StaleWrite {
+                path: result.file.path,
+            });
+        }
         self.current_path(result.revision)?;
         self.install(Some(result.file));
         self.undo = result.undo;
@@ -229,6 +237,7 @@ impl TodoWriteRequest {
             file,
             undo,
             revision,
+            written: false,
         };
         let conflict = |file, notice: &str| {
             Ok(result(
@@ -279,7 +288,10 @@ impl TodoWriteRequest {
                     return Ok(changed);
                 }
                 let file = parse(&path, step.before)?;
-                return Ok(result(file, None, TodoWriteStatus::Applied, None));
+                return Ok(TodoWriteResult {
+                    written: true,
+                    ..result(file, None, TodoWriteStatus::Applied, None)
+                });
             }
             TodoCommand::Editor { change, kept } => match change.plan(&current).map_err(invalid)? {
                 EditorPlan::Conflict(message) => return conflict(current, message),
@@ -307,7 +319,10 @@ impl TodoWriteRequest {
             after: after.clone(),
         };
         let file = parse(&path, after)?;
-        Ok(result(file, Some(undo), TodoWriteStatus::Applied, notice))
+        Ok(TodoWriteResult {
+            written: true,
+            ..result(file, Some(undo), TodoWriteStatus::Applied, notice)
+        })
     }
 }
 
@@ -377,6 +392,7 @@ fn replace(
         file: parse(path, current)?,
         undo: None,
         revision,
+        written: false,
     }))
 }
 

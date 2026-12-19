@@ -23,9 +23,10 @@ fn opening_another_file_clears_undo_and_refuses_results_prepared_before() {
     f.open(&other).unwrap();
     assert!(!f.session.can_undo());
     assert!(f.session.revision() > revision);
+    // The pending completion did change the file, so the caller is told to reread it.
     assert!(matches!(
         f.session.accept_write(pending),
-        Err(CoreError::StaleCommand)
+        Err(CoreError::StaleWrite { .. })
     ));
     assert_eq!(
         f.session.file().unwrap().path,

@@ -173,7 +173,7 @@ fn creation_refuses_an_externally_changed_file_and_a_stale_result() {
     fixture.session.accept_open(file);
     assert!(matches!(
         fixture.session.accept_write(result),
-        Err(CoreError::StaleCommand)
+        Err(CoreError::StaleWrite { .. })
     ));
 }
 
