@@ -54,8 +54,9 @@ impl View {
     }
 }
 
-/// What the sidebar counts: open items per view (Completed counts completed ones), and every
-/// Project and Context in the file, sorted, with its open items.
+/// What the sidebar counts: open items per view (Completed counts completed ones), and the
+/// Projects and Contexts with open items, sorted. Names that do not start with a letter or digit
+/// (a stray `+,`) are not listed; the file keeps them untouched.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     pub inbox: usize,
@@ -86,6 +87,7 @@ impl Counts {
         }
         let owned = |map: BTreeMap<&str, usize>| {
             map.into_iter()
+                .filter(|(name, count)| *count > 0 && starts_alphanumeric(name))
                 .map(|(name, count)| (name.to_owned(), count))
                 .collect()
         };
@@ -112,6 +114,10 @@ impl Counts {
     }
 }
 
+fn starts_alphanumeric(name: &str) -> bool {
+    name.chars().next().is_some_and(char::is_alphanumeric)
+}
+
 /// A line may name a Project twice; it counts once.
 fn dedup(names: &[String]) -> Vec<&str> {
     let mut seen: Vec<&str> = Vec::new();
@@ -121,4 +127,30 @@ fn dedup(names: &[String]) -> Vec<&str> {
         }
     }
     seen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sidebar_lists_named_projects_and_contexts_with_open_items() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("todo.txt");
+        std::fs::write(
+            &path,
+            "a +Home +, @phone\nx b +Done @, @desk\nc +Home @2nd\n",
+        )
+        .unwrap();
+        let file = tuxedo_core::TodoSession::new()
+            .prepare_open(&path)
+            .execute()
+            .unwrap();
+        let counts = Counts::of(&file, TodoDate::parse("2026-12-19").unwrap());
+        assert_eq!(counts.projects, [("Home".to_owned(), 2)]);
+        assert_eq!(
+            counts.contexts,
+            [("2nd".to_owned(), 1), ("phone".to_owned(), 1)]
+        );
+    }
 }
