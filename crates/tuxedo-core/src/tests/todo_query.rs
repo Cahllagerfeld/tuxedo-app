@@ -1,5 +1,4 @@
-//! Parity cases from `todo-filter.svelte.spec.ts` and `todo-filter-facets.ts`, plus the text
-//! query grammar.
+//! Facets, filtering and search, Due dates, and the text query grammar.
 
 use std::cmp::Ordering;
 use std::path::PathBuf;
@@ -127,14 +126,8 @@ fn search_ands_literal_lowercase_terms_over_description_tokens_and_effective_met
     assert_eq!(search("client"), [1, 2]);
     assert_eq!(search("rel.*"), Vec::<u32>::new());
     assert_eq!(search(" \n\t "), [1, 2]);
-    // Terms split on JavaScript's `\s`: U+FEFF separates, U+0085 does not.
-    for (text, expected) in [
-        ("\u{feff}client\u{feff}release\u{feff}", vec![1]),
-        ("\u{feff}", vec![1, 2]),
-        ("client\u{85}release", vec![]),
-    ] {
-        assert_eq!(search(text), expected, "{text:?}");
-    }
+    // Terms split on Unicode whitespace, as a Todo item's tokens do.
+    assert_eq!(search("\u{85}client\u{3000}release\u{85}"), [1]);
     assert!(!query(" \n\t ").has_filters());
 }
 
@@ -349,8 +342,7 @@ fn queries_parse_to_filters_whose_canonical_query_parses_back_identically() {
         // Escapes, quoted names, and words that need quotes to read back the same.
         (r#""\"" "C:\\work\\" C:\x"#, r#""\"" "C:\\work\\" "C:\\x""#),
         (r#"+"a\"b" @"x" say"hi"#, r#"+"a\"b" @x "say\"hi""#),
-        ("+\"a\u{feff}b\" a\u{85}b", "+\"a\u{feff}b\" a\u{85}b"),
-        ("\u{feff}one\u{feff}two\u{3000}", "one two"),
+        ("\u{85}one\u{85}two\u{3000}", "one two"),
     ];
     for (input, canonical) in cases {
         let filters = query(input);
@@ -418,7 +410,6 @@ fn invalid_queries_report_the_offending_bytes_and_why() {
         (r#"x """#, 2..4, EmptyPhrase),
         (r#"+"""#, 0..3, InvalidName('+')),
         (r#"@"x y""#, 0..6, InvalidName('@')),
-        ("+a\u{85}b", 0..5, InvalidName('+')),
     ];
     for (input, span, kind) in cases {
         assert_eq!(
@@ -569,7 +560,7 @@ fn accepting_a_suggestion_rewrites_in_place_by_the_same_rules() {
         ("x [is:a] y", Completion(CompletionView::All), "x |y"),
         ("pri:B [pri:] +W", Priority('A'), "pri:A |+W"),
         ("+Work [+Wo]", Project("Work".into()), "+Work |"),
-        ("[@h] x", Context("a\u{feff}b".into()), "@\"a\u{feff}b\" |x"),
+        ("[@h] x", Context("a\"b".into()), "@\"a\\\"b\" |x"),
     ];
     for (marked, condition, expected) in cases {
         let start = marked.find('[').unwrap();

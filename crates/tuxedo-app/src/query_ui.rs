@@ -649,7 +649,7 @@ mod tests {
         let file = parse_todo_text(
             PathBuf::from("/tmp/todo.txt"),
             "(A) a +Work +Web @home due:2026-02-30\n(B) b +work\nx c +Done @home\n\
-             d +a\\b +a\"b @a\u{feff}b\n",
+             d +a\\b +a\"b\n",
         );
         let selected = WorkspaceSnapshot {
             workspace: Workspace {
@@ -675,14 +675,13 @@ mod tests {
         };
         assert_eq!(tokens(&projection, "+w"), ["+Web", "+work", "+Work"]);
         assert_eq!(suggestions("+Work", &projection)[0].detail, "Project · 1");
-        assert_eq!(tokens(&projection, "@"), ["@\"a\u{feff}b\"", "@home"]);
+        assert_eq!(tokens(&projection, "@"), ["@home"]);
         assert_eq!(tokens(&projection, "PRI:"), ["pri:A", "pri:B"]);
         assert_eq!(tokens(&projection, "due:in"), ["due:invalid"]);
         assert_eq!(tokens(&projection, "is:c"), ["is:completed"]);
         assert_eq!(tokens(&projection, "work"), Vec::<String>::new());
         // Names match by their own text and are written in their quoted canonical form.
         assert_eq!(tokens(&projection, "+a"), [r#"+"a\"b""#, r#"+"a\\b""#]);
-        assert_eq!(tokens(&projection, "@A"), ["@\"a\u{feff}b\""]);
 
         // The Completed view offers its own Projects and no Priority or Due values.
         projection.set_query("is:completed".into());

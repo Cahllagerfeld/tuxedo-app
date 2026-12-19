@@ -1,7 +1,7 @@
 //! The List view's text query: tokenizing, parsing into [`TodoFilters`], and writing the
 //! canonical query back. Pure functions; parsing never panics.
 //!
-//! A query is words separated by JavaScript whitespace (the rule the Electron search used).
+//! A query is words separated by Unicode whitespace, as a Todo item's tokens are.
 //! `+name`, `@name`, `pri:X`, `due:category`, and `is:view` are conditions; every other word
 //! is search text. The `pri:`, `due:`, and `is:` prefixes are always reserved. A word that
 //! starts with `"` is a quoted phrase: one literal search word up to the closing `"`, where
@@ -10,7 +10,7 @@
 use std::fmt;
 use std::ops::Range;
 
-use super::{is_js_whitespace, CompletionView, TodoFilters};
+use super::{CompletionView, TodoFilters};
 use crate::todo::DueCategory;
 
 /// The version of this grammar, to store beside saved queries so a later grammar never
@@ -158,11 +158,11 @@ enum WordKind {
     QuotedName(char, String),
 }
 
-/// Splits `query` into words on JavaScript whitespace; quoted phrases are unescaped.
+/// Splits `query` into words on Unicode whitespace; quoted phrases are unescaped.
 fn tokenize(query: &str) -> Result<Vec<Word>, QueryError> {
     let mut words = Vec::new();
     let mut position = 0;
-    while let Some(offset) = query[position..].find(|c| !is_js_whitespace(c)) {
+    while let Some(offset) = query[position..].find(|c: char| !c.is_whitespace()) {
         let start = position + offset;
         let rest = &query[start..];
         let (kind, end) = if rest.starts_with('"') {
@@ -176,7 +176,7 @@ fn tokenize(query: &str) -> Result<Vec<Word>, QueryError> {
             (WordKind::QuotedName(sigil, text), end)
         } else {
             let end = rest
-                .find(is_js_whitespace)
+                .find(char::is_whitespace)
                 .map_or(query.len(), |len| start + len);
             (WordKind::Bare(query[start..end].to_owned()), end)
         };
@@ -201,7 +201,7 @@ fn read_quoted(query: &str, open: usize) -> Result<(String, usize), QueryError> 
             '"' => {
                 let end = index + 1;
                 let stray = query[end..]
-                    .find(is_js_whitespace)
+                    .find(char::is_whitespace)
                     .map_or(query.len(), |len| end + len);
                 if stray > end {
                     return Err(QueryError {
@@ -422,7 +422,7 @@ fn quote_name(name: &str) -> String {
 }
 
 fn needs_quotes(text: &str) -> bool {
-    text.is_empty() || text.contains(|c| is_js_whitespace(c) || c == '"' || c == '\\')
+    text.is_empty() || text.contains(|c: char| c.is_whitespace() || c == '"' || c == '\\')
 }
 
 /// `text` in double quotes, escaping backslashes and quotes.
@@ -490,7 +490,7 @@ impl QueryCondition {
 fn lenient_words(query: &str) -> Vec<Range<usize>> {
     let mut words = Vec::new();
     let mut position = 0;
-    while let Some(offset) = query[position..].find(|c| !is_js_whitespace(c)) {
+    while let Some(offset) = query[position..].find(|c: char| !c.is_whitespace()) {
         let start = position + offset;
         let rest = &query[start..];
         let quote = if rest.starts_with('"') {
@@ -518,7 +518,7 @@ fn lenient_words(query: &str) -> Vec<Range<usize>> {
                 }
             }
         }
-        if let Some(len) = query[scan..].find(is_js_whitespace) {
+        if let Some(len) = query[scan..].find(char::is_whitespace) {
             end = scan + len;
         }
         words.push(start..end);
