@@ -1,5 +1,6 @@
-//! Recurring completion with parity to `packages/backend/src/recurrence.ts`: completing an open
-//! item with a supported `rec:` rule marks it generated and inserts its successor right after it.
+//! Recurring completion: completing an open item with a supported `rec:` rule marks it
+//! generated and inserts its successor right after it. Dates stay within `TodoDate`'s range,
+//! 0000-01-01 to 9999-12-31.
 
 use crate::todo::parse_raw_lines;
 use crate::{TodoDate, TodoItem};
@@ -121,20 +122,9 @@ pub(crate) fn plan_recurring_completion(
     })
 }
 
-/// `normalizeTodoDescription` from the TS contracts: JavaScript `trim`, then each run of
-/// Unicode White_Space becomes one space, then `trim` again. JavaScript's trim set differs from
-/// White_Space: it also strips U+FEFF and keeps U+0085.
-pub(crate) fn normalize_description(text: &str) -> String {
-    let js_trim = |s: &str| {
-        s.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
-            .to_owned()
-    };
-    let collapsed = js_trim(text)
-        .split(char::is_whitespace)
-        .filter(|w| !w.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    js_trim(&collapsed)
+/// The successor's description: trimmed, with each run of whitespace collapsed to one space.
+fn normalize_description(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -169,9 +159,6 @@ fn next_due_date(
     unit: Unit,
 ) -> Result<TodoDate, &'static str> {
     let (year, month, day) = civil(anchor);
-    if !representable(anchor) {
-        return Err(RANGE_ERROR);
-    }
     let maximum = days_from_civil(9999, 12, 31);
     let limit = match unit {
         Unit::Year => 9999 - year,
@@ -202,25 +189,16 @@ fn next_show_from(
     source_due: TodoDate,
     due: TodoDate,
 ) -> Result<TodoDate, &'static str> {
-    if ![show, source_due, due].into_iter().all(representable) {
-        return Err(SHOW_FROM_ERROR);
-    }
     let days = |d: TodoDate| {
         let (y, m, day) = civil(d);
         days_from_civil(y, m, day)
     };
     let shifted = days(due) + days(show) - days(source_due);
-    if shifted < days_from_civil(1, 1, 1) || shifted > days_from_civil(9999, 12, 31) {
+    if shifted < days_from_civil(0, 1, 1) || shifted > days_from_civil(9999, 12, 31) {
         return Err(SHOW_FROM_ERROR);
     }
     let (y, m, d) = civil_from_days(shifted);
     Ok(date(y, m, d))
-}
-
-/// Whether the TS reference calendar (`@internationalized/date`, years 0001–9999) round-trips
-/// the date. `TodoDate` also accepts year 0000, which recurrence refuses.
-fn representable(date: TodoDate) -> bool {
-    civil(date).0 >= 1
 }
 
 fn civil(date: TodoDate) -> (i64, i64, i64) {

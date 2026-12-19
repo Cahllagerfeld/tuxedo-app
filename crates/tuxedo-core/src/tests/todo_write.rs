@@ -704,9 +704,7 @@ fn show_from_lead_time_carries_onto_the_successor() {
 fn a_show_from_outside_the_date_range_refuses_without_writing() {
     for initial in [
         "Mow rec:1d due:2028-01-31 t:9999-12-31",
-        "Mow rec:1d due:9999-12-31 t:0001-01-01",
-        // Year 0000 is a TodoDate but not a date the reference calendar round-trips.
-        "Mow rec:1d due:0000-01-01 t:0000-01-02",
+        "Mow rec:1d due:9999-12-31 t:0000-01-01",
     ] {
         let mut f = Fixture::new(initial);
         let revision = f.session.revision();
