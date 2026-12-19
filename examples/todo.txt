@@ -1,105 +1,29 @@
-(A) 2026-05-24 Review todo.txt parser +TuxedoApp @computer due:2026-05-25
-(B) Schedule Goodwill pickup +GarageSale @phone
-(C) Test collapsible priority section +TuxedoApp @computer
-(D) Confirm overflow priority is hidden by default +TuxedoApp @computer
-2026-05-24 Document parser behavior +TuxedoApp @computer
-Plan next feature
-Create an empty Todo file from New workspace, open it after setup, and add your first Todo item +TuxedoApp @computer
-Open an existing work.txt without changing its contents +TuxedoApp @computer
-Capture inbox item @home @computer +TuxedoApp +Ideas
-Email Sam about launch notes @email +TuxedoApp
-Buy milk @GroceryStore due:2026-05-26
-x 2026-05-24 2026-05-23 Call Mom +Family @phone
-x Ship completed task with no extra metadata
-x 2026-05-24 Archive completed todo examples +TuxedoApp pri:C
-Post signs around the neighborhood +GarageSale
-@GroceryStore pies
-Learn how to add 2+2
-Really gotta call Mom (A) @phone
-(b) Lowercase priority-looking token is plain text @work
-(B)->Priority without space is plain text +SpecExamples
-x 2026-10-14 2026-05-23 Finish release +TuxedoApp +Release @computer @github due:2026-05-24 pri:A
-x Completed task without completion date +OptionalDateExample
+(A) 2026-12-01 Overdue: review the quarterly budget +Finance @computer due:2026-12-10
+(B) Call the plumber about the leak +Home @phone
+(Z) Any letter from A to Z is a Priority +Home
+2026-12-15 Creation date without a Priority +Home @desk
+Plain line without dates, Projects or Contexts
+Upcoming: buy milk and eggs @store +Groceries due:2099-01-01
+Several Projects and Contexts +Garden +Home @outside @weekend
+Set this Due date to today's date to see a Today item +Home due:2026-12-01
+A non-date Due value means no Due date +Imported due:soon
+An impossible Due date means no Due date +Imported due:2026-02-30
+The last due: token counts +Imported due:2026-12-01 due:2099-06-30
+t: is plain Metadata and hides nothing +Finance t:2099-02-01
+Unknown Metadata stays untouched +Imported estimate:2h id:42
+Not Metadata or tokens: email@example.com, 2+2, a:b:c, url:https://example.com
+Really call Mom (A) later; a Priority counts only at the start @phone
+(b) A lowercase letter is no Priority
+(B)->No space after the parenthesis, so this is plain text
 
-(A) Review a crowded row with one Project and Context visible +TuxedoApp +Release +Team @computer @review due:2026-10-13
-(B) Test the Today date slot +TuxedoApp @computer due:2026-10-14
-Test an Upcoming date with Project-only overflow +TuxedoApp +Release +Team +Planning due:2026-10-15
-Test Context-only overflow @home @computer @review @phone
-Repair an impossible Due date by editing this line in place +Imported @computer due:2026-02-30
-Repair a non-date Due value by editing this line in place +Imported @review due:soon
-x 2026-10-12 2026-10-01 Show Completion date instead of historical Due date +TuxedoApp +Release +Team @computer @review due:2026-10-10
-x Leave the date slot empty without a Completion date +Legacy @computer due:2026-10-10
+2026-11-01 Pay rent +Finance rec:1m due:2026-12-01
+Back up the laptop weekly +Computer rec:1w
+Renew the passport; the last rec: rule counts +Admin rec:1d rec:1y
+An unsupported Repeat rule completes without a successor +Imported rec:+1w
+x 2026-12-05 2026-11-28 Water the plants +Home rec:3d due:2026-12-05 pri:A tuxedo-generated:1
+(A) 2026-12-05 Water the plants +Home rec:3d due:2026-12-08
 
-(A) Reveal a deferred Todo item with the clock toggle and its deferred count +TuxedoApp @computer t:2099-01-01
-(B) Keep an overdue Todo item deferred until its Show from date +TuxedoApp @computer due:2026-10-13 t:2099-01-01
-Show an actionable Todo item after its Show from date +TuxedoApp @computer t:2026-10-14
-Inspect an unsupported relative Show from value through its warning tooltip +Imported @review t:+2d
-Repair an impossible Show from date with the row's calendar button +Imported @review t:2026-02-30
-Editing other text keeps both t: tokens; the calendar button sets the last one, the effective Show from +TuxedoApp @computer t:2026-10-14 t:2099-01-01
-x 2026-10-14 Keep completed Todo items visible despite a future Show from date +TuxedoApp @computer t:2099-01-01
-
-(A) 2026-10-01 Repeat a chore one month after recorded completion +Home @desk rec:1m
-Repeat two weeks after completion even without an original Due date +Home rec:2w
-Use the last recurrence token +Home rec:1d rec:1y due:2026-12-31
-Complete unsupported recurrence normally with a notice +Imported rec:+1w
-x 2026-10-14 Show the generated-original marker only in the raw line of details +Home rec:1w tuxedo-generated:1
-2026-10-14 The open successor has its own Due date and no generated-original marker +Home rec:1w due:2026-10-21
-Carry a Show from lead time onto the next occurrence +Home rec:1w due:2026-10-17 t:2026-10-14
-Keep a Show from after its Due date on a recurring chore +Home rec:1w due:2026-10-14 t:2026-10-17
-Omit an absolute Show from when a recurring chore has no Due date +Home rec:1w t:2099-01-01
-Keep an unsupported Show from on a recurring chore +Imported rec:1w t:+2d
-Complete this to see an out-of-range Repeat interval refused without changing the file +Imported rec:9999y
-Complete this to see an out-of-range next Show from refused without changing the file +Imported rec:1d due:2026-10-14 t:9999-12-31
-(A) Complete this to see conflicting priority metadata refused +Imported pri:B
-Reopen the bare completed line below to see an empty reopen refused +Imported
-x 2026-10-14
-Complete this, then press Cmd-Z or the title-bar Undo to restore the exact line +TuxedoApp @review
-Move the row cursor here, press Delete or Backspace, confirm, then press Cmd-Z to bring this line back +TuxedoApp @review
-Press Delete or Backspace on this row and cancel with Escape to keep it unchanged +TuxedoApp @review
-
-Click Workspace options to remove an unavailable saved reference without opening its Todo file +TuxedoApp @review
-Use the entry page to choose a colored Workspace by its Todo-file path without showing workspace filters +TuxedoApp @review
-Restart Tuxedo to resume the last Workspace without flashing Home +TuxedoApp @review
-Remove a saved Workspace from its Home row options and confirm without deleting its Todo file +TuxedoApp @review
-Return Home to see the last-opened Workspace first while other Workspaces keep their creation order +TuxedoApp @review
-Use the switcher for everyday navigation and return to the entry page when a Todo file cannot open +TuxedoApp @review
-See a helpful missing-file message on the entry page when a Todo file is moved or deleted +TuxedoApp @review
-Retry a failed refresh after a Todo file disappears to return Home with its missing-file message +TuxedoApp @review
-Click anywhere in a Workspace row to open it; its separate options trigger opens only the menu +TuxedoApp @review
-
-A Show from after its Due date keeps this item deferred; turn on Show deferred to see and edit it +TuxedoApp @review due:2026-10-14 t:2099-01-01
-Edit this line and delete both t: tokens to remove every threshold +Imported @review t:2026-10-14 t:+2d
-Quick add an open Todo item with a future t: date to see hidden-until feedback +TuxedoApp @review
-Quick add a whole line with a Priority and tokens, such as (A) Call Mom +Home due:2026-11-10 +TuxedoApp @review
-Hover or focus each toolbar button to see its action and available shortcut +TuxedoApp @review
-
-Type rec: in quick add or a row edit to choose a Repeat rule such as rec:1w +Home @review
-Edit this line to keep one rec: rule; completing it follows the last rec: token +Home rec:1d rec:+1w
-Delete rec: in a row edit to stop repeating; the tuxedo-generated history token stays +Home rec:2w tuxedo-generated:1
-x 2026-10-14 Edit historical Repeat without generating another occurrence +Home rec:1y
-
-Press Cmd-N and type a line such as Buy milk +Home due:2026-11-10 into quick add, Enter appends it, then Cmd-Z undoes the creation +TuxedoApp @review
-Double-click this row (or select it with the arrow keys and press E or Enter) to edit its line in place; its unknown Metadata survives the edit +TuxedoApp @review custom:keep estimate:2h
-2026-11-01 Edit this line in place: type +, @, pri:, due:, t: or rec: for suggestions, or set Due, Show from or Creation with the calendar button +TuxedoApp +Release @computer @review due:2026-11-30 t:2026-11-15 rec:1m custom:value
-x 2026-11-02 2026-10-30 Edit this line without its Completion date to see the edit refused under the row +TuxedoApp @review
-x 2026-11-02 (B) Edit this legacy completed item; its Priority stays before the text +Legacy @review
-Edit this line to only +Project @context tokens to see it refused without writing; Escape restores the row +TuxedoApp @review
-Type pri: and pick a letter, or start the line with (D) to (Z), to set any Priority +TuxedoApp @review
-
-Select this row with the arrow keys and press Option-Down to move it past the next +Reorder item; the cursor follows +Reorder @review
-x 2026-11-03 Choose Open to hide this completed item; it keeps its line while open +Reorder items move around it +Reorder @review
-Press Option-Up here, then Cmd-Z to undo the reordering and restore the file +Reorder @review
-Drag this row onto another +Reorder row to put it in that row's place; blank lines stay where they are +Reorder @review
-Sort by Due or Group by Due, then press Option-Up: rows do not move and a notice explains why +Reorder @review due:2026-12-31
-
-Click the Workspace name in the title bar (it reads Opening … while a switch loads) or press Cmd-P, type part of a Workspace name, and press Enter to switch; Escape closes the switcher without switching +TuxedoApp @review
-Press Cmd-1 to Cmd-9 to switch to a Workspace by its sidebar position; the Go menu lists them by name +TuxedoApp @review
-Press Cmd-B to slide the sidebar closed and open again; View > Toggle Sidebar does the same +TuxedoApp @review
-Press Shift-Cmd-N to start creating a Workspace, or Shift-Cmd-S with a Query typed to save it as a view +TuxedoApp @review
-Turn Show deferred on and off from the View menu; its check mark follows the toolbar toggle +TuxedoApp @review
-Put the row cursor here and use Item > Complete/Reopen and Item > Edit; both are disabled while a row is edited +TuxedoApp @review
-Put the row cursor here and use Item > Move Up and Move Down; Group by Due and both turn disabled +TuxedoApp @review
-Put the row cursor here and choose Item > Delete…, then Cancel: the menu asks first, like Backspace in the list +TuxedoApp @review
-Edit this row and press Backspace: it deletes text only and never asks to delete the Todo item +TuxedoApp @review
-Edit this row and type x, e, n and spaces: they stay text and never complete, edit or quick add +TuxedoApp @review
-Search the Help menu for Quick Add to find it in the File menu with its shortcut +TuxedoApp @review
+x 2026-12-14 2026-12-10 Send the invoice; reopening restores (B) +Finance @computer pri:B
+x 2026-12-13 Return library books @errands
+x Completed without a Completion date @errands
+2026-02-30 An impossible Creation date makes this a Skipped line

@@ -80,7 +80,7 @@ Every launch prompt includes:
 ## Verifying
 
 - Read the actual result before reporting success: the commits, a workspace-wide `cargo test` and `clippy` run in an hc terminal, and screenshots.
-- UI changes: the `tuxedo-app` `screenshot` feature renders offscreen and deterministically. It is controlled by environment variables: `TUXEDO_SCREENSHOT=<png>`, `TUXEDO_APPEARANCE=light|dark`, `TUXEDO_SELECT=<workspace>`, `TUXEDO_SIDEBAR=hidden`, `TUXEDO_SCROLL=<px>`, `TUXEDO_SIDEBAR_TOGGLE=<ms>`. Have workers capture zoomed regions for small visual bugs.
+- UI changes: have workers capture screenshots of the running app, zoomed in for small visual bugs.
 
 ## Gotchas
 

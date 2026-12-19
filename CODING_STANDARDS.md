@@ -1,37 +1,43 @@
 # Coding Standards
 
-Conventions the Rust code follows today. When the code and this file disagree, fix one of them in the same change.
+Principles the Rust code follows. When the code and this file disagree, fix one of them in the same change.
+
+## Scope
+
+- Build the narrowest version of what the spec asks for. Delete what v1 does not use; git history keeps it.
+- Name things with the [GLOSSARY.md](GLOSSARY.md) terms, in code and comments.
 
 ## Crate boundaries
 
-- `tuxedo-core` has no UI or GPUI dependency. It owns todo.txt parsing, Queries, the Workspace catalogue and session, Saved views, and every file write. Test it directly.
-- `tuxedo-app` owns rendering (gpui-kit/GPUI), the theme, and platform integration (data folder, file picker, file watching, appearance). It reaches `tuxedo-core` only through the re-exports in `crates/tuxedo-core/src/lib.rs`; core modules stay private.
-- Name things with the [GLOSSARY.md](GLOSSARY.md) terms (Workspace, Todo file, Todo item, Active workspace, Query, Saved view, …), in code and in comments.
+- `tuxedo-core` has no UI dependency. It owns todo.txt parsing, the single-file session, every write, Undo, and the Query. Test it directly.
+- `tuxedo-app` owns rendering and platform integration (file picker, file watching, menus, Recent files storage). It uses only `tuxedo-core`'s public API.
 
-## Commands and state
+## Commands and I/O
 
-- Every read or write runs in three steps: a foreground `prepare` that checks input and captures expectations without I/O, a background `execute`/`load` that owns everything it needs (`Send`, no session access), and a foreground `accept` that installs the result. See `session.rs`, `todo_write.rs`, `workspace_write.rs`.
-- Commands capture what they expect in their prepare step and refuse when it no longer holds. A write rereads the file and refuses with a Conflict when what it depends on changed. Never retarget a command.
-- The app runs every write through the one `CommandQueue` (`crates/tuxedo-app/src/command_queue.rs`): one command at a time, and a running write task is never dropped, so each admitted command commits or fails visibly. Todo-file observation rereads only when the queue is idle.
-- Failed loads and writes leave confirmed state unchanged, except that a file observed as gone or unreadable is deselected. A write that cannot be confirmed on disk (`CoreError::WriteUnconfirmed`) triggers an authoritative reread, never an automatic retry.
+- No I/O on the UI thread. A command is prepared on the UI thread without I/O (checks input, captures what it expects), executed in the background (owns what it needs, `Send`), and its result accepted on the UI thread.
+- A write rereads the Todo file and refuses with a Conflict when what it depends on changed. Never retarget a command or overwrite an External change.
+- A failed read or write leaves confirmed state unchanged, except that a Todo file observed as gone or unreadable is cleared along with Undo, and a write that cannot be confirmed after the rename, or that landed after the session moved on (`StaleWrite`), triggers a reread, never a retry.
 
 ## Files
 
-- Write only through `atomic_file::atomic_replace`: adjacent temporary file, sync, rename, then sync the directory.
-- Preserve what the person wrote: edits target physical lines and keep line endings, blank and skipped lines, and unknown metadata.
-- Workspace commands write only the catalogue; they never create, truncate, or delete a Todo file. A catalogue that cannot be read is reported and left untouched.
+- Write only through the atomic replace: adjacent temporary file, sync, rename, directory sync.
+- Preserve what the person wrote: change only the targeted lines; untouched lines, line endings, the BOM and unknown Metadata keep their bytes, and the final-newline state is kept unless the last line itself is removed.
 
 ## Errors
 
-- Core errors are `CoreError` (`thiserror`), with messages a person can read. The app shows them as notices via `to_string()`; it does not use `anyhow` or panic on I/O.
+- Core errors use `thiserror`, with messages a person can read; the app shows them as they are. No `anyhow`, no panics on I/O.
 - `expect` only on invariants, with the reason as its message.
+
+## UI
+
+- Use gpui-kit components and their defaults unless the spec needs otherwise.
+- No Mac-only visual dependencies; Windows and Linux must stay possible.
 
 ## Documentation
 
 - Every module starts with a `//!` comment saying what it owns. Doc comments on public items state behavior and guarantees (what is refused, what stays unchanged), not implementation steps.
-- Comment a non-obvious dependency or constant at its declaration (see the `Cargo.toml` files).
 
 ## Tests
 
-- Core tests live in `crates/tuxedo-core/src/tests/`, one module per topic, and run against real temporary files (`tempfile`). App tests are `#[cfg(test)] mod tests` next to the code; use `#[gpui_kit::test]` only for what the core cannot show, such as async ordering and interaction rules.
-- The `fault-injection` feature injects I/O failures in tests; it is compiled only with debug assertions.
+- Few, meaningful tests: core workflows, non-trivial logic, data-loss risks. See [AGENTS.md](AGENTS.md#testing).
+- Core tests run against real temporary files (`tempfile`). GPUI test contexts only for what the core cannot show, such as async ordering and interaction rules.
