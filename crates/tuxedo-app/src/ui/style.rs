@@ -126,6 +126,7 @@ pub fn nav_item(id: impl Into<ElementId>, active: bool, cx: &App) -> Stateful<Di
     let p = palette(cx);
     let item = h_flex()
         .id(id)
+        .flex_none()
         .h(px(34.))
         .px(px(12.))
         .gap(px(11.))
@@ -150,6 +151,7 @@ pub fn nav_count(active: bool, cx: &App) -> Div {
 
 pub fn nav_heading(cx: &App) -> Div {
     div()
+        .flex_none()
         .mt(px(22.))
         .mb(px(6.))
         .mx(px(12.))
