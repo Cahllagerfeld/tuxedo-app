@@ -49,7 +49,7 @@ fn parses_canonical_todo_txt_examples() {
             "{raw}"
         );
     }
-    // Leading whitespace hides every prefix, as in TS.
+    // Leading whitespace hides every prefix: the line is read as a plain description.
     let item = one("\tx 2011-03-03 Call Mom");
     assert!(!item.completed && item.completion_date.is_none());
 }

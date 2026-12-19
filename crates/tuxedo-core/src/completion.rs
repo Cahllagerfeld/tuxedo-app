@@ -76,8 +76,8 @@ fn is_priority_metadata(token: &str) -> bool {
     b.len() == 5 && token.starts_with("pri:") && b[4].is_ascii_uppercase()
 }
 
-/// Removes each `pri:[A-Z]` token together with the one whitespace character before it, like
-/// `replace(/(^|\s)pri:[A-Z](?=\s|$)/gu, "")`.
+/// Removes each `pri:[A-Z]` token (bounded by the line's start or end or a `char::is_whitespace`
+/// character) together with the one whitespace character before it.
 fn remove_priority_metadata(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;

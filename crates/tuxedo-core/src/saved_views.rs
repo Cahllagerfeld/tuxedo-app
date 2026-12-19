@@ -20,7 +20,7 @@ use crate::catalogue::is_uuid;
 use crate::{CoreError, QueryError, TodoFilters, WorkspaceSession, QUERY_GRAMMAR_VERSION};
 
 /// The saved-views file name, next to the catalogue.
-pub const SAVED_VIEWS_FILE: &str = "saved-views.json";
+const SAVED_VIEWS_FILE: &str = "saved-views.json";
 /// The file format this app reads and writes.
 const VERSION: u64 = 2;
 /// The file's permission bits, as the catalogue's.
@@ -97,7 +97,7 @@ pub(crate) fn parse_saved_views(text: &str) -> Result<Vec<SavedView>, String> {
 }
 
 /// The rules every read and write shares.
-pub(crate) fn validate_views(views: &[SavedView]) -> Result<(), String> {
+fn validate_views(views: &[SavedView]) -> Result<(), String> {
     let mut issues = Vec::new();
     for view in views {
         let label = &view.id;
@@ -142,7 +142,7 @@ pub(crate) fn validate_views(views: &[SavedView]) -> Result<(), String> {
 /// select everything is empty, which a saved view cannot store, so it stores `is:all`: it
 /// parses back to the same filters and applies as the All view. Blank input is refused before
 /// this point; only an explicit match-all Query (such as `is:all`) reaches it.
-pub(crate) fn saved_query(filters: &TodoFilters) -> Result<String, QueryError> {
+fn saved_query(filters: &TodoFilters) -> Result<String, QueryError> {
     let query = filters.to_query()?;
     Ok(if query.is_empty() {
         "is:all".to_owned()
@@ -152,7 +152,7 @@ pub(crate) fn saved_query(filters: &TodoFilters) -> Result<String, QueryError> {
 }
 
 /// The file's contents: two-space JSON with a final LF, as the catalogue.
-pub(crate) fn serialize_saved_views(views: &[SavedView]) -> String {
+fn serialize_saved_views(views: &[SavedView]) -> String {
     #[derive(Serialize)]
     struct File<'a> {
         version: u64,

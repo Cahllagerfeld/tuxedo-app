@@ -59,7 +59,7 @@ pub struct TodoFile {
 
 /// One physical line of the source. `text` equals the parsed `raw`: a file-leading BOM is a
 /// property of the file, not part of line 1 (see [`TodoFile::bom`]), and a lone trailing `\r`
-/// without `\n` stays in `text` with ending `None`, as in TS.
+/// without `\n` stays in `text` with ending `None`, so writing the line back keeps its bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceLine {
     pub line_number: u32,
@@ -103,7 +103,7 @@ pub struct TodoFileSummary {
     pub skipped: usize,
 }
 
-/// Due-date category relative to the local `today`, as in `todo-due.ts`.
+/// Due-date category relative to the local `today`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DueCategory {
     Overdue,

@@ -27,7 +27,7 @@ pub use error::CoreError;
 pub use observation::{ObserveRequest, ObserveResult, Observed, TODO_FILE_RELOADED};
 pub use saved_views::{
     read_saved_views, saved_views_path, SavedView, SavedViewChange, SavedViewWriteRequest,
-    SavedViewWriteResult, SavedViews, SAVED_VIEWS_FILE,
+    SavedViewWriteResult, SavedViews,
 };
 pub use session::{OpenRequest, RereadRequest, RereadResult, WorkspaceSession, WorkspaceSnapshot};
 pub use todo::{
