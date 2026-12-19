@@ -20,7 +20,8 @@ impl FileWatcher {
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
                 let touches = match event {
-                    Ok(event) => event.paths.contains(&target),
+                    // A rescan means events were lost.
+                    Ok(event) => event.need_rescan() || event.paths.contains(&target),
                     // An error may hide a change; let the core look.
                     Err(_) => true,
                 };

@@ -95,16 +95,7 @@ pub fn sidebar(props: SidebarProps, cx: &App) -> impl IntoElement {
 
 /// The strip above the file switcher, beside the traffic lights, moves the window.
 fn drag_strip() -> impl IntoElement {
-    style::title_strip()
-        .id("drag")
-        .window_control_area(WindowControlArea::Drag)
-        .on_mouse_down(MouseButton::Left, |event, window, _| {
-            if event.click_count == 2 {
-                window.titlebar_double_click();
-            } else {
-                window.start_window_move();
-            }
-        })
+    super::layout::draggable(style::title_strip().id("drag"))
 }
 
 fn file_switcher(name: Option<&str>, recent: &[PathBuf], cx: &App) -> impl IntoElement {

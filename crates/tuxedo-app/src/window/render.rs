@@ -8,7 +8,7 @@ use gpui_kit::*;
 use super::TodoWindow;
 use crate::actions::*;
 use crate::list::Row;
-use crate::ui::empty::{empty, Empty};
+use crate::ui::empty::{empty, lost_draft, Empty};
 use crate::ui::row::{completed_header, editor_row, todo_row, RowProps};
 use crate::ui::sidebar::{sidebar, SidebarProps};
 use crate::ui::{fields, layout};
@@ -17,12 +17,13 @@ use crate::views::{Counts, View};
 impl TodoWindow {
     /// Wires every action to its handler.
     fn route(&self, root: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
-        root.on_action(cx.listener(|this, _: &Open, _, cx| this.open_dialog(cx)))
-            .on_action(cx.listener(|this, action: &OpenRecent, _, cx| {
-                let path = action.path.clone();
-                this.document
-                    .update(cx, |document, cx| document.open(path, cx));
+        root.on_action(cx.listener(|this, _: &Open, window, cx| this.open_dialog(window, cx)))
+            .on_action(cx.listener(|this, action: &OpenRecent, window, cx| {
+                this.open_path(action.path.clone(), window, cx);
             }))
+            .on_action(cx.listener(|this, _: &Quit, window, cx| this.request_close(window, cx)))
+            .on_action(cx.listener(|this, _: &CopyDraft, _, cx| this.copy_lost_draft(cx)))
+            .on_action(cx.listener(|this, _: &Cancel, window, cx| this.escape(window, cx)))
             .on_action(cx.listener(|this, _: &ClearRecent, _, cx| {
                 this.document
                     .update(cx, |document, cx| document.clear_recent(cx));
@@ -30,24 +31,19 @@ impl TodoWindow {
             .on_action(cx.listener(|this, _: &About, window, cx| this.about(window, cx)))
             .on_action(cx.listener(|this, _: &input::Escape, window, cx| this.escape(window, cx)))
             .on_action(cx.listener(|this, _: &UndoChange, _, cx| this.undo(cx)))
-            .on_action(cx.listener(|this, _: &QuickAdd, window, cx| {
-                window.focus(&this.quick_add_input.focus_handle(cx), cx);
-            }))
-            .on_action(cx.listener(|this, _: &FocusQuery, window, cx| {
-                window.focus(&this.query_input.focus_handle(cx), cx);
-            }))
+            .on_action(
+                cx.listener(|this, _: &QuickAdd, window, cx| this.focus_field(false, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &FocusQuery, window, cx| this.focus_field(true, window, cx)),
+            )
             .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| this.step(-1, cx)))
             .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.step(1, cx)))
             .on_action(cx.listener(|this, action: &SelectRow, window, cx| {
-                this.select(action.position, cx);
-                window.focus(&this.list_focus, cx);
-                if action.edit {
-                    this.start_edit(window, cx);
-                }
+                this.select_row(action, window, cx)
             }))
             .on_action(cx.listener(|this, action: &SelectView, window, cx| {
-                this.select_view(action.view.clone(), cx);
-                window.focus(&this.list_focus, cx);
+                this.select_view(action.view.clone(), window, cx)
             }))
             .on_action(cx.listener(|this, _: &ToggleCompletedSection, _, cx| {
                 this.toggle_completed_section(cx)
@@ -56,11 +52,7 @@ impl TodoWindow {
                 cx.listener(|this, _: &ClearSearch, window, cx| this.clear_search(window, cx)),
             )
             .on_action(cx.listener(|this, _: &EditItem, window, cx| this.start_edit(window, cx)))
-            .on_action(cx.listener(|this, _: &ToggleComplete, _, cx| {
-                if let Some(index) = this.list.selected_item() {
-                    this.toggle_complete(index, cx);
-                }
-            }))
+            .on_action(cx.listener(|this, _: &ToggleComplete, _, cx| this.toggle_selected(cx)))
             .on_action(cx.listener(|this, action: &ToggleItem, _, cx| this.toggle_item(action, cx)))
             .on_action(cx.listener(|this, _: &DeleteItem, _, cx| this.delete(cx)))
     }
@@ -99,6 +91,7 @@ impl TodoWindow {
                     editing.line_number,
                     &self.edit_input,
                     editing.error.clone(),
+                    editing.saving.is_some(),
                     cx,
                 )
             }))
@@ -139,14 +132,14 @@ impl TodoWindow {
                         item.line_number,
                         &self.edit_input,
                         editing.error.clone(),
+                        editing.saving.is_some(),
                         cx,
                     ),
                     _ => {
                         let props = RowProps {
                             item,
-                            position,
                             today: self.list.today(),
-                            selected: position == self.list.selected(),
+                            selected: Some(position) == self.list.selected(),
                             list_focused,
                         };
                         todo_row(props, cx)
@@ -159,7 +152,9 @@ impl TodoWindow {
 
 impl Render for TodoWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let root = self.route(layout::root(&self.root_focus, cx), cx);
+        let root = self
+            .route(layout::root(&self.root_focus, cx), cx)
+            .child(layout::top_drag_strip());
         let document = self.document.read(cx);
         let file = document.session().file();
         let counts = file.map(|file| Counts::of(file, self.list.today()));
@@ -176,11 +171,11 @@ impl Render for TodoWindow {
             },
             cx,
         );
-        let notice = self
-            .list
-            .query_error()
-            .or(document.notice())
-            .map(str::to_owned);
+        let notices = [self.list.query_error(), document.notice()]
+            .into_iter()
+            .flatten()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
         if file.is_none() {
             let reason = document.empty_reason().map(str::to_owned);
             let body = empty(
@@ -188,8 +183,13 @@ impl Render for TodoWindow {
                     reason: reason.as_deref(),
                 },
                 cx,
+            )
+            .children(
+                self.lost_draft
+                    .as_deref()
+                    .map(|draft| lost_draft(draft, cx)),
             );
-            let sheet = layout::sheet(None, None, body, notice.as_deref(), cx);
+            let sheet = layout::sheet(None, None, body, &notices, cx);
             return root.child(side).child(sheet);
         }
         let invalid = self.list.query_error().is_some();
@@ -197,7 +197,7 @@ impl Render for TodoWindow {
         let heading = layout::heading(self.list.view().title(), search);
         let add_row = fields::add_row(&self.quick_add_input, window, cx).into_any_element();
         let list = self.render_list(cx);
-        let sheet = layout::sheet(Some(heading), Some(add_row), list, notice.as_deref(), cx);
+        let sheet = layout::sheet(Some(heading), Some(add_row), list, &notices, cx);
         root.child(side).child(sheet)
     }
 }

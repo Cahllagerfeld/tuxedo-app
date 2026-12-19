@@ -8,7 +8,7 @@ use std::time::Duration;
 use gpui_kit::*;
 use tuxedo_core::{CoreError, Observed, TodoSession, TodoWriteRequest};
 
-use crate::jobs::{Accepted, Job, Jobs, Origin, WriteDone};
+use crate::jobs::{self, Accepted, Job, Jobs, Origin, WriteDone};
 use crate::recent::RecentFiles;
 use crate::watcher::FileWatcher;
 
@@ -43,6 +43,11 @@ pub struct Document {
     /// Why no file is open, when one failed to open or became unreadable.
     empty_reason: Option<String>,
     notice: Option<String>,
+    /// The window is closing: no new writes.
+    closing: bool,
+    /// The Recent files list changed since its last save started.
+    recent_dirty: bool,
+    recent_saving: bool,
 }
 
 impl EventEmitter<DocumentEvent> for Document {}
@@ -57,6 +62,9 @@ impl Document {
             watcher: None,
             empty_reason: None,
             notice: None,
+            closing: false,
+            recent_dirty: false,
+            recent_saving: false,
         }
     }
 
@@ -88,23 +96,45 @@ impl Document {
     /// Queues an observation of the open file, unless one is already waiting.
     pub fn observe(&mut self, cx: &mut Context<Self>) {
         if !self.jobs.has_observe() {
-            let job = Job::Observe {
-                confirming_absence: false,
-            };
-            self.run(job, cx);
+            self.run(Job::Observe { confirming: None }, cx);
         }
     }
 
-    /// Prepares a write against the session and queues it, or returns why it was refused.
+    /// Prepares a write against the session and queues it, or returns why it was refused. While
+    /// a file is being opened or reread, or the window closes, writes are refused.
     pub fn command(
         &mut self,
         origin: Origin,
         cx: &mut Context<Self>,
         prepare: impl FnOnce(&TodoSession) -> Result<TodoWriteRequest, CoreError>,
     ) -> Result<(), String> {
+        if self.closing {
+            return Err("Closing…".into());
+        }
+        if self.jobs.opening() {
+            return Err("Opening…".into());
+        }
         let request = prepare(&self.session).map_err(|error| error.to_string())?;
-        self.run(Job::Write(request, origin), cx);
+        let at = jobs::at(&self.session).ok_or("No Todo file is open.")?;
+        self.run(
+            Job::Write {
+                request,
+                origin,
+                at,
+            },
+            cx,
+        );
         Ok(())
+    }
+
+    /// Stops (or resumes) accepting writes, while the window waits to close.
+    pub fn set_closing(&mut self, closing: bool) {
+        self.closing = closing;
+    }
+
+    /// Whether a submitted write or a Recent files save has not settled yet.
+    pub fn busy(&self) -> bool {
+        self.jobs.writing() || self.recent_dirty || self.recent_saving
     }
 
     pub fn clear_recent(&mut self, cx: &mut Context<Self>) {
@@ -153,15 +183,12 @@ impl Document {
                 self.notice = Some("File updated elsewhere.".into());
             }
             Accepted::Observed(Observed::Missing) => {
+                // Confirms this absence of this file only; the job is dropped if either moved on.
+                let confirming = jobs::at(&self.session);
                 cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(DEBOUNCE).await;
-                    this.update(cx, |this, cx| {
-                        let job = Job::Observe {
-                            confirming_absence: true,
-                        };
-                        this.run(job, cx);
-                    })
-                    .ok();
+                    this.update(cx, |this, cx| this.run(Job::Observe { confirming }, cx))
+                        .ok();
                 })
                 .detach();
             }
@@ -202,17 +229,36 @@ impl Document {
             }
         });
         self.watcher = Some((watcher, task));
+        // A change between the read and the watcher's start would otherwise go unseen.
+        self.observe(cx);
     }
 
     fn recent_changed(&mut self, cx: &mut Context<Self>) {
         cx.set_menus(crate::actions::menus(&self.recent));
-        if let Some(store) = self.options.recent_store.clone() {
-            let recent = self.recent.clone();
-            cx.background_spawn(async move {
-                // Losing the Recent files list is harmless.
-                let _ = recent.save(&store);
-            })
-            .detach();
+        self.recent_dirty = self.options.recent_store.is_some();
+        self.save_recent(cx);
+    }
+
+    /// Saves the latest Recent files list, one save at a time.
+    fn save_recent(&mut self, cx: &mut Context<Self>) {
+        let Some(store) = self.options.recent_store.clone() else {
+            return;
+        };
+        if self.recent_saving || !self.recent_dirty {
+            return;
         }
+        (self.recent_dirty, self.recent_saving) = (false, true);
+        let recent = self.recent.clone();
+        // Losing the Recent files list is harmless.
+        let save = cx.background_spawn(async move { recent.save(&store).ok() });
+        cx.spawn(async move |this, cx| {
+            save.await;
+            this.update(cx, |this, cx| {
+                this.recent_saving = false;
+                this.save_recent(cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 }

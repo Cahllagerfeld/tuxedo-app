@@ -51,6 +51,7 @@ const SMALL_TEXT: Pixels = px(12.);
 pub fn window(root: Stateful<Div>, cx: &App) -> Stateful<Div> {
     let p = palette(cx);
     root.size_full()
+        .relative()
         .flex()
         .bg(p.frame)
         .text_color(p.ink)
@@ -69,6 +70,40 @@ pub fn sidebar() -> Div {
 
 pub fn title_strip() -> Div {
     div().h(TITLE_STRIP).w_full().flex_none()
+}
+
+/// The strip along the top of the frame and the sheet, clear of the title and search field,
+/// that moves the window.
+pub fn top_strip() -> Div {
+    div()
+        .absolute()
+        .top_0()
+        .left(SIDEBAR_WIDTH)
+        .right_0()
+        .h(INSET + px(24.))
+}
+
+/// The box holding a draft that could not be saved because the file became unreadable.
+pub fn lost_draft(cx: &App) -> Div {
+    let p = palette(cx);
+    v_flex()
+        .items_start()
+        .gap_2()
+        .mt(px(16.))
+        .p(px(12.))
+        .max_w(px(520.))
+        .rounded(px(8.))
+        .border_1()
+        .border_color(p.edge)
+        .text_size(DETAIL_TEXT)
+        .text_color(p.muted)
+}
+
+pub fn lost_draft_text(cx: &App) -> Div {
+    div()
+        .font_family(mono_font(cx))
+        .text_size(MONO_SIZE)
+        .text_color(palette(cx).ink)
 }
 
 /// The file switcher at the top of the sidebar.

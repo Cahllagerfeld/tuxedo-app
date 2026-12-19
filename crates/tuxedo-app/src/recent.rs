@@ -31,13 +31,16 @@ impl RecentFiles {
         recent
     }
 
-    /// Writes the list to `store`, creating its folder.
+    /// Writes the list to `store`, creating its folder. The list is written beside it and
+    /// renamed over it, so a reader never sees half a list.
     pub fn save(&self, store: &Path) -> std::io::Result<()> {
         if let Some(dir) = store.parent() {
             std::fs::create_dir_all(dir)?;
         }
         let json = serde_json::to_vec_pretty(&self.paths).map_err(std::io::Error::other)?;
-        std::fs::write(store, json)
+        let temporary = store.with_extension("json.tmp");
+        std::fs::write(&temporary, json)?;
+        std::fs::rename(&temporary, store)
     }
 
     pub fn paths(&self) -> &[PathBuf] {

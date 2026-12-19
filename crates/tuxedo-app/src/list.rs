@@ -19,16 +19,18 @@ pub fn index_of(file: &TodoFile, line_number: u32, raw: &str) -> Option<usize> {
         .position(|item| item.line_number == line_number && item.raw == raw)
 }
 
-/// The row whose raw line is being edited.
+/// The row whose raw line is being edited: its draft ends only with Enter (saved) or Escape.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Editing {
     pub line_number: u32,
     /// The line as it was when editing started.
     pub raw: String,
+    /// The text the editor showed when editing started; saving it unchanged writes nothing.
+    pub loaded: String,
     /// Why the last save was refused.
     pub error: Option<String>,
-    /// A save is running; the edit stays open until it lands.
-    pub saving: bool,
+    /// The running save's submission number. The editor is read-only until it settles.
+    pub saving: Option<u64>,
 }
 
 /// One line of the list: a Todo item, or the header of the Completed section.
@@ -49,8 +51,13 @@ pub struct ListState {
     expanded: bool,
     rows: Vec<Row>,
     today: TodoDate,
-    /// Position in `rows`; always an item while there is one.
-    selected: usize,
+    /// The selected item by identity (line number and raw line), so a reload never moves the
+    /// selection onto another item.
+    selected: Option<(u32, String)>,
+    /// Where the selected item is in `rows`.
+    position: Option<usize>,
+    /// The next refresh selects the first item (a new file or view).
+    select_first: bool,
     pub editing: Option<Editing>,
 }
 
@@ -64,7 +71,9 @@ impl Default for ListState {
             expanded: false,
             rows: Vec::new(),
             today: today(),
-            selected: 0,
+            selected: None,
+            position: None,
+            select_first: true,
             editing: None,
         };
         list.set_query("");
@@ -81,8 +90,9 @@ impl ListState {
         &self.view
     }
 
-    pub fn selected(&self) -> usize {
-        self.selected
+    /// Where the selected item is in the rows.
+    pub fn selected(&self) -> Option<usize> {
+        self.position
     }
 
     pub fn today(&self) -> TodoDate {
@@ -118,19 +128,19 @@ impl ListState {
         }
     }
 
+    /// Shows `view`. The caller ends any edit first.
     pub fn set_view(&mut self, view: View) {
         self.view = view;
         self.expanded = false;
-        self.selected = 0;
-        self.editing = None;
+        self.select_first = true;
     }
 
     pub fn toggle_completed(&mut self) {
         self.expanded = !self.expanded;
     }
 
-    /// Refilters after the file, the view, the Query or the date changed. The selection keeps
-    /// its position, moved to the nearest item.
+    /// Refilters after the file, the view, the Query or the date changed. The selection stays on
+    /// its item, or is cleared when the item is gone or filtered out.
     pub fn refresh(&mut self, file: Option<&TodoFile>, today: TodoDate) {
         self.today = today;
         self.rows.clear();
@@ -154,77 +164,96 @@ impl ListState {
                 }
             }
         }
-        self.clamp_selection();
+        if std::mem::take(&mut self.select_first) {
+            self.position = None;
+            self.step(1, file);
+        } else {
+            self.locate(file);
+        }
     }
 
-    /// Starts over for another file (or none).
+    /// Starts over for another file (or none): the Inbox, no Query, no selection, no edit.
     pub fn reset(&mut self) {
-        self.selected = 0;
-        self.editing = None;
+        self.view = View::Inbox;
+        self.set_query("");
         self.expanded = false;
+        self.selected = None;
+        self.select_first = true;
+        self.editing = None;
+    }
+
+    /// Finds the selected item's row again, or clears the selection.
+    fn locate(&mut self, file: Option<&TodoFile>) {
+        let index = file
+            .zip(self.selected.as_ref())
+            .and_then(|(file, (line, raw))| index_of(file, *line, raw));
+        self.position =
+            index.and_then(|index| self.rows.iter().position(|row| *row == Row::Item(index)));
+        if self.position.is_none() {
+            self.selected = None;
+        }
     }
 
     /// Selects the item at `position`; `false` when there is none.
-    pub fn select(&mut self, position: usize) -> bool {
-        let exists = matches!(self.rows.get(position), Some(Row::Item(_)));
-        if exists {
-            self.selected = position;
+    pub fn select(&mut self, position: usize, file: Option<&TodoFile>) -> bool {
+        let item = match (self.rows.get(position), file) {
+            (Some(Row::Item(index)), Some(file)) => file.items.get(*index),
+            _ => None,
+        };
+        if let Some(item) = item {
+            self.selected = Some((item.line_number, item.raw.clone()));
+            self.position = Some(position);
         }
-        exists
+        item.is_some()
+    }
+
+    /// Selects the item on `line_number` while it still reads `raw` and the list shows it.
+    pub fn select_line(&mut self, line_number: u32, raw: &str, file: Option<&TodoFile>) -> bool {
+        let index = file.and_then(|file| index_of(file, line_number, raw));
+        let position =
+            index.and_then(|index| self.rows.iter().position(|row| *row == Row::Item(index)));
+        position.is_some_and(|position| self.select(position, file))
     }
 
     /// Moves the selection to the next item up (`-1`) or down (`1`), skipping the Completed
-    /// header.
-    pub fn step(&mut self, direction: isize) {
-        let mut position = self.selected;
+    /// header. Without a selection, selects the first item.
+    pub fn step(&mut self, direction: isize, file: Option<&TodoFile>) {
+        let Some(mut position) = self.position else {
+            let first = (0..self.rows.len()).find(|&position| self.select(position, file));
+            if first.is_none() {
+                self.selected = None;
+            }
+            return;
+        };
         while let Some(next) = position
             .checked_add_signed(direction)
             .filter(|&next| next < self.rows.len())
         {
-            if self.select(next) {
+            if self.select(next, file) {
                 return;
             }
             position = next;
         }
     }
 
-    /// Keeps the selection on an item: the one at its position, else the nearest above, else
-    /// the nearest below.
-    fn clamp_selection(&mut self) {
-        let is_item = |position: usize| matches!(self.rows.get(position), Some(Row::Item(_)));
-        let from = self.selected.min(self.rows.len().saturating_sub(1));
-        self.selected = (0..=from)
-            .rev()
-            .find(|&position| is_item(position))
-            .or_else(|| (from..self.rows.len()).find(|&position| is_item(position)))
-            .unwrap_or(0);
-    }
-
-    /// The index into the open file's items of the selected row.
-    pub fn selected_item(&self) -> Option<usize> {
-        match self.rows.get(self.selected)? {
-            Row::Item(index) => Some(*index),
-            Row::Completed { .. } => None,
-        }
+    /// The index into `file.items` of the selected item, while the list shows it unchanged.
+    pub fn selected_item(&self, file: &TodoFile) -> Option<usize> {
+        let (line, raw) = self.selected.as_ref()?;
+        let index = index_of(file, *line, raw)?;
+        self.rows.contains(&Row::Item(index)).then_some(index)
     }
 
     /// Starts editing the selected row and returns its raw line.
     pub fn start_edit(&mut self, file: &TodoFile) -> Option<String> {
-        let item = &file.items[self.selected_item()?];
+        let item = &file.items[self.selected_item(file)?];
         self.editing = Some(Editing {
             line_number: item.line_number,
             raw: item.raw.clone(),
+            loaded: item.raw.clone(),
             error: None,
-            saving: false,
+            saving: None,
         });
         Some(item.raw.clone())
-    }
-
-    /// Ends editing without saving, unless a save is running.
-    pub fn cancel_edit(&mut self) {
-        if self.editing.as_ref().is_some_and(|editing| !editing.saving) {
-            self.editing = None;
-        }
     }
 
     /// The index into `file.items` of the edited row, while the file still holds its line
@@ -252,7 +281,7 @@ mod tests {
         let mut list = ListState::default();
         let file = read(&path);
         list.refresh(Some(&file), list.today());
-        list.select(1);
+        list.select(1, Some(&file));
         assert_eq!(list.start_edit(&file).as_deref(), Some("b"));
 
         // Another program changes a different line: the edit still has its target.
@@ -285,7 +314,8 @@ mod tests {
         list.set_query("d");
         list.refresh(Some(&file), list.today());
         assert_eq!(list.rows(), [section(1, true), Row::Item(3)]);
-        assert_eq!(list.selected_item(), Some(3));
+        // The selected item ("a") is filtered out: nothing is selected rather than another item.
+        assert_eq!(list.selected_item(&file), None);
 
         list.set_view(View::Completed);
         list.set_query("is:open");

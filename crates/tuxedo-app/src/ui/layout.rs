@@ -18,20 +18,37 @@ pub fn root(focus: &FocusHandle, cx: &App) -> Stateful<Div> {
     )
 }
 
-/// The sheet: `heading` and `add_row` (when a file is open) above `body`, the notice line
-/// below.
+/// The sheet: `heading` and `add_row` (when a file is open) above `body`, the notice lines
+/// below (an invalid Query's reason and the file's notice, each on its own line).
 pub fn sheet(
     heading: Option<AnyElement>,
     add_row: Option<AnyElement>,
     body: impl IntoElement,
-    notice_text: Option<&str>,
+    notices: &[String],
     cx: &App,
 ) -> impl IntoElement {
     style::sheet(cx)
         .children(heading)
         .children(add_row)
         .child(body)
-        .children(notice::notice(notice_text, cx))
+        .children(notices.iter().map(|text| notice::notice(text, cx)))
+}
+
+/// Makes `area` move the window, and zoom it on a double click, like a title bar.
+pub fn draggable(area: Stateful<Div>) -> Stateful<Div> {
+    area.window_control_area(WindowControlArea::Drag)
+        .on_mouse_down(MouseButton::Left, |event, window, _| {
+            if event.click_count == 2 {
+                window.titlebar_double_click();
+            } else {
+                window.start_window_move();
+            }
+        })
+}
+
+/// The top strip above and across the sheet, which moves the window.
+pub fn top_drag_strip() -> impl IntoElement {
+    draggable(style::top_strip().id("top-drag"))
 }
 
 /// The view's title with the search field at the right.

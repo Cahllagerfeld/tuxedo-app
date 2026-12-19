@@ -5,6 +5,6 @@ use gpui_kit::*;
 
 use super::style;
 
-pub fn notice(text: Option<&str>, cx: &App) -> Option<impl IntoElement> {
-    text.map(|text| style::notice(cx).child(text.to_owned()))
+pub fn notice(text: &str, cx: &App) -> impl IntoElement {
+    style::notice(cx).child(text.to_owned())
 }

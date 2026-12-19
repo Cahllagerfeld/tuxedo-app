@@ -14,8 +14,6 @@ use crate::actions::{SelectRow, ToggleCompletedSection, ToggleItem};
 /// What a read-only row needs to know.
 pub struct RowProps<'a> {
     pub item: &'a TodoItem,
-    /// Position in the list.
-    pub position: usize,
     pub today: TodoDate,
     pub selected: bool,
     pub list_focused: bool,
@@ -24,7 +22,7 @@ pub struct RowProps<'a> {
 /// Priority in the margin, checkbox, the description with Projects and Contexts inline, and the
 /// Due date on the right. Metadata and dates are hidden.
 pub fn todo_row(props: RowProps, cx: &App) -> AnyElement {
-    let RowProps { item, position, .. } = props;
+    let item = props.item;
     let p = style::palette(cx);
     let tag = |color| HighlightStyle {
         color: Some(color),
@@ -48,6 +46,10 @@ pub fn todo_row(props: RowProps, cx: &App) -> AnyElement {
         text.push(' ');
     }
     text.truncate(text.trim_end().len());
+    if text.is_empty() {
+        // Only Metadata is left: show the core's description rather than an empty row.
+        text = item.description.clone();
+    }
     if item.completed {
         highlights.clear();
     }
@@ -59,9 +61,14 @@ pub fn todo_row(props: RowProps, cx: &App) -> AnyElement {
         row = style::selected(row, props.list_focused, cx);
     }
     let description = StyledText::new(text).with_highlights(highlights);
+    let (line_number, raw) = (item.line_number, item.raw.clone());
     row.on_click(move |event, window, cx| {
-        let edit = event.click_count() == 2;
-        window.dispatch_action(Box::new(SelectRow { position, edit }), cx);
+        let select = SelectRow {
+            line_number,
+            raw: raw.clone(),
+            edit: event.click_count() == 2,
+        };
+        window.dispatch_action(Box::new(select), cx);
     })
     .child(style::priority(item.priority, cx).children(item.priority.map(String::from)))
     .child(checkbox(item, cx))
@@ -91,16 +98,19 @@ fn checkbox(item: &TodoItem, cx: &App) -> impl IntoElement {
         })
 }
 
-/// The raw todo.txt line being edited, with the reason a save was refused and the ↵ hint.
+/// The raw todo.txt line being edited, with the reason a save was refused and the ↵ hint. It
+/// is read-only while its save runs (`saving`).
 pub fn editor_row(
     completed: bool,
     line_number: u32,
     input: &Entity<InputState>,
     error: Option<String>,
+    saving: bool,
     cx: &App,
 ) -> AnyElement {
     let field = Input::new(input)
         .appearance(false)
+        .readonly(saving)
         .font_family(style::mono_font(cx))
         .text_size(style::MONO_SIZE);
     let row = style::row(("row", line_number as usize), cx);

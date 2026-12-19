@@ -25,6 +25,8 @@ actions!(
         DeleteItem,
         ToggleCompletedSection,
         ClearSearch,
+        Cancel,
+        CopyDraft,
     ]
 );
 
@@ -42,11 +44,12 @@ pub struct OpenRecent {
     pub path: PathBuf,
 }
 
-/// Selects the row at `position` in the list, and edits it when `edit`.
+/// Selects the Todo item on `line_number` while it still reads `raw`, and edits it when `edit`.
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = tuxedo, no_json)]
 pub struct SelectRow {
-    pub position: usize,
+    pub line_number: u32,
+    pub raw: String,
     pub edit: bool,
 }
 
@@ -68,6 +71,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-n", QuickAdd, None),
         KeyBinding::new("cmd-f", FocusQuery, None),
+        // Text fields bind Escape themselves and pass it on; this covers everything else.
+        KeyBinding::new("escape", Cancel, None),
         KeyBinding::new("cmd-z", UndoChange, list),
         KeyBinding::new("up", SelectPrevious, list),
         KeyBinding::new("down", SelectNext, list),

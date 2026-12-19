@@ -1,13 +1,14 @@
 //! The Tuxedo window. It owns the [`Document`], the [`ListState`] and the text fields, routes
-//! actions and field events to them, and hands the views what they render.
+//! actions and field events to them, and hands the views what they render. Editing, writes and
+//! closing live in the submodules.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
-use tuxedo_core::{CoreError, TodoLine};
 
-use crate::actions::ToggleItem;
+use crate::actions::SelectRow;
 use crate::document::{Document, DocumentEvent, Options};
 use crate::jobs::{Origin, WriteDone};
 use crate::list::{self, ListState};
@@ -15,7 +16,8 @@ use crate::recent::RecentFiles;
 use crate::ui::{fields, style};
 use crate::views::View;
 
-const EDITED_LINE_CHANGED: &str = "This Todo item changed on disk. Press Escape to see it.";
+/// How often the window checks whether the date changed (midnight, or a wake from sleep).
+const DATE_CHECK: Duration = Duration::from_secs(60);
 
 pub struct TodoWindow {
     document: Entity<Document>,
@@ -26,6 +28,17 @@ pub struct TodoWindow {
     root_focus: FocusHandle,
     list_focus: FocusHandle,
     scroll: UniformListScrollHandle,
+    /// The last edit submission's number; a save's result applies only to its own draft.
+    submissions: u64,
+    /// The draft that was open when the file became unreadable, kept for copying.
+    lost_draft: Option<String>,
+    /// Waiting for writes to settle before the window closes.
+    closing: bool,
+    /// A write failed while closing; the window stays open to show it.
+    close_failed: bool,
+    /// Every write settled; the window may close.
+    may_close: bool,
+    _date_check: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -55,15 +68,31 @@ impl TodoWindow {
                     this.quick_add(cx);
                 }
             }),
-            cx.subscribe_in(&edit_input, window, |this, _, event, _, cx| {
+            cx.subscribe_in(&edit_input, window, |this, _, event, window, cx| {
                 if let InputEvent::PressEnter { .. } = event {
-                    this.save_edit(cx);
+                    this.save_edit(window, cx);
                 }
             }),
             cx.observe_window_appearance(window, |_, window, cx| {
                 style::sync_theme(Some(window), cx);
             }),
         ];
+        let this = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |this, cx| this.should_close(window, cx))
+                .unwrap_or(true)
+        });
+        let date_check = cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(DATE_CHECK).await;
+            let checked = this.update(cx, |this, cx| {
+                if list::today() != this.list.today() {
+                    this.refresh(cx);
+                }
+            });
+            if checked.is_err() {
+                break;
+            }
+        });
         let root_focus = cx.focus_handle();
         window.focus(&root_focus, cx);
         if let Some(path) = path {
@@ -78,6 +107,12 @@ impl TodoWindow {
             root_focus,
             list_focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
+            submissions: 0,
+            lost_draft: None,
+            closing: false,
+            close_failed: false,
+            may_close: false,
+            _date_check: date_check,
             _subscriptions: subscriptions,
         }
     }
@@ -91,13 +126,17 @@ impl TodoWindow {
     ) {
         match event {
             DocumentEvent::Opened(path) => {
-                self.list.reset();
+                self.start_over(window, cx);
+                self.lost_draft = None;
                 let name = path.file_name().unwrap_or(path.as_os_str());
                 window.set_window_title(&name.to_string_lossy());
                 window.focus(&self.list_focus, cx);
             }
             DocumentEvent::Closed => {
-                self.list.reset();
+                if self.draft_is_dirty(cx) {
+                    self.lost_draft = Some(self.typed(cx));
+                }
+                self.start_over(window, cx);
                 window.set_window_title("Tuxedo");
                 window.focus(&self.root_focus, cx);
             }
@@ -107,22 +146,27 @@ impl TodoWindow {
         self.refresh(cx);
     }
 
+    /// Another file (or none): the Inbox without a Query, selection, scroll, Quick add text or
+    /// edit.
+    fn start_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.list.reset();
+        for input in [&self.query_input, &self.quick_add_input, &self.edit_input] {
+            input.update(cx, |input, cx| {
+                input.set_readonly(false, cx);
+                input.set_value("", window, cx);
+            });
+        }
+        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+    }
+
     /// A write finished: the text it was typed from is no longer needed once it landed.
     fn written(&mut self, done: &WriteDone, window: &mut Window, cx: &mut Context<Self>) {
+        if self.closing && !done.written {
+            self.close_failed = true;
+        }
         let mut notice = done.message.clone();
         match &done.origin {
-            Origin::Edit if done.written => {
-                self.list.editing = None;
-                if self.edit_input.focus_handle(cx).is_focused(window) {
-                    window.focus(&self.list_focus, cx);
-                }
-            }
-            Origin::Edit => {
-                if let Some(editing) = &mut self.list.editing {
-                    editing.saving = false;
-                    editing.error = notice.take();
-                }
-            }
+            Origin::Edit(id) => self.edit_saved(*id, done.written, &mut notice, window, cx),
             Origin::QuickAdd(text) if done.written => {
                 if self.quick_add_input.read(cx).value() == *text {
                     self.quick_add_input
@@ -153,52 +197,62 @@ impl TodoWindow {
             .update(cx, |document, cx| document.set_notice(notice, cx));
     }
 
-    /// Refilters the list after the file or the Query changed.
+    fn has_file(&self, cx: &App) -> bool {
+        self.document.read(cx).session().file().is_some()
+    }
+
+    /// Refilters the list after the file, the Query or the date changed.
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let file = self.document.read(cx).session().file();
         self.list.refresh(file, list::today());
         cx.notify();
     }
 
-    /// Queues a write; a refusal becomes the notice.
-    fn command(
-        &mut self,
-        origin: Origin,
-        cx: &mut Context<Self>,
-        prepare: impl FnOnce(
-            &tuxedo_core::TodoSession,
-        ) -> Result<tuxedo_core::TodoWriteRequest, CoreError>,
-    ) {
-        let result = self
-            .document
-            .update(cx, |document, cx| document.command(origin, cx, prepare));
-        if let Err(message) = result {
-            self.set_notice(Some(message), cx);
+    /// Selects a clicked row, unless a draft is open elsewhere.
+    fn select_row(&mut self, action: &SelectRow, window: &mut Window, cx: &mut Context<Self>) {
+        let editing_it = self.list.editing.as_ref().is_some_and(|editing| {
+            editing.line_number == action.line_number && editing.raw == action.raw
+        });
+        if editing_it {
+            window.focus(&self.edit_input.focus_handle(cx), cx);
+            return;
         }
-    }
-
-    fn select(&mut self, position: usize, cx: &mut Context<Self>) {
-        if self.list.select(position) {
+        if self.draft_blocks(window, cx) {
+            return;
+        }
+        let file = self.document.read(cx).session().file();
+        if self.list.select_line(action.line_number, &action.raw, file) {
             self.scroll_to_selection(cx);
+            window.focus(&self.list_focus, cx);
+            if action.edit {
+                self.start_edit(window, cx);
+            }
         }
     }
 
     /// Moves the selection one item up (`-1`) or down (`1`).
     fn step(&mut self, direction: isize, cx: &mut Context<Self>) {
-        self.list.step(direction);
+        let file = self.document.read(cx).session().file();
+        self.list.step(direction, file);
         self.scroll_to_selection(cx);
     }
 
     fn scroll_to_selection(&mut self, cx: &mut Context<Self>) {
-        self.scroll
-            .scroll_to_item(self.list.selected(), ScrollStrategy::Nearest);
+        if let Some(position) = self.list.selected() {
+            self.scroll
+                .scroll_to_item(position, ScrollStrategy::Nearest);
+        }
         cx.notify();
     }
 
-    fn select_view(&mut self, view: View, cx: &mut Context<Self>) {
+    fn select_view(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
+        if self.draft_blocks(window, cx) {
+            return;
+        }
         self.list.set_view(view);
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         self.refresh(cx);
+        window.focus(&self.list_focus, cx);
     }
 
     fn toggle_completed_section(&mut self, cx: &mut Context<Self>) {
@@ -214,129 +268,51 @@ impl TodoWindow {
         window.focus(&self.list_focus, cx);
     }
 
-    fn toggle_complete(&mut self, index: usize, cx: &mut Context<Self>) {
-        let today = list::today();
-        self.command(Origin::Other, cx, |session| {
-            let target = session.target(index).ok_or(CoreError::StaleCommand)?;
-            let completed = !session.file().expect("a target needs a file").items[index].completed;
-            session.prepare_completion(target, completed, today)
-        });
-    }
-
-    fn toggle_item(&mut self, action: &ToggleItem, cx: &mut Context<Self>) {
-        let file = self.document.read(cx).session().file();
-        if let Some(index) =
-            file.and_then(|file| list::index_of(file, action.line_number, &action.raw))
-        {
-            self.toggle_complete(index, cx);
+    /// Focuses Quick add or the search field, which exist only while a file is open.
+    fn focus_field(&mut self, query: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.has_file(cx) {
+            let input = if query {
+                &self.query_input
+            } else {
+                &self.quick_add_input
+            };
+            window.focus(&input.focus_handle(cx), cx);
         }
     }
 
-    fn delete(&mut self, cx: &mut Context<Self>) {
-        let file = self.document.read(cx).session().file();
-        let selected = self.list.selected_item();
-        if let Some((index, file)) = selected.zip(file) {
-            let origin = Origin::Delete(file.items[index].description.clone());
-            self.command(origin, cx, |session| {
-                session.prepare_delete(session.target(index).ok_or(CoreError::StaleCommand)?)
-            });
+    /// Opens `path`, unless a draft would be lost.
+    fn open_path(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.draft_blocks(window, cx) {
+            self.document
+                .update(cx, |document, cx| document.open(path, cx));
         }
     }
 
-    fn undo(&mut self, cx: &mut Context<Self>) {
-        self.command(Origin::Other, cx, |session| session.prepare_undo());
-    }
-
-    fn quick_add(&mut self, cx: &mut Context<Self>) {
-        let text = self.quick_add_input.read(cx).value().to_string();
-        let result = TodoLine::new_item(&text, list::today())
-            .map_err(str::to_owned)
-            .and_then(|line| {
-                self.document.update(cx, |document, cx| {
-                    document.command(Origin::QuickAdd(text), cx, |session| {
-                        session.prepare_create(line)
-                    })
-                })
-            });
-        if let Err(message) = result {
-            self.set_notice(Some(message), cx);
-        }
-    }
-
-    fn start_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(file) = self.document.read(cx).session().file() else {
-            return;
-        };
-        if let Some(raw) = self.list.start_edit(file) {
-            self.edit_input
-                .update(cx, |input, cx| input.set_value(raw, window, cx));
-            window.focus(&self.edit_input.focus_handle(cx), cx);
-            cx.notify();
-        }
-    }
-
-    fn save_edit(&mut self, cx: &mut Context<Self>) {
-        if self
-            .list
-            .editing
-            .as_ref()
-            .is_none_or(|editing| editing.saving)
-        {
+    fn open_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.draft_blocks(window, cx) {
             return;
         }
-        let typed = self.edit_input.read(cx).value().to_string();
-        let file = self.document.read(cx).session().file();
-        let line = match file.and_then(|file| Some((file, self.list.edited_item(file)?))) {
-            Some((file, index)) => TodoLine::edit_of(&typed, &file.items[index])
-                .map(|line| (index, line))
-                .map_err(str::to_owned),
-            None => Err(EDITED_LINE_CHANGED.to_owned()),
-        };
-        let today = list::today();
-        let queued = line.and_then(|(index, line)| {
-            self.document.update(cx, |document, cx| {
-                document.command(Origin::Edit, cx, |session| {
-                    let target = session.target(index).ok_or(CoreError::StaleCommand)?;
-                    session.prepare_edit(target, line, today)
-                })
-            })
-        });
-        let editing = self.list.editing.as_mut().expect("checked above");
-        editing.saving = queued.is_ok();
-        editing.error = queued.err();
-        cx.notify();
-    }
-
-    fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.list.cancel_edit();
-        let has_file = self.document.read(cx).session().file().is_some();
-        let focus = if has_file {
-            &self.list_focus
-        } else {
-            &self.root_focus
-        };
-        window.focus(focus, cx);
-        cx.notify();
-    }
-
-    fn open_dialog(&mut self, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,
             prompt: None,
         });
-        let document = self.document.downgrade();
-        cx.spawn(async move |_, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(mut paths))) = paths.await {
                 if let Some(path) = paths.pop() {
-                    document
-                        .update(cx, |document, cx| document.open(path, cx))
+                    this.update_in(cx, |this, window, cx| this.open_path(path, window, cx))
                         .ok();
                 }
             }
         })
         .detach();
+    }
+
+    fn copy_lost_draft(&mut self, cx: &mut Context<Self>) {
+        if let Some(draft) = &self.lost_draft {
+            cx.write_to_clipboard(ClipboardItem::new_string(draft.clone()));
+        }
     }
 
     fn about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -345,6 +321,9 @@ impl TodoWindow {
     }
 }
 
+mod commands;
+mod editing;
 mod render;
+mod shutdown;
 #[cfg(test)]
 mod tests;

@@ -4,7 +4,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::*;
 
 use super::style;
-use crate::actions::{ClearSearch, Open};
+use crate::actions::{ClearSearch, CopyDraft, Open};
 
 /// Why the sheet has nothing to list.
 pub enum Empty<'a> {
@@ -20,7 +20,7 @@ pub enum Empty<'a> {
     NoMatches,
 }
 
-pub fn empty(state: Empty, cx: &App) -> impl IntoElement {
+pub fn empty(state: Empty, cx: &App) -> Div {
     let frame = style::empty_state(cx);
     match state {
         Empty::NoFile { reason } => frame
@@ -45,4 +45,16 @@ pub fn empty(state: Empty, cx: &App) -> impl IntoElement {
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(ClearSearch), cx)),
         ),
     }
+}
+
+/// The edit that was open when the file became unreadable, so it can still be copied.
+pub fn lost_draft(draft: &str, cx: &App) -> impl IntoElement {
+    style::lost_draft(cx)
+        .child("Your unsaved edit:")
+        .child(style::lost_draft_text(cx).child(draft.to_owned()))
+        .child(
+            style::primary_button("copy-draft", cx)
+                .child("Copy")
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(CopyDraft), cx)),
+        )
 }

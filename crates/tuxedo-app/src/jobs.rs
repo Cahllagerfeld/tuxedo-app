@@ -1,7 +1,8 @@
 //! The serialized I/O pipeline. Every read and write of the Todo file is a [`Job`]; jobs run
 //! strictly one at a time, in order. Each is prepared against the session when it starts (no
 //! I/O), executed in the background, and its [`Outcome`] accepted into the session before the
-//! next one starts. No GPUI here: the document spawns the work and calls back.
+//! next one starts. A write runs only against the file and revision it was prepared for; it is
+//! never retargeted. No GPUI here: the document spawns the work and calls back.
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -11,21 +12,55 @@ use tuxedo_core::{
     TodoWriteStatus,
 };
 
+/// The open file and the session revision a job was prepared for.
+pub type At = (PathBuf, u64);
+
+/// Where `session` is now; `None` in the empty state.
+pub fn at(session: &TodoSession) -> Option<At> {
+    Some((session.file()?.path.clone(), session.revision()))
+}
+
 pub enum Job {
     Open(PathBuf),
     /// Rereads the open file after a write that landed but could not be accepted or confirmed.
     Reread,
+    /// Observes the open file. `confirming` the absence seen at this file and revision: dropped
+    /// when the session has moved on since.
     Observe {
-        confirming_absence: bool,
+        confirming: Option<At>,
     },
-    Write(TodoWriteRequest, Origin),
+    /// A write prepared `at` this file and revision; discarded unless the session is still there.
+    Write {
+        request: TodoWriteRequest,
+        origin: Origin,
+        at: At,
+    },
+}
+
+/// What a job does, for the questions the document asks about the queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Read,
+    Observe,
+    Write,
+}
+
+impl Job {
+    fn kind(&self) -> Kind {
+        match self {
+            Job::Open(_) | Job::Reread => Kind::Read,
+            Job::Observe { .. } => Kind::Observe,
+            Job::Write { .. } => Kind::Write,
+        }
+    }
 }
 
 /// What started a write, so the window knows what to do with the typed text afterwards.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Origin {
     QuickAdd(String),
-    Edit,
+    /// A save of the raw-line editor's draft, by submission number.
+    Edit(u64),
     /// A Deletion of the item with this description.
     Delete(String),
     Other,
@@ -38,10 +73,14 @@ pub enum Outcome {
     },
     Observed(ObserveResult),
     Written(Result<TodoWriteResult, CoreError>, Origin),
+    /// A write whose file or revision was gone by its turn; it never ran.
+    Discarded(Origin),
 }
 
 /// What a refused write says; the session shows the file's current contents.
 const CONFLICT: &str = "File changed elsewhere. Your change wasn't saved.";
+/// What a write that never ran says.
+pub const DISCARDED: &str = "Change discarded because the file changed.";
 
 /// A job's background step. Owns everything it needs.
 pub type Work = Box<dyn FnOnce() -> Outcome + Send>;
@@ -75,7 +114,7 @@ pub struct WriteDone {
 #[derive(Default)]
 pub struct Jobs {
     queue: VecDeque<Job>,
-    running: bool,
+    running: Option<Kind>,
 }
 
 impl Jobs {
@@ -83,21 +122,35 @@ impl Jobs {
         self.queue.push_back(job);
     }
 
+    fn has(&self, kind: Kind) -> bool {
+        self.running == Some(kind) || self.queue.iter().any(|job| job.kind() == kind)
+    }
+
     pub fn has_observe(&self) -> bool {
-        self.queue
-            .iter()
-            .any(|job| matches!(job, Job::Observe { .. }))
+        self.queue.iter().any(|job| job.kind() == Kind::Observe)
+    }
+
+    /// Whether a file is being opened or reread; a write prepared now could be obsolete.
+    pub fn opening(&self) -> bool {
+        self.has(Kind::Read)
+    }
+
+    /// Whether a submitted write has not settled yet.
+    pub fn writing(&self) -> bool {
+        self.has(Kind::Write)
     }
 
     /// Prepares the next job against `session`, unless one is running. Jobs with nothing left
-    /// to do (a reread or observation without an open file) are dropped.
+    /// to do (a reread or observation without an open file, a confirmation for a file or
+    /// revision that is gone) are dropped.
     pub fn start_next(&mut self, session: &TodoSession) -> Option<Work> {
-        if self.running {
+        if self.running.is_some() {
             return None;
         }
         while let Some(job) = self.queue.pop_front() {
+            let kind = job.kind();
             if let Some(work) = prepare(job, session) {
-                self.running = true;
+                self.running = Some(kind);
                 return Some(work);
             }
         }
@@ -106,7 +159,7 @@ impl Jobs {
 
     /// Accepts the running job's outcome into `session`.
     pub fn accept(&mut self, session: &mut TodoSession, outcome: Outcome) -> Accepted {
-        self.running = false;
+        self.running = None;
         match outcome {
             Outcome::Opened { file: Ok(file), .. } => {
                 let path = file.path.clone();
@@ -128,6 +181,11 @@ impl Jobs {
                 }
             }
             Outcome::Observed(result) => Accepted::Observed(session.accept_observed(result)),
+            Outcome::Discarded(origin) => Accepted::Written(WriteDone {
+                origin,
+                written: false,
+                message: Some(DISCARDED.to_owned()),
+            }),
             Outcome::Written(result, origin) => {
                 let accepted = result.and_then(|result| {
                     let notice = result.notice.clone();
@@ -172,14 +230,24 @@ fn prepare(job: Job, session: &TodoSession) -> Option<Work> {
                 reread: true,
             })
         }
-        Job::Observe { confirming_absence } => {
+        Job::Observe { confirming } => {
             let mut request = session.prepare_observe()?;
-            if confirming_absence {
+            if let Some(confirming) = confirming {
+                if at(session)? != confirming {
+                    return None;
+                }
                 request = request.confirming_absence();
             }
             Box::new(move || Outcome::Observed(request.execute()))
         }
-        Job::Write(request, origin) => {
+        Job::Write {
+            request,
+            origin,
+            at: prepared,
+        } => {
+            if at(session) != Some(prepared) {
+                return Some(Box::new(move || Outcome::Discarded(origin)));
+            }
             Box::new(move || Outcome::Written(request.execute(), origin))
         }
     })
@@ -196,44 +264,77 @@ mod tests {
         jobs.accept(session, work())
     }
 
+    fn todo_file(dir: &tempfile::TempDir, name: &str, contents: &str) -> PathBuf {
+        let path = dir.path().join(name);
+        std::fs::write(&path, contents).unwrap();
+        path
+    }
+
+    fn completion(session: &TodoSession, index: usize) -> Job {
+        let today = TodoDate::parse("2026-12-19").unwrap();
+        let target = session.target(index).unwrap();
+        Job::Write {
+            request: session.prepare_completion(target, true, today).unwrap(),
+            origin: Origin::Other,
+            at: at(session).unwrap(),
+        }
+    }
+
+    fn discarded() -> Accepted {
+        Accepted::Written(WriteDone {
+            origin: Origin::Other,
+            written: false,
+            message: Some(DISCARDED.to_owned()),
+        })
+    }
+
     #[test]
-    fn a_write_that_lands_after_the_session_moved_on_counts_and_rereads() {
+    fn a_write_queued_while_another_file_opens_never_runs() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("todo.txt");
-        std::fs::write(&path, "a\nb\n").unwrap();
+        let a = todo_file(&dir, "a.txt", "a\n");
+        let b = todo_file(&dir, "b.txt", "b\n");
+        let (mut jobs, mut session) = (Jobs::default(), TodoSession::new());
+        jobs.push(Job::Open(a.clone()));
+        run_next(&mut jobs, &mut session);
+
+        jobs.push(Job::Open(b.clone()));
+        let open_b = jobs.start_next(&session).unwrap();
+        assert!(jobs.opening());
+        jobs.push(completion(&session, 0));
+        assert!(matches!(
+            jobs.accept(&mut session, open_b()),
+            Accepted::Opened { switched: true, .. }
+        ));
+
+        assert_eq!(run_next(&mut jobs, &mut session), discarded());
+        assert!(!jobs.writing());
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "a\n");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "b\n");
+    }
+
+    #[test]
+    fn of_two_writes_queued_together_the_second_is_discarded_and_undo_survives() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = todo_file(&dir, "todo.txt", "a\nb\n");
         let (mut jobs, mut session) = (Jobs::default(), TodoSession::new());
         jobs.push(Job::Open(path.clone()));
         run_next(&mut jobs, &mut session);
 
-        let today = TodoDate::parse("2026-12-19").unwrap();
-        let target = session.target(0).unwrap();
-        let request = session.prepare_completion(target, true, today).unwrap();
-        jobs.push(Job::Write(request, Origin::Other));
-        let work = jobs.start_next(&session).unwrap();
-        // While the write runs nothing else starts, and the session moves on underneath it.
-        jobs.push(Job::Observe {
-            confirming_absence: false,
-        });
-        assert!(jobs.start_next(&session).is_none());
-        let reopened = session.prepare_open(&path).execute().unwrap();
-        session.accept_open(reopened);
-
-        let accepted = jobs.accept(&mut session, work());
-        assert!(matches!(
-            accepted,
-            Accepted::Written(WriteDone { written: true, .. })
-        ));
+        jobs.push(completion(&session, 0));
+        jobs.push(completion(&session, 1));
+        // An observation waiting behind them runs only after both.
+        jobs.push(Job::Observe { confirming: None });
         assert!(matches!(
             run_next(&mut jobs, &mut session),
-            Accepted::Opened {
-                switched: false,
-                ..
-            }
+            Accepted::Written(WriteDone { written: true, .. })
         ));
-        assert!(session.file().unwrap().items[0].completed);
+        assert_eq!(run_next(&mut jobs, &mut session), discarded());
         assert_eq!(
             run_next(&mut jobs, &mut session),
             Accepted::Observed(Observed::Unchanged)
         );
+        let file = session.file().unwrap();
+        assert!(file.items[0].completed && !file.items[1].completed);
+        assert!(session.can_undo());
     }
 }
