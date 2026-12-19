@@ -126,8 +126,11 @@ impl Jobs {
         self.running == Some(kind) || self.queue.iter().any(|job| job.kind() == kind)
     }
 
+    /// Whether an ordinary observation (not a confirmation of an absence) is waiting.
     pub fn has_observe(&self) -> bool {
-        self.queue.iter().any(|job| job.kind() == Kind::Observe)
+        self.queue
+            .iter()
+            .any(|job| matches!(job, Job::Observe { confirming: None }))
     }
 
     /// Whether a file is being opened or reread; a write prepared now could be obsolete.

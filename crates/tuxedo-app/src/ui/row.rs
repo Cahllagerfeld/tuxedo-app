@@ -14,6 +14,9 @@ use crate::actions::{SelectRow, ToggleCompletedSection, ToggleItem};
 /// What a read-only row needs to know.
 pub struct RowProps<'a> {
     pub item: &'a TodoItem,
+    /// The session revision the row shows. Element ids and actions carry it, so a mouse-down
+    /// that spans a reload cannot complete on a replaced row.
+    pub revision: u64,
     pub today: TodoDate,
     pub selected: bool,
     pub list_focused: bool,
@@ -56,7 +59,9 @@ pub fn todo_row(props: RowProps, cx: &App) -> AnyElement {
     let due = (!item.completed)
         .then(|| due_label(item, props.today))
         .flatten();
-    let mut row = style::row(("row", item.line_number as usize), cx);
+    let revision = props.revision;
+    let id = SharedString::from(format!("row-{revision}-{}", item.line_number));
+    let mut row = style::row(id, cx);
     if props.selected {
         row = style::selected(row, props.list_focused, cx);
     }
@@ -64,6 +69,7 @@ pub fn todo_row(props: RowProps, cx: &App) -> AnyElement {
     let (line_number, raw) = (item.line_number, item.raw.clone());
     row.on_click(move |event, window, cx| {
         let select = SelectRow {
+            revision,
             line_number,
             raw: raw.clone(),
             edit: event.click_count() == 2,
@@ -71,7 +77,7 @@ pub fn todo_row(props: RowProps, cx: &App) -> AnyElement {
         window.dispatch_action(Box::new(select), cx);
     })
     .child(style::priority(item.priority, cx).children(item.priority.map(String::from)))
-    .child(checkbox(item, cx))
+    .child(checkbox(item, revision, cx))
     .child(style::description(item.completed, cx).child(description))
     .children(due.map(|(label, tone)| {
         let icon = match tone {
@@ -86,12 +92,14 @@ pub fn todo_row(props: RowProps, cx: &App) -> AnyElement {
     .into_any_element()
 }
 
-fn checkbox(item: &TodoItem, cx: &App) -> impl IntoElement {
+fn checkbox(item: &TodoItem, revision: u64, cx: &App) -> impl IntoElement {
     let toggle = ToggleItem {
+        revision,
         line_number: item.line_number,
         raw: item.raw.clone(),
     };
-    style::checkbox(("check", item.line_number as usize), item.completed, cx)
+    let id = SharedString::from(format!("check-{revision}-{}", item.line_number));
+    style::checkbox(id, item.completed, cx)
         .on_click(move |_, window, cx| window.dispatch_action(Box::new(toggle.clone()), cx))
         .when(item.completed, |check| {
             check.child(Icon::new(IconName::Check).with_size(style::CHECK_ICON))

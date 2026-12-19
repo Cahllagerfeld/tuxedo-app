@@ -12,18 +12,26 @@ const DEADLINE: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(50);
 
 impl TodoWindow {
-    /// The window's close button: closes at once when nothing is pending.
+    /// The window's close button: closes at once when nothing is pending, never over a typed
+    /// draft.
     pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.may_close || (!self.closing && !self.document.read(cx).busy()) {
+        if self.may_close {
+            return true;
+        }
+        if self.unsubmitted_draft_blocks(window, cx) {
+            return false;
+        }
+        if !self.closing && !self.document.read(cx).busy() {
             return true;
         }
         self.request_close(window, cx);
         false
     }
 
-    /// Closes the window once every submitted write has settled.
+    /// Closes the window (and so quits) once every submitted write has settled. A typed draft
+    /// that was never submitted keeps it open until Enter or Escape.
     pub(super) fn request_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.closing {
+        if self.closing || self.unsubmitted_draft_blocks(window, cx) {
             return;
         }
         (self.closing, self.close_failed) = (true, false);

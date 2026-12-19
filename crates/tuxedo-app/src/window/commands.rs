@@ -42,7 +42,11 @@ impl TodoWindow {
     }
 
     pub(super) fn toggle_item(&mut self, action: &ToggleItem, cx: &mut Context<Self>) {
-        let file = self.document.read(cx).session().file();
+        let session = self.document.read(cx).session();
+        if action.revision != session.revision() {
+            return;
+        }
+        let file = session.file();
         if let Some(index) =
             file.and_then(|file| list::index_of(file, action.line_number, &action.raw))
         {

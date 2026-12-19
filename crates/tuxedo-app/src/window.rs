@@ -5,6 +5,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+pub use app_actions::bind_app_actions;
+
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 
@@ -77,6 +79,7 @@ impl TodoWindow {
                 style::sync_theme(Some(window), cx);
             }),
         ];
+        app_actions::register(window, cx);
         let this = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             this.update(cx, |this, cx| this.should_close(window, cx))
@@ -140,17 +143,18 @@ impl TodoWindow {
                 window.set_window_title("Tuxedo");
                 window.focus(&self.root_focus, cx);
             }
+            DocumentEvent::Reloaded => self.list.clear_selection(),
             DocumentEvent::Changed => {}
             DocumentEvent::Written(done) => self.written(done, window, cx),
         }
         self.refresh(cx);
     }
 
-    /// Another file (or none): the Inbox without a Query, selection, scroll, Quick add text or
-    /// edit.
+    /// Another file (or none): the Inbox without a Query, selection, scroll or edit. Quick add
+    /// text stays: only its successful submission or the person clears it.
     fn start_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.list.reset();
-        for input in [&self.query_input, &self.quick_add_input, &self.edit_input] {
+        for input in [&self.query_input, &self.edit_input] {
             input.update(cx, |input, cx| {
                 input.set_readonly(false, cx);
                 input.set_value("", window, cx);
@@ -161,8 +165,10 @@ impl TodoWindow {
 
     /// A write finished: the text it was typed from is no longer needed once it landed.
     fn written(&mut self, done: &WriteDone, window: &mut Window, cx: &mut Context<Self>) {
-        if self.closing && !done.written {
-            self.close_failed = true;
+        if !done.written {
+            // The file may have changed under the selection.
+            self.list.clear_selection();
+            self.close_failed |= self.closing;
         }
         let mut notice = done.message.clone();
         match &done.origin {
@@ -189,12 +195,15 @@ impl TodoWindow {
             }
             Origin::QuickAdd(_) | Origin::Delete(_) | Origin::Other => {}
         }
-        self.set_notice(notice, cx);
+        // A failure stays visible through reloads and file switches.
+        let kept = !done.written;
+        self.document
+            .update(cx, |document, cx| document.set_notice(notice, kept, cx));
     }
 
     fn set_notice(&mut self, notice: Option<String>, cx: &mut Context<Self>) {
         self.document
-            .update(cx, |document, cx| document.set_notice(notice, cx));
+            .update(cx, |document, cx| document.set_notice(notice, false, cx));
     }
 
     fn has_file(&self, cx: &App) -> bool {
@@ -210,6 +219,9 @@ impl TodoWindow {
 
     /// Selects a clicked row, unless a draft is open elsewhere.
     fn select_row(&mut self, action: &SelectRow, window: &mut Window, cx: &mut Context<Self>) {
+        if action.revision != self.document.read(cx).session().revision() {
+            return;
+        }
         let editing_it = self.list.editing.as_ref().is_some_and(|editing| {
             editing.line_number == action.line_number && editing.raw == action.raw
         });
@@ -321,6 +333,7 @@ impl TodoWindow {
     }
 }
 
+mod app_actions;
 mod commands;
 mod editing;
 mod render;

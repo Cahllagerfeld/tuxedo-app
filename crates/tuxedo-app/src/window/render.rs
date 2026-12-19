@@ -21,9 +21,7 @@ impl TodoWindow {
             .on_action(cx.listener(|this, action: &OpenRecent, window, cx| {
                 this.open_path(action.path.clone(), window, cx);
             }))
-            .on_action(cx.listener(|this, _: &Quit, window, cx| this.request_close(window, cx)))
             .on_action(cx.listener(|this, _: &CopyDraft, _, cx| this.copy_lost_draft(cx)))
-            .on_action(cx.listener(|this, _: &Cancel, window, cx| this.escape(window, cx)))
             .on_action(cx.listener(|this, _: &ClearRecent, _, cx| {
                 this.document
                     .update(cx, |document, cx| document.clear_recent(cx));
@@ -116,6 +114,7 @@ impl TodoWindow {
             return Vec::new();
         };
         let edited = self.list.edited_item(file);
+        let revision = self.document.read(cx).session().revision();
         let list_focused = self.list_focus.is_focused(window);
         range
             .filter_map(|position| {
@@ -138,6 +137,7 @@ impl TodoWindow {
                     _ => {
                         let props = RowProps {
                             item,
+                            revision,
                             today: self.list.today(),
                             selected: Some(position) == self.list.selected(),
                             list_focused,

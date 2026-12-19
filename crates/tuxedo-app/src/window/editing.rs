@@ -43,7 +43,16 @@ impl TodoWindow {
         false
     }
 
+    /// Edits the selected row. With an edit already open, only focuses it: its text, its
+    /// pending save and the lock stay as they are. Refused while a file opens.
     pub(super) fn start_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.list.editing.is_some() {
+            window.focus(&self.edit_input.focus_handle(cx), cx);
+            return;
+        }
+        if self.document.read(cx).opening() {
+            return;
+        }
         let Some(file) = self.document.read(cx).session().file() else {
             return;
         };
@@ -67,7 +76,25 @@ impl TodoWindow {
             editing.loaded = loaded;
         }
         window.focus(&self.edit_input.focus_handle(cx), cx);
-        cx.notify();
+        self.scroll_to_selection(cx);
+    }
+
+    /// With a typed draft that was never submitted, keeps the editor open and focused and says
+    /// how to end it; `true` when it did.
+    pub(super) fn unsubmitted_draft_blocks(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let unsubmitted =
+            self.list.editing.as_ref().is_some_and(|editing| {
+                editing.saving.is_none() && self.typed(cx) != editing.loaded
+            });
+        if unsubmitted {
+            window.focus(&self.edit_input.focus_handle(cx), cx);
+            self.set_notice(Some(DRAFT_HINT.to_owned()), cx);
+        }
+        unsubmitted
     }
 
     /// Closes the editor and returns to the list.

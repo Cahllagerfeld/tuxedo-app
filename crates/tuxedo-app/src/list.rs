@@ -182,6 +182,13 @@ impl ListState {
         self.editing = None;
     }
 
+    /// Forgets the selection, as after another program changed the file: a line with the same
+    /// number and text may be another item.
+    pub fn clear_selection(&mut self) {
+        self.selected = None;
+        self.position = None;
+    }
+
     /// Finds the selected item's row again, or clears the selection.
     fn locate(&mut self, file: Option<&TodoFile>) {
         let index = file

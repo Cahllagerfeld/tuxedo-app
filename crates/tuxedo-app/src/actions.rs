@@ -48,6 +48,8 @@ pub struct OpenRecent {
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = tuxedo, no_json)]
 pub struct SelectRow {
+    /// The session revision the row was drawn at; a click on an older drawing is ignored.
+    pub revision: u64,
     pub line_number: u32,
     pub raw: String,
     pub edit: bool,
@@ -57,6 +59,8 @@ pub struct SelectRow {
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = tuxedo, no_json)]
 pub struct ToggleItem {
+    /// The session revision the row was drawn at; a click on an older drawing is ignored.
+    pub revision: u64,
     pub line_number: u32,
     pub raw: String,
 }

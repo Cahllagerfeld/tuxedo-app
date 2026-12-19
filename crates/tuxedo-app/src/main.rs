@@ -16,7 +16,6 @@ use std::path::PathBuf;
 
 use gpui_kit::*;
 
-use actions::Quit;
 use document::Options;
 use recent::RecentFiles;
 use window::TodoWindow;
@@ -35,7 +34,7 @@ fn main() {
             gpui_kit::init(cx);
             ui::style::sync_theme(None, cx);
             actions::bind_keys(cx);
-            cx.on_action(|_: &Quit, cx| cx.quit());
+            window::bind_app_actions(cx);
             cx.on_window_closed(|cx, _| cx.quit()).detach();
             cx.set_menus(actions::menus(&recent));
             let window_options = WindowOptions {

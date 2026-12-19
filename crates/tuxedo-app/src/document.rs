@@ -28,6 +28,9 @@ pub enum DocumentEvent {
     Opened(PathBuf),
     /// The session entered the empty state.
     Closed,
+    /// The open file was reread because another program changed it (or a write found it
+    /// changed): the window forgets its selection rather than guess where it went.
+    Reloaded,
     /// The open file's contents or the notice changed.
     Changed,
     /// A write finished.
@@ -43,6 +46,12 @@ pub struct Document {
     /// Why no file is open, when one failed to open or became unreadable.
     empty_reason: Option<String>,
     notice: Option<String>,
+    /// The notice reports a failed write; only a person's action replaces it, never a reload or
+    /// a file switch.
+    notice_kept: bool,
+    /// Advances with every observation that found the file, so a pending confirmation of an
+    /// earlier absence is dropped.
+    presence: u64,
     /// The window is closing: no new writes.
     closing: bool,
     /// The Recent files list changed since its last save started.
@@ -62,6 +71,8 @@ impl Document {
             watcher: None,
             empty_reason: None,
             notice: None,
+            notice_kept: false,
+            presence: 0,
             closing: false,
             recent_dirty: false,
             recent_saving: false,
@@ -84,9 +95,23 @@ impl Document {
         self.notice.as_deref()
     }
 
-    pub fn set_notice(&mut self, notice: Option<String>, cx: &mut Context<Self>) {
+    /// Replaces the notice on a person's action; `kept` for a failed write's message.
+    pub fn set_notice(&mut self, notice: Option<String>, kept: bool, cx: &mut Context<Self>) {
+        self.notice_kept = kept && notice.is_some();
         self.notice = notice;
         cx.emit(DocumentEvent::Changed);
+    }
+
+    /// Sets the notice for something that happened by itself, unless a failure is showing.
+    fn auto_notice(&mut self, notice: Option<String>) {
+        if !self.notice_kept {
+            self.notice = notice;
+        }
+    }
+
+    /// Whether a file is being opened or reread.
+    pub fn opening(&self) -> bool {
+        self.jobs.opening()
     }
 
     pub fn open(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -168,27 +193,39 @@ impl Document {
         match accepted {
             Accepted::Opened { path, switched } => {
                 self.empty_reason = None;
+                self.presence += 1;
                 if switched {
-                    self.notice = None;
+                    self.auto_notice(None);
                     self.watch(path.clone(), cx);
                     self.recent.add(path.clone());
                     self.recent_changed(cx);
                     cx.emit(DocumentEvent::Opened(path));
+                } else {
+                    cx.emit(DocumentEvent::Reloaded);
                 }
             }
             Accepted::OpenFailed { reason, closed } if closed => self.closed(reason, cx),
-            Accepted::OpenFailed { reason, .. } => self.notice = Some(reason),
-            Accepted::Observed(Observed::Unchanged | Observed::Stale) => {}
+            Accepted::OpenFailed { reason, .. } => self.auto_notice(Some(reason)),
+            Accepted::Observed(Observed::Stale) => {}
+            Accepted::Observed(Observed::Unchanged) => self.presence += 1,
             Accepted::Observed(Observed::Changed) => {
-                self.notice = Some("File updated elsewhere.".into());
+                self.presence += 1;
+                self.auto_notice(Some("File updated elsewhere.".into()));
+                cx.emit(DocumentEvent::Reloaded);
             }
             Accepted::Observed(Observed::Missing) => {
-                // Confirms this absence of this file only; the job is dropped if either moved on.
+                // Confirms this absence of this file only: dropped if the file, the revision or
+                // its presence moved on meanwhile.
                 let confirming = jobs::at(&self.session);
+                let presence = self.presence;
                 cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(DEBOUNCE).await;
-                    this.update(cx, |this, cx| this.run(Job::Observe { confirming }, cx))
-                        .ok();
+                    this.update(cx, |this, cx| {
+                        if this.presence == presence {
+                            this.run(Job::Observe { confirming }, cx);
+                        }
+                    })
+                    .ok();
                 })
                 .detach();
             }
@@ -201,7 +238,7 @@ impl Document {
     /// The session is in the empty state because of `reason`.
     fn closed(&mut self, reason: String, cx: &mut Context<Self>) {
         self.watcher = None;
-        self.notice = None;
+        self.auto_notice(None);
         self.empty_reason = Some(reason);
         cx.emit(DocumentEvent::Closed);
     }
@@ -215,7 +252,7 @@ impl Document {
         let watcher = match FileWatcher::new(&path, sender) {
             Ok(watcher) => watcher,
             Err(error) => {
-                self.notice = Some(format!("External changes will not show: {error}"));
+                self.auto_notice(Some(format!("External changes will not show: {error}")));
                 return;
             }
         };
@@ -229,8 +266,9 @@ impl Document {
             }
         });
         self.watcher = Some((watcher, task));
-        // A change between the read and the watcher's start would otherwise go unseen.
-        self.observe(cx);
+        // A change between the read and the watcher's start would otherwise go unseen. Always
+        // queued: a waiting job may belong to the previous file.
+        self.run(Job::Observe { confirming: None }, cx);
     }
 
     fn recent_changed(&mut self, cx: &mut Context<Self>) {
