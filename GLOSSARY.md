@@ -72,7 +72,7 @@ A change to the Todo file made by another program. Tuxedo reloads the list when 
 A refused write: before writing, Tuxedo rereads the Todo file, and if what the write depends on changed, it writes nothing and shows the current file.
 
 **Query**:
-The text that filters the list: `+project`, `@context`, `pri:A`, `due:overdue|today|upcoming|none`, `is:open|done|all` and search words, all ANDed. Without an `is:` condition it shows open Todo items.
+The text that filters the list: `+project`, `@context`, `pri:A`, `due:overdue|today|upcoming|none`, `is:open|done|all`, search words and quoted phrases (`"buy milk"` matches literally), all ANDed. Several `+project` or `@context` conditions may be required at once; `pri:`, `due:` and `is:` appear at most once. Without an `is:` condition it shows open Todo items.
 _Avoid_: Filter, search bar
 
 **Recent files**:
