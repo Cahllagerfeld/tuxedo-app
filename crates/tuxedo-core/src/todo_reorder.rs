@@ -1,12 +1,11 @@
-//! Todo-item reordering, with the rules of `reorderTodo` in
-//! `packages/backend/src/todo-operations.ts`: the displayed Todo items move among their own
-//! physical-line positions. Hidden Todo items, blank lines, Skipped lines, and each position's
+//! Todo-item reordering: the displayed Todo items move among their own physical-line
+//! positions. Hidden Todo items, blank lines, Skipped lines, and each position's
 //! line ending (and the file's BOM) stay in place.
 //!
 //! One row moves at a time: [`WorkspaceSession::prepare_reorder`] takes the moved item, the
-//! displayed items' lines in display order, and the displayed position it moves to. Like
-//! Electron's, the command is refused as a conflict when the file differs in any way from the
-//! confirmed contents it was prepared against.
+//! displayed items' lines in display order, and the displayed position it moves to. The
+//! command is refused as a conflict when the file differs in any way from the confirmed
+//! contents it was prepared against.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

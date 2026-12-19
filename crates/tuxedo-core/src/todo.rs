@@ -1,4 +1,4 @@
-//! todo.txt parsing with parity to `packages/backend/src/todo-file.ts`.
+//! todo.txt parsing.
 
 use std::path::{Path, PathBuf};
 

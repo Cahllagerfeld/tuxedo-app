@@ -1,7 +1,4 @@
-//! Design tokens ported from `apps/desktop/src/routes/layout.css`.
-//!
-//! The oklch values there were converted to sRGB hex once (OKLab → linear sRGB → gamma);
-//! the table lives in the slice's `ui-design-notes.md`.
+//! Design tokens. Colors are sRGB hex, converted once from oklch (OKLab → linear sRGB → gamma).
 
 use std::rc::Rc;
 
@@ -166,7 +163,7 @@ impl Palette {
         (hex(if self.dark { dark } else { light }), hex(text))
     }
 
-    /// Priority badge colors (background, foreground) matching `TodoItem.svelte`.
+    /// Priority badge colors (background, foreground).
     pub fn priority(&self, priority: char) -> (Hsla, Hsla) {
         match priority {
             'A' => (hex(self.priority_a_muted), hex(self.priority_a)),

@@ -14,7 +14,7 @@ use crate::command_queue::{Accepted, Outcome, OutcomeKind};
 pub type WorkspaceCommand = WorkspaceChange;
 
 /// A new Workspace for the chosen Todo file, with a fresh UUID and the current time as its
-/// `created_at` (the Electron app's `toISOString` format). Preferences start absent.
+/// `created_at` (UTC, millisecond precision). Preferences start absent.
 pub fn create(name: String, color: WorkspaceColor, todo_file: PathBuf) -> WorkspaceCommand {
     WorkspaceChange::Create {
         workspace: Workspace {

@@ -290,7 +290,7 @@ impl WorkspaceWriteRequest {
     }
 }
 
-/// Validates a catalogue the command is about to persist, reporting the Electron app's issues.
+/// Validates a catalogue the command is about to persist, reporting every broken rule.
 fn checked(path: &Path, catalogue: &Catalogue) -> Result<(), CoreError> {
     validate(catalogue).map_err(|issues| CoreError::InvalidCatalogue {
         path: path.to_path_buf(),
@@ -299,8 +299,8 @@ fn checked(path: &Path, catalogue: &Catalogue) -> Result<(), CoreError> {
 }
 
 /// Resolves the Todo file chosen for `workspace` to its canonical path and loads it. Refuses the
-/// catalogue itself, paths that are not UTF-8, and files with Skipped lines (as Electron's
-/// creation does). Never creates or modifies the file.
+/// catalogue itself, paths that are not UTF-8, and files with Skipped lines (probably not a
+/// todo.txt file). Never creates or modifies the file.
 fn load_chosen(
     catalogue_path: &Path,
     chosen: PathBuf,
@@ -313,7 +313,7 @@ fn load_chosen(
     if canonical.to_str().is_none() {
         return Err(invalid("Choose a Todo file whose path is valid UTF-8."));
     }
-    // macOS file systems are usually case-insensitive, so compare as Electron does.
+    // macOS file systems are usually case-insensitive, so compare case-insensitively.
     let lower = |p: &Path| p.to_string_lossy().to_lowercase();
     if std::fs::canonicalize(catalogue_path).is_ok_and(|c| lower(&c) == lower(&canonical)) {
         return Err(invalid(

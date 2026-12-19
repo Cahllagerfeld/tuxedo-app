@@ -1,5 +1,5 @@
 //! App shell: window frame, title bar (with the Active-workspace indicator), the content card, and the Workspace
-//! sidebar's slot and slide. Mirrors `routes/+layout.svelte`; read-only.
+//! sidebar's slot and slide. Read-only.
 //!
 //! Feature areas render through their own modules:
 //! - [`sidebar`]: Workspaces list and Overview (the completion-view selector).
@@ -32,7 +32,7 @@ use list_view::ListView;
 use sidebar::WorkspaceSidebar;
 
 const TOOLBAR_HEIGHT: f32 = 40.;
-/// The sidebar's open/close slide (Electron's `duration-200 ease-linear`).
+/// The sidebar's open/close slide (linear).
 const SIDEBAR_TRANSITION: Duration = Duration::from_millis(200);
 /// The content card's radius (`rounded-xl`).
 const CARD_RADIUS: f32 = 14.;
@@ -699,8 +699,8 @@ impl TuxedoApp {
 
     /// The sidebar's layout slot animates `width` while the sidebar keeps its full width,
     /// pinned to the slot's right edge, so it slides out to the left under the clip instead of
-    /// being squeezed. While closing or closed an occluding overlay makes it inert, like
-    /// Electron's `inert`: no clicks, hover, or scrolling.
+    /// being squeezed. While closing or closed an occluding overlay makes it inert: no clicks,
+    /// hover, or scrolling.
     fn render_sidebar_slot(&self, width: f32, p: &Palette, cx: &Context<Self>) -> impl IntoElement {
         div()
             .id("workspace-sidebar-slot")

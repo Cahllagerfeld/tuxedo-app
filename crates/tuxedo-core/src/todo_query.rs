@@ -1,6 +1,5 @@
 //! Read-only projections of a Todo file for the List view: Facets, filtering and text search,
-//! Due-date sorting, and Due-date grouping. Parity with `todo-filter.svelte.ts`,
-//! `todo-filter-facets.ts`, `todo-due.ts`, and `todo-threshold.ts`.
+//! Due-date sorting, and Due-date grouping.
 //!
 //! Every index addresses `TodoFile::items`, never a physical line. The text query lives in
 //! `todo_query::parse`.
@@ -163,7 +162,7 @@ pub fn todo_facets(
     }
 }
 
-/// Facet counts in first-encounter order, like the Electron app's insertion-ordered `Map`.
+/// Facet counts in first-encounter order, so values the collation deems equal stay stable.
 #[derive(Default)]
 struct Counts {
     values: Vec<FacetValue>,
@@ -279,8 +278,8 @@ impl TodoFilters {
     }
 
     /// The Projects, Contexts, and Priority this query asks for that `facets` (which must be
-    /// this completion view's) do not offer. The query keeps them, as the Electron app keeps
-    /// a saved view's absent selections, so they match nothing until the data offers them.
+    /// this completion view's) do not offer. The query keeps them, so they match nothing until
+    /// the data offers them.
     pub fn absent(&self, facets: &Facets) -> AbsentSelections {
         let missing = |wanted: &[String], offered: &[FacetValue]| {
             wanted

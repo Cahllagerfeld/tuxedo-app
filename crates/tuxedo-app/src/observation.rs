@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 use notify::{EventKind, RecursiveMode, Watcher};
 
-/// How long signals must be quiet before the file is read, as in the Electron app.
+/// How long signals must be quiet before the file is read, so one save that arrives as
+/// several events is read once.
 pub const DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// An active watch: its change signals, and the guard that ends the watch when dropped.

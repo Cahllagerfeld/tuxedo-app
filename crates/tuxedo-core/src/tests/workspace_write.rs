@@ -85,7 +85,7 @@ fn workspace_commands_persist_and_select_without_touching_todo_files() {
     assert_eq!(selected_id(&session), Some(ID_C));
     assert_eq!(session.selected().unwrap().file.items[0].raw, "Task C");
 
-    // Preferences (set elsewhere, as Electron does) survive every update below.
+    // Preferences (set by their own commands) survive every update below.
     let mut with_preferences = session.catalogue().clone();
     with_preferences.workspaces[2].sort_order = Some(TodoSortOrder::Due);
     with_preferences.workspaces[2].show_deferred = Some(true);

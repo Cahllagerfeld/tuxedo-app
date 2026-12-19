@@ -1,5 +1,4 @@
-//! Todo-file commands against real temporary files, porting the focused parity cases of
-//! `apps/desktop/electron/session-tests/{completion,recurrence,undo}.spec.ts`.
+//! Todo-file commands (completion, recurrence, Undo) against real temporary files.
 
 use std::fs;
 use std::path::PathBuf;

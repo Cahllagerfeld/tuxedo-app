@@ -1,5 +1,4 @@
-//! Todo-item reordering against real temporary files, porting the reorder cases of
-//! `packages/backend/src/todo-mutations.spec.ts`.
+//! Todo-item reordering against real temporary files.
 
 use std::fs;
 use std::path::PathBuf;
@@ -94,8 +93,8 @@ impl Fixture {
 fn displayed_items_move_among_their_positions_and_undo_restores_the_file() {
     // (initial, displayed lines, moved line, to, expected)
     let cases: &[(&str, &[u32], u32, usize, &str)] = &[
-        // The TS parity case: the hidden item, the blank and the Skipped line stay, and each
-        // position keeps its line ending.
+        // The hidden item, the blank and the Skipped line stay, and each position keeps its
+        // line ending.
         (
             "First\r\n\n2026-13-01 Invalid\nx Hidden\r\nLast",
             &[1, 5],

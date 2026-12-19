@@ -1,5 +1,5 @@
-//! Atomic file replacement shared by Todo-file and catalogue writes, matching
-//! `packages/backend/src/atomic-write.ts` plus a parent-directory sync after the rename.
+//! Atomic file replacement shared by Todo-file and catalogue writes: an adjacent temporary
+//! file is written and synced, renamed over the target, and the parent directory is synced.
 //! `tempfile` owns the exclusive adjacent temporary file and removes it (and only it) if the
 //! replacement fails before the rename, including on panic.
 

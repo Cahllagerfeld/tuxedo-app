@@ -15,8 +15,8 @@ use tuxedo_core::{
     TodoFilters, TodoItem, TodoSortOrder, WorkspaceSnapshot, COMPLETION_VALUES, DUE_VALUES,
 };
 
-/// Root-locale collation, as the Electron app's `String.prototype.localeCompare` applies it
-/// to Facet values: accents and case are secondary and tertiary differences, lowercase first.
+/// Root-locale collation for Facet values: accents and case are secondary and tertiary
+/// differences, lowercase first.
 static COLLATOR: LazyLock<CollatorBorrowed<'static>> = LazyLock::new(|| {
     Collator::try_new(Default::default(), CollatorOptions::default())
         .expect("compiled root collation data is always available")
@@ -391,7 +391,7 @@ mod tests {
     }
 
     #[test]
-    fn facets_follow_the_electron_locale_order_without_merging_case_or_accents() {
+    fn facets_follow_locale_order_without_merging_case_or_accents() {
         let work = snapshot(
             "work",
             "Task +zebra +Éclair +eclair +Apple +apple +Zebra +éclair +banana\n",
@@ -405,7 +405,6 @@ mod tests {
             .iter()
             .map(|f| f.value.as_str())
             .collect();
-        // `["zebra","Éclair",…].sort((a, b) => a.localeCompare(b))` in Electron.
         assert_eq!(
             values,
             ["apple", "Apple", "banana", "eclair", "éclair", "Éclair", "zebra", "Zebra"]

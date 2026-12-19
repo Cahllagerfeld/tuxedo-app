@@ -1,6 +1,5 @@
 //! Todo-item creation and editing as typed todo.txt lines: validation tables, and creation,
-//! editing and Undo against real files, porting the focused cases of
-//! `apps/desktop/electron/session-tests/{create-todo,edit-todo,undo,recurrence}.spec.ts`.
+//! editing and Undo against real files.
 
 use std::fs;
 use std::path::PathBuf;

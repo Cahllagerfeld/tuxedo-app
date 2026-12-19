@@ -354,8 +354,8 @@ impl ListView {
         }
     }
 
-    /// Whether the List shows Todo-file order, the only order rows can move in (as in
-    /// Electron): sorted by File and not grouped.
+    /// Whether the List shows Todo-file order, the only order rows can move in: sorted by File
+    /// and not grouped.
     pub(super) fn file_order(&self, selected: &WorkspaceSnapshot) -> bool {
         self.projection.sort(selected) == TodoSortOrder::File && !self.projection.grouped()
     }

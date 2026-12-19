@@ -27,8 +27,7 @@ use crate::session::{self, Restored};
 use crate::todo_commands;
 use crate::workspace_commands;
 
-/// How long Quit waits for admitted commands before exiting with a failure status (as in the
-/// Electron app).
+/// How long Quit waits for admitted commands before exiting with a failure status.
 const QUIT_DEADLINE: Duration = Duration::from_secs(10);
 
 pub enum SessionState {

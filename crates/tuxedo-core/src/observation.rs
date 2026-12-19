@@ -13,7 +13,7 @@ use std::path::Path;
 
 use crate::{parse_todo_text, CoreError, TodoFile, Workspace, WorkspaceSession, WorkspaceSnapshot};
 
-/// The info notice for a refreshed Todo file whose parsed contents changed (Electron wording).
+/// The info notice for a refreshed Todo file whose parsed contents changed.
 pub const TODO_FILE_RELOADED: &str = "Todo file reloaded";
 
 /// A pending read of the selected Todo file. Owns everything the background step needs.

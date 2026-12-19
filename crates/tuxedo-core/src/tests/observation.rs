@@ -1,6 +1,4 @@
-//! Todo-file observation acceptance against real temporary files, porting the session cases of
-//! `packages/backend/src/observation-acceptance.spec.ts` and the notice rule of
-//! `apps/desktop/src/lib/app/workspace-navigation.svelte.ts`.
+//! Todo-file observation acceptance against real temporary files, and its notice rule.
 
 use std::fs;
 

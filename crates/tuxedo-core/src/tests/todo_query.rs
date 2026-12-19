@@ -74,7 +74,7 @@ fn facets_keep_exact_values_count_once_per_item_and_follow_the_completion_view()
     let reversed = todo_facets(&file, CompletionView::All, |a, b| collate(b, a));
     assert_eq!(reversed.projects[0].value, "Work");
 
-    // Values the collation deems equal keep their first-encounter order, as in Electron.
+    // Values the collation deems equal keep their first-encounter order.
     let equal = todo_facets(&file, CompletionView::All, |_, _| Ordering::Equal);
     assert_eq!(
         values(&equal.projects),

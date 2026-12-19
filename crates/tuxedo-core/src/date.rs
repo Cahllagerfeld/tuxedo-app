@@ -11,8 +11,8 @@ pub(crate) fn is_date_shaped(value: &str) -> bool {
             .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
-/// A valid proleptic-Gregorian `YYYY-MM-DD` date, matching the contracts' `TodoDate`
-/// (years 0000–9999). Ordering is chronological.
+/// A valid proleptic-Gregorian `YYYY-MM-DD` date (years 0000–9999). Ordering is
+/// chronological.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TodoDate([u8; 10]);
 

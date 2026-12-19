@@ -1,5 +1,4 @@
-//! Todo item deletion against real temporary files, porting the focused parity cases of
-//! `apps/desktop/electron/session-tests/{deletion,bulk-deletion}.spec.ts`.
+//! Todo item deletion, single and bulk, against real temporary files.
 
 use std::fs;
 use std::path::PathBuf;

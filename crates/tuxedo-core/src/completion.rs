@@ -1,5 +1,4 @@
-//! Completing and reopening one Todo item's line, with parity to
-//! `packages/backend/src/complete-todo.ts`. Pure string transformations.
+//! Completing and reopening one Todo item's line. Pure string transformations.
 
 use crate::{TodoDate, TodoItem};
 

@@ -1,6 +1,4 @@
-//! Todo-item creation and editing as todo.txt lines, with the rules of
-//! `packages/backend/src/create-todo.ts` and `editTodo` in `todo-operations.ts` that still apply
-//! to a typed line.
+//! Todo-item creation and editing as typed todo.txt lines.
 //!
 //! A Todo item is a line of text: quick add appends a typed line and in-place editing replaces
 //! one. [`TodoLine::new_item`] and [`TodoLine::edit_of`] validate the typed text; only a
@@ -61,8 +59,8 @@ fn parse_item(raw: &str) -> Result<TodoItem, &'static str> {
 
 impl TodoLine {
     /// A new Todo item typed as `typed`. Without a Creation date it gets `today`'s where the
-    /// parser reads one (after `x`, the Completion date, and the Priority), as Electron's
-    /// creation does; nothing else is rewritten. A completed item needs its Completion date.
+    /// parser reads one (after `x`, the Completion date, and the Priority); nothing else is
+    /// rewritten. A completed item needs its Completion date.
     pub fn new_item(typed: &str, today: TodoDate) -> Result<Self, &'static str> {
         let line = typed_line(typed)?;
         let item = parse_item(line)?;

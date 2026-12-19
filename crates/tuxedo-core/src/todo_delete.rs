@@ -1,7 +1,7 @@
-//! Todo item deletion with parity to `packages/backend/src/delete-todo.ts`: a set of physical
-//! lines is removed in one write, each with its own line ending, and every other byte stays.
-//! A leading BOM is the file's, so it stays even when line 1 (or every line) is deleted. As in
-//! TS, deleting an unterminated final line leaves the previous line's ending in place.
+//! Todo item deletion: a set of physical lines is removed in one write, each with its own line
+//! ending, and every other byte stays. A leading BOM is the file's, so it stays even when
+//! line 1 (or every line) is deleted. Deleting an unterminated final line leaves the previous
+//! line's ending in place, so no remaining line's bytes change.
 
 use std::collections::HashSet;
 use std::path::Path;
