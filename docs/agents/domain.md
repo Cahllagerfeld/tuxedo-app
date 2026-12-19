@@ -18,8 +18,10 @@ Single-context repo (this repo):
 /
 ├── GLOSSARY.md
 ├── docs/adr/
-│   └── 0001-build-tuxedo-as-a-native-rust-gpui-app.md
-├── crates/tuxedo-core/        ← domain: todo.txt parsing, Workspace catalogue and session, writes
+│   ├── 0001-native-rust-gpui-app.md
+│   ├── 0002-todo-file-is-the-source-of-truth.md
+│   └── 0003-one-file-per-window.md
+├── crates/tuxedo-core/        ← todo.txt engine: parsing, single-file session, writes, Query
 └── crates/tuxedo-app/         ← GPUI desktop app
 ```
 
