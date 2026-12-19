@@ -5,13 +5,6 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[features]
-# Test-only: lets dependent crates' tests inject a directory-sync failure after a rename.
-# Compiled only with debug assertions, so a release build cannot contain it.
-fault-injection = []
-
 [dependencies]
-serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
 thiserror = "2.0.21"
 tempfile = "3.27.0"

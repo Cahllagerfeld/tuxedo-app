@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use crate::todo::read_todo_file;
 use crate::*;
 
 fn parse(text: &str) -> TodoFile {
@@ -129,15 +130,7 @@ fn validates_gregorian_dates_and_skips_impossible_prefix_dates() {
         skipped,
         [1, 2, 3, 4].map(|n| (n, "date must use YYYY-MM-DD format"))
     );
-    assert_eq!(
-        file.summary(),
-        TodoFileSummary {
-            total: 0,
-            open: 0,
-            completed: 0,
-            skipped: 4
-        }
-    );
+    assert!(file.items.is_empty());
     // Non-ASCII digits are not date-shaped, so the line is an ordinary description.
     assert_eq!(
         one("éab-12-34 Invalid date\n").description,
@@ -151,7 +144,7 @@ fn preserves_source_lines_endings_and_bom() {
     let text = "\u{feff}first\r\n\n  \r\nsecond\nthird\r";
     let file = parse(text);
     assert_eq!(file.source, text);
-    assert!(file.has_bom() && !file.has_final_newline());
+    assert!(file.has_bom() && !file.source.ends_with('\n'));
     let lines: Vec<_> = file
         .lines
         .iter()
@@ -195,7 +188,7 @@ fn preserves_source_lines_endings_and_bom() {
     }
 
     let file = parse("a\r\n");
-    assert!(file.has_final_newline());
+    assert_eq!(file.lines[0].ending, LineEnding::CrLf);
     assert_eq!(file.items[0].raw, "a");
     assert_eq!(file.lines.len(), 1);
 }
@@ -205,34 +198,15 @@ fn example_todo_file_parses_without_skipped_lines() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/todo.txt");
     let file = read_todo_file(&path).unwrap();
     assert!(file.skipped.is_empty());
-    let summary = file.summary();
-    assert_eq!(summary.total, file.items.len());
-    assert_eq!(summary.open + summary.completed, summary.total);
-    assert!(summary.completed > 0 && summary.open > 0);
-    let invalid = file
-        .items
-        .iter()
-        .find(|i| i.raw.contains("due:2026-02-30"))
-        .unwrap();
-    assert_eq!(
-        (invalid.metadata_value("due"), invalid.due_date()),
-        (Some("2026-02-30"), None)
-    );
-    let repeated = file
-        .items
-        .iter()
-        .find(|i| i.raw.contains("rec:1d rec:1y"))
-        .unwrap();
-    assert_eq!(repeated.metadata_value("rec"), Some("1y"));
+    assert!(file.items.iter().any(|i| i.completed));
+    assert!(file.items.iter().any(|i| !i.completed));
 }
 
 #[test]
 fn rejects_invalid_utf8_todo_files() {
-    let dir = std::env::temp_dir().join(format!("tuxedo-core-utf8-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("todo.txt");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("todo.txt");
     std::fs::write(&path, b"ok\n\xff\n").unwrap();
     let result = read_todo_file(&path);
-    std::fs::remove_dir_all(&dir).unwrap();
     assert!(matches!(result, Err(CoreError::InvalidUtf8 { .. })));
 }

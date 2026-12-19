@@ -1,10 +1,11 @@
-//! Todo-file commands: complete/reopen, create, edit, delete or reorder Todo items, and Undo
-//! the last change.
+//! Todo-file commands: create, edit, complete/reopen or delete one Todo item, and Undo the last
+//! change.
 //!
-//! Each command runs in three steps, like opening a Workspace: a foreground `prepare_*` that
-//! checks the session and captures owned expectations without I/O, a background
-//! [`TodoWriteRequest::execute`] that rereads and writes the file, and a foreground
-//! [`WorkspaceSession::accept_todo_write`] that installs the result.
+//! Each command runs in three steps: a foreground `prepare_*` that checks the session and
+//! captures owned expectations without I/O, a background [`TodoWriteRequest::execute`] that
+//! rereads the file, refuses with a Conflict when what the command depends on changed, and
+//! atomically replaces it, and a foreground [`TodoSession::accept_write`] that installs the
+//! result. Every line the command does not change keeps its bytes, line ending included.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,18 +14,13 @@ use crate::atomic_file::atomic_replace;
 use crate::completion::set_completion_line;
 use crate::recurrence::plan_recurring_completion;
 use crate::todo::parse_raw_lines;
-use crate::todo_delete::delete_lines;
 use crate::todo_edit::{EditorChange, EditorPlan};
-use crate::todo_reorder::ReorderChange;
-use crate::{
-    load_catalogue, parse_todo_text, CoreError, LineEnding, TodoDate, TodoFile, Workspace,
-    WorkspaceSession, WorkspaceSnapshot,
-};
+use crate::{parse_todo_text, CoreError, LineEnding, TodoDate, TodoFile, TodoLine, TodoSession};
 
-/// The Todo item a command addresses, captured when the command is admitted.
+/// The Todo item a command addresses, captured when the command is admitted
+/// (see [`TodoSession::target`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodoTarget {
-    pub workspace_id: String,
     /// The session revision the target was read from.
     pub revision: u64,
     /// 1-based physical line.
@@ -35,36 +31,27 @@ pub struct TodoTarget {
 
 /// The one Undo step: restores `before` when the file still holds exactly `after`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UndoToken {
-    workspace_id: String,
+pub(crate) struct UndoStep {
     path: PathBuf,
     before: Vec<u8>,
     after: Vec<u8>,
-    label: &'static str,
-}
-
-impl UndoToken {
-    /// What Undo reverts, such as "Undo completion".
-    pub fn label(&self) -> &str {
-        self.label
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TodoWriteStatus {
     /// The change was written.
     Applied,
-    /// The file changed on disk; nothing was written and the result carries the current file.
+    /// The file changed on disk; nothing was written and the session now shows the current file.
     Conflict,
 }
 
 /// A prepared Todo-file command. Owns everything the background step needs.
 #[derive(Debug, Clone)]
 pub struct TodoWriteRequest {
-    catalogue_path: PathBuf,
-    /// The selected Workspace's Todo file when the command was prepared.
+    /// The open Todo file when the command was prepared.
     path: PathBuf,
-    origin: Origin,
+    /// The session revision the command was prepared against; acceptance refuses any other.
+    revision: u64,
     command: TodoCommand,
 }
 
@@ -76,40 +63,30 @@ enum TodoCommand {
         today: TodoDate,
     },
     Undo {
-        token: UndoToken,
+        step: UndoStep,
     },
-    /// Todo-item creation or editing; `kept` is the Undo step an unchanged edit leaves in place.
+    /// Creation or editing; `kept` is the Undo step an unchanged edit leaves in place.
     Editor {
         change: Box<EditorChange>,
-        kept: Option<UndoToken>,
+        kept: Option<UndoStep>,
     },
-    /// Todo item deletion (`todo_delete`): every target's line, in one write.
     Delete {
-        targets: Vec<TodoTarget>,
-    },
-    /// Todo-item reordering; `kept` is the Undo step an order that writes nothing leaves.
-    Reorder {
-        change: ReorderChange,
-        kept: Option<UndoToken>,
+        target: TodoTarget,
     },
 }
 
-/// The session state a command was prepared against; acceptance refuses any other.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Origin {
-    workspace_id: String,
-    revision: u64,
-}
-
+/// What a command did, ready for [`TodoSession::accept_write`].
 #[derive(Debug, Clone)]
 pub struct TodoWriteResult {
-    pub snapshot: WorkspaceSnapshot,
-    pub undo: Option<UndoToken>,
     pub status: TodoWriteStatus,
     /// A message for the person: why a Conflict refused the command, or what an Applied
     /// command adds (such as the next occurrence, or an unsupported Repeat rule).
     pub notice: Option<String>,
-    origin: Origin,
+    file: TodoFile,
+    undo: Option<UndoStep>,
+    revision: u64,
+    /// Whether the file on disk was replaced.
+    written: bool,
 }
 
 fn invalid(message: &str) -> CoreError {
@@ -118,34 +95,64 @@ fn invalid(message: &str) -> CoreError {
     }
 }
 
-impl WorkspaceSession {
-    /// The current Undo step's label, such as "Undo completion".
-    pub fn undo_label(&self) -> Option<&str> {
-        self.undo.as_ref().map(UndoToken::label)
+/// Whether `raw` is exactly one Todo item's line, as a displayed item's raw text always is.
+fn is_item_line(raw: &str) -> bool {
+    let parsed = parse_raw_lines(raw);
+    parsed.items.len() == 1 && parsed.skipped.is_empty() && !raw.contains('\n')
+}
+
+impl TodoSession {
+    /// Foreground step: appends `line` (from [`TodoLine::new_item`]) to the open file, as long as
+    /// the file still holds the contents confirmed now. Performs no I/O.
+    pub fn prepare_create(&self, line: TodoLine) -> Result<TodoWriteRequest, CoreError> {
+        if line.editing {
+            return Err(invalid("Invalid Todo item."));
+        }
+        let expected = self
+            .file
+            .as_ref()
+            .map(|file| file.source.clone())
+            .unwrap_or_default();
+        self.prepare_editor(self.revision, EditorChange::Create { expected, line })
     }
 
-    /// Foreground step: refuses a target from another Workspace or an older revision as
-    /// [`CoreError::StaleCommand`], and a target that is not one Todo item's line as
-    /// [`CoreError::InvalidCommand`]. Performs no I/O.
+    /// Foreground step: replaces only the target's physical line with `line` (from
+    /// [`TodoLine::edit_of`]), keeping its position and line ending. Completing an open item this
+    /// way generates a recurring successor dated `today`. Performs no I/O.
+    pub fn prepare_edit(
+        &self,
+        target: TodoTarget,
+        line: TodoLine,
+        today: TodoDate,
+    ) -> Result<TodoWriteRequest, CoreError> {
+        if !line.editing || !is_item_line(&target.expected_raw) {
+            return Err(invalid("Invalid Todo item target."));
+        }
+        let revision = target.revision;
+        self.prepare_editor(
+            revision,
+            EditorChange::Edit {
+                target,
+                line,
+                today,
+            },
+        )
+    }
+
+    /// Foreground step: completes (recording `today`) or reopens the target. Performs no I/O.
     pub fn prepare_completion(
         &self,
-        catalogue_path: &Path,
         target: TodoTarget,
         completed: bool,
         today: TodoDate,
     ) -> Result<TodoWriteRequest, CoreError> {
-        let (origin, path) = self.current_origin(&target.workspace_id, target.revision)?;
-        let expected = parse_raw_lines(&target.expected_raw);
-        if expected.items.len() != 1
-            || !expected.skipped.is_empty()
-            || target.expected_raw.contains('\n')
-        {
+        let path = self.current_path(target.revision)?;
+        if !is_item_line(&target.expected_raw) {
             return Err(invalid("Invalid Todo item target."));
         }
         Ok(TodoWriteRequest {
-            catalogue_path: catalogue_path.to_path_buf(),
             path,
-            origin,
+            revision: target.revision,
             command: TodoCommand::Completion {
                 target,
                 completed,
@@ -154,165 +161,107 @@ impl WorkspaceSession {
         })
     }
 
-    /// Foreground step: captures the Undo step for the selected Workspace. Performs no I/O.
-    pub fn prepare_undo(&self, catalogue_path: &Path) -> Result<TodoWriteRequest, CoreError> {
-        let token = self
-            .undo
-            .clone()
-            .ok_or_else(|| invalid("There is no change to undo."))?;
-        let (origin, path) = self.current_origin(&token.workspace_id, self.revision)?;
+    /// Foreground step: removes the target's physical line with its line ending. Performs no
+    /// I/O.
+    pub fn prepare_delete(&self, target: TodoTarget) -> Result<TodoWriteRequest, CoreError> {
+        let path = self.current_path(target.revision)?;
+        if !is_item_line(&target.expected_raw) {
+            return Err(invalid("Invalid Todo item target."));
+        }
         Ok(TodoWriteRequest {
-            catalogue_path: catalogue_path.to_path_buf(),
             path,
-            origin,
-            command: TodoCommand::Undo { token },
+            revision: target.revision,
+            command: TodoCommand::Delete { target },
         })
     }
 
-    /// Foreground step: installs the result's snapshot and Undo step, leaving the catalogue
-    /// untouched. A result prepared against another Workspace or revision is refused as
-    /// [`CoreError::StaleCommand`]; the caller then rereads the file to recover.
-    pub fn accept_todo_write(
-        &mut self,
-        result: TodoWriteResult,
-    ) -> Result<TodoWriteStatus, CoreError> {
-        self.current_origin(&result.origin.workspace_id, result.origin.revision)?;
-        self.replace_selected(Some(result.snapshot));
+    /// Foreground step: captures the Undo step. Performs no I/O.
+    pub fn prepare_undo(&self) -> Result<TodoWriteRequest, CoreError> {
+        let step = self
+            .undo
+            .clone()
+            .ok_or_else(|| invalid("There is no change to undo."))?;
+        Ok(TodoWriteRequest {
+            path: self.current_path(self.revision)?,
+            revision: self.revision,
+            command: TodoCommand::Undo { step },
+        })
+    }
+
+    /// Foreground step: installs the result's file and Undo step. A result prepared against an
+    /// older revision is refused: as [`CoreError::StaleWrite`] when it changed the file, so the
+    /// caller must reread it (see [`TodoSession::prepare_reread`]), and as
+    /// [`CoreError::StaleCommand`] when nothing was written.
+    pub fn accept_write(&mut self, result: TodoWriteResult) -> Result<TodoWriteStatus, CoreError> {
+        if let (Err(_), true) = (self.current_path(result.revision), result.written) {
+            return Err(CoreError::StaleWrite {
+                path: result.file.path,
+            });
+        }
+        self.current_path(result.revision)?;
+        self.install(Some(result.file));
         self.undo = result.undo;
         Ok(result.status)
     }
 
-    /// Foreground step for the Todo-item editor (`todo_edit`). Performs no I/O.
-    pub(crate) fn prepare_editor_write(
+    fn prepare_editor(
         &self,
-        catalogue_path: &Path,
-        workspace_id: &str,
         revision: u64,
         change: EditorChange,
     ) -> Result<TodoWriteRequest, CoreError> {
-        let (origin, path) = self.current_origin(workspace_id, revision)?;
         Ok(TodoWriteRequest {
-            catalogue_path: catalogue_path.to_path_buf(),
-            path,
-            origin,
+            path: self.current_path(revision)?,
+            revision,
             command: TodoCommand::Editor {
                 change: Box::new(change),
                 kept: self.undo.clone(),
             },
         })
     }
-
-    /// Foreground step for Todo item deletion (`todo_delete`). Performs no I/O.
-    pub(crate) fn prepare_delete_write(
-        &self,
-        catalogue_path: &Path,
-        workspace_id: &str,
-        revision: u64,
-        targets: Vec<TodoTarget>,
-    ) -> Result<TodoWriteRequest, CoreError> {
-        let (origin, path) = self.current_origin(workspace_id, revision)?;
-        Ok(TodoWriteRequest {
-            catalogue_path: catalogue_path.to_path_buf(),
-            path,
-            origin,
-            command: TodoCommand::Delete { targets },
-        })
-    }
-
-    /// Foreground step for Todo-item reordering (`todo_reorder`): `build` checks the order
-    /// against the confirmed file. Performs no I/O.
-    pub(crate) fn prepare_reorder_write(
-        &self,
-        catalogue_path: &Path,
-        workspace_id: &str,
-        revision: u64,
-        build: impl FnOnce(&TodoFile) -> Result<ReorderChange, CoreError>,
-    ) -> Result<TodoWriteRequest, CoreError> {
-        let (origin, path) = self.current_origin(workspace_id, revision)?;
-        let file = &self
-            .selected
-            .as_ref()
-            .expect("checked by current_origin")
-            .file;
-        Ok(TodoWriteRequest {
-            catalogue_path: catalogue_path.to_path_buf(),
-            path,
-            origin,
-            command: TodoCommand::Reorder {
-                change: build(file)?,
-                kept: self.undo.clone(),
-            },
-        })
-    }
-
-    fn current_origin(
-        &self,
-        workspace_id: &str,
-        revision: u64,
-    ) -> Result<(Origin, PathBuf), CoreError> {
-        match &self.selected {
-            Some(selected)
-                if selected.workspace.id == workspace_id && revision == self.revision =>
-            {
-                let origin = Origin {
-                    workspace_id: workspace_id.to_owned(),
-                    revision,
-                };
-                Ok((origin, selected.workspace.todo_file.clone()))
-            }
-            _ => Err(CoreError::StaleCommand),
-        }
-    }
 }
 
 impl TodoWriteRequest {
-    /// Background step: rereads the catalogue and Todo file, checks the expectations, and
-    /// atomically replaces the file. Touches no session state.
+    /// Background step: rereads the Todo file, checks the expectations, and atomically replaces
+    /// the file. Touches no session state.
     pub fn execute(self) -> Result<TodoWriteResult, CoreError> {
-        let workspace = load_catalogue(&self.catalogue_path)?
-            .active_workspace()
-            .filter(|w| w.id == self.origin.workspace_id && w.todo_file == self.path)
-            .cloned()
-            .ok_or_else(|| invalid("The Active workspace changed."))?;
-        let before = fs::read(&self.path).map_err(|source| CoreError::Io {
-            path: self.path.clone(),
+        let path = self.path;
+        let before = fs::read(&path).map_err(|source| CoreError::Io {
+            path: path.clone(),
             source,
         })?;
-        let origin = self.origin;
-        let conflict = |workspace, before, notice: &str| {
-            Ok(TodoWriteResult {
-                snapshot: snapshot(workspace, before)?,
-                undo: None,
-                status: TodoWriteStatus::Conflict,
-                notice: Some(notice.to_owned()),
-                origin: origin.clone(),
-            })
+        let current = parse(&path, before.clone())?;
+        let revision = self.revision;
+        let result = |file, undo, status, notice| TodoWriteResult {
+            status,
+            notice,
+            file,
+            undo,
+            revision,
+            written: false,
         };
-        let (after, undo, notice) = match self.command {
+        let conflict = |file, notice: &str| {
+            Ok(result(
+                file,
+                None,
+                TodoWriteStatus::Conflict,
+                Some(notice.to_owned()),
+            ))
+        };
+        const ITEM_CHANGED: &str = "The Todo item changed on disk. Review its current contents.";
+        let (after, notice, kept) = match self.command {
             TodoCommand::Completion {
                 target,
                 completed,
                 today,
             } => {
-                let current = snapshot(workspace.clone(), before.clone())?;
-                let item = current
-                    .file
-                    .items
-                    .iter()
-                    .find(|item| item.line_number == target.line_number)
-                    .filter(|item| item.raw == target.expected_raw);
-                let Some(item) = item else {
-                    return conflict(
-                        workspace,
-                        before,
-                        "The Todo item changed on disk. Review its current contents.",
-                    );
+                let Some(item) = current.items.iter().find(|item| target.matches(item)) else {
+                    return conflict(current, ITEM_CHANGED);
                 };
                 let raw = set_completion_line(item, completed, today).map_err(invalid)?;
                 let (raw, notice) = if completed {
                     let index = item.line_number as usize - 1;
-                    let ending = ending_str(current.file.lines[index].ending);
-                    let first = current.file.lines.first().map(|l| ending_str(l.ending));
+                    let ending = ending_str(current.lines[index].ending);
+                    let first = current.lines.first().map(|l| ending_str(l.ending));
                     let plan = plan_recurring_completion(
                         item,
                         raw,
@@ -325,119 +274,62 @@ impl TodoWriteRequest {
                 } else {
                     (raw, None)
                 };
-                let after = replace_line(&current.file, target.line_number, &raw);
-                let token = UndoToken {
-                    workspace_id: workspace.id.clone(),
-                    path: self.path.clone(),
-                    before: before.clone(),
-                    after: after.clone().into_bytes(),
-                    label: if completed {
-                        "Undo completion"
-                    } else {
-                        "Undo uncompletion"
-                    },
-                };
-                (after.into_bytes(), Some(token), notice)
+                let after = replace_line(&current, target.line_number, &raw);
+                (after.into_bytes(), notice, None)
             }
-            TodoCommand::Undo { token } => {
-                if token.path != self.path || token.after != before {
+            TodoCommand::Undo { step } => {
+                if step.path != path || step.after != before {
                     return conflict(
-                        workspace,
-                        before,
+                        current,
                         "The Todo file changed on disk. Undo is no longer available.",
                     );
                 }
-                (token.before, None, None)
+                if let Some(changed) = replace(&path, &step.before, &before, revision)? {
+                    return Ok(changed);
+                }
+                let file = parse(&path, step.before)?;
+                return Ok(TodoWriteResult {
+                    written: true,
+                    ..result(file, None, TodoWriteStatus::Applied, None)
+                });
             }
-            TodoCommand::Editor { change, kept } => {
-                let current = snapshot(workspace.clone(), before.clone())?;
-                let (after, notice) = match change.plan(&current.file).map_err(invalid)? {
-                    EditorPlan::Conflict(message) => return conflict(workspace, before, message),
-                    EditorPlan::Write { contents, notice } => (contents.into_bytes(), notice),
-                };
-                if after == before {
-                    // Nothing to write; the previous Undo step still matches the file.
-                    return Ok(TodoWriteResult {
-                        snapshot: current,
-                        undo: kept.filter(|token| token.after == before),
-                        status: TodoWriteStatus::Applied,
-                        notice,
-                        origin,
-                    });
+            TodoCommand::Editor { change, kept } => match change.plan(&current).map_err(invalid)? {
+                EditorPlan::Conflict(message) => return conflict(current, message),
+                EditorPlan::Write { contents, notice } => (contents.into_bytes(), notice, kept),
+            },
+            TodoCommand::Delete { target } => {
+                if !current.items.iter().any(|item| target.matches(item)) {
+                    return conflict(current, ITEM_CHANGED);
                 }
-                let token = UndoToken {
-                    workspace_id: workspace.id.clone(),
-                    path: self.path.clone(),
-                    before: before.clone(),
-                    after: after.clone(),
-                    label: change.undo_label(),
-                };
-                (after, Some(token), notice)
-            }
-            TodoCommand::Delete { targets } => {
-                let current = snapshot(workspace.clone(), before.clone())?;
-                let unchanged = |target: &TodoTarget| {
-                    current.file.items.iter().any(|item| {
-                        item.line_number == target.line_number && item.raw == target.expected_raw
-                    })
-                };
-                if !targets.iter().all(unchanged) {
-                    let notice = if targets.len() == 1 {
-                        "The Todo item changed on disk. Review its current contents."
-                    } else {
-                        "The Todo file changed on disk. Review its current contents."
-                    };
-                    return conflict(workspace, before, notice);
-                }
-                let lines: Vec<u32> = targets.iter().map(|t| t.line_number).collect();
-                let after = delete_lines(&current.file, &lines).into_bytes();
-                let token = UndoToken {
-                    workspace_id: workspace.id.clone(),
-                    path: self.path.clone(),
-                    before: before.clone(),
-                    after: after.clone(),
-                    label: "Undo deletion",
-                };
-                (after, Some(token), None)
-            }
-            TodoCommand::Reorder { change, kept } => {
-                if before != change.expected.as_bytes() {
-                    return conflict(
-                        workspace,
-                        before,
-                        "The Todo file changed on disk. Review its current contents.",
-                    );
-                }
-                let current = snapshot(workspace.clone(), before.clone())?;
-                let after = change.plan(&current.file).map_err(invalid)?.into_bytes();
-                if after == before {
-                    // Equal lines swapped places; the previous Undo step still matches.
-                    return Ok(TodoWriteResult {
-                        snapshot: current,
-                        undo: kept.filter(|token| token.after == before),
-                        status: TodoWriteStatus::Applied,
-                        notice: None,
-                        origin,
-                    });
-                }
-                let token = UndoToken {
-                    workspace_id: workspace.id.clone(),
-                    path: self.path.clone(),
-                    before: before.clone(),
-                    after: after.clone(),
-                    label: "Undo reordering",
-                };
-                (after, Some(token), None)
+                let after = delete_line(&current, target.line_number);
+                (after.into_bytes(), None, None)
             }
         };
-        atomic_replace(&self.path, &after, file_mode(&self.path)?)?;
+        if after == before {
+            // Nothing to write; the previous Undo step still matches the file.
+            let undo = kept.filter(|step| step.after == before);
+            return Ok(result(current, undo, TodoWriteStatus::Applied, notice));
+        }
+        if let Some(changed) = replace(&path, &after, &before, revision)? {
+            return Ok(changed);
+        }
+        let undo = UndoStep {
+            path: path.clone(),
+            before,
+            after: after.clone(),
+        };
+        let file = parse(&path, after)?;
         Ok(TodoWriteResult {
-            snapshot: snapshot(workspace, after)?,
-            undo,
-            status: TodoWriteStatus::Applied,
-            notice,
-            origin,
+            written: true,
+            ..result(file, Some(undo), TodoWriteStatus::Applied, notice)
         })
+    }
+}
+
+impl TodoTarget {
+    /// Whether `item` is still the target: the same physical line with the same text.
+    pub(crate) fn matches(&self, item: &crate::TodoItem) -> bool {
+        item.line_number == self.line_number && item.raw == self.expected_raw
     }
 }
 
@@ -466,16 +358,49 @@ pub(crate) fn replace_line(file: &TodoFile, line_number: u32, raw: &str) -> Stri
     out
 }
 
-fn snapshot(workspace: Workspace, bytes: Vec<u8>) -> Result<WorkspaceSnapshot, CoreError> {
-    let text = String::from_utf8(bytes).map_err(|_| CoreError::InvalidUtf8 {
-        path: workspace.todo_file.clone(),
+/// The file's source without physical line `line_number` and its ending. A leading BOM is the
+/// file's, so it stays even when line 1 goes. Deleting an unterminated final line leaves the
+/// previous line's ending in place, so no remaining line's bytes change.
+fn delete_line(file: &TodoFile, line_number: u32) -> String {
+    let mut out = String::with_capacity(file.source.len());
+    out.push_str(file.bom());
+    for line in file.lines.iter().filter(|l| l.line_number != line_number) {
+        out.push_str(&line.text);
+        out.push_str(ending_str(line.ending));
+    }
+    out
+}
+
+/// Atomically replaces `path` with `after` while it still holds `before`; otherwise nothing is
+/// written and the Conflict result showing the current file is returned.
+fn replace(
+    path: &Path,
+    after: &[u8],
+    before: &[u8],
+    revision: u64,
+) -> Result<Option<TodoWriteResult>, CoreError> {
+    if atomic_replace(path, after, file_mode(path)?, before)? {
+        return Ok(None);
+    }
+    let current = fs::read(path).map_err(|source| CoreError::Io {
+        path: path.to_path_buf(),
+        source,
     })?;
-    let file = parse_todo_text(workspace.todo_file.clone(), &text);
-    Ok(WorkspaceSnapshot {
-        summary: file.summary(),
-        workspace,
-        file,
-    })
+    Ok(Some(TodoWriteResult {
+        status: TodoWriteStatus::Conflict,
+        notice: Some("The Todo file changed on disk. Review its current contents.".to_owned()),
+        file: parse(path, current)?,
+        undo: None,
+        revision,
+        written: false,
+    }))
+}
+
+fn parse(path: &Path, bytes: Vec<u8>) -> Result<TodoFile, CoreError> {
+    let text = String::from_utf8(bytes).map_err(|_| CoreError::InvalidUtf8 {
+        path: path.to_path_buf(),
+    })?;
+    Ok(parse_todo_text(path.to_path_buf(), &text))
 }
 
 /// The file's current permission bits, so a replacement keeps them.

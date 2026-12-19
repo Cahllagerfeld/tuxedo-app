@@ -1,54 +1,28 @@
-//! Domain core for the Tuxedo native app: todo.txt parsing, the Workspace catalogue, the
-//! Workspace session, and the commands that write Todo files. No UI dependencies.
+//! The Tuxedo todo.txt engine: parsing, the single-file session with its write commands,
+//! one-step Undo and external-change observation, and the Query. No UI dependencies.
 
 mod atomic_file;
-mod catalogue;
-mod catalogue_write;
 mod completion;
 mod date;
 mod error;
 mod observation;
+mod query;
 mod recurrence;
-mod saved_views;
 mod session;
 mod todo;
-mod todo_delete;
 mod todo_edit;
-mod todo_query;
-mod todo_reorder;
 mod todo_write;
-mod workspace_write;
 
-pub use catalogue::{
-    load_catalogue, Catalogue, TodoSortOrder, Workspace, WorkspaceColor, CATALOGUE_FILE,
-};
 pub use date::TodoDate;
 pub use error::CoreError;
-pub use observation::{ObserveRequest, ObserveResult, Observed, TODO_FILE_RELOADED};
-pub use saved_views::{
-    read_saved_views, saved_views_path, SavedView, SavedViewChange, SavedViewWriteRequest,
-    SavedViewWriteResult, SavedViews,
-};
-pub use session::{OpenRequest, RereadRequest, RereadResult, WorkspaceSession, WorkspaceSnapshot};
-pub use todo::{
-    parse_todo_text, read_todo_file, DueCategory, LineEnding, SkippedLine, SourceLine, TodoFile,
-    TodoFileSummary, TodoItem, TodoItemEdit,
-};
-pub use todo_edit::{line_with_date, line_with_priority, line_word_at, LineDate, TodoLine};
-pub use todo_query::{
-    deferred_count, group_todos_by_due, invalid_due_count, is_deferred, project_todos,
-    query_final_word, query_with_condition, query_with_condition_at, query_word_at, todo_facets,
-    AbsentSelections, CompletionView, DueGroup, DueGroupKind, FacetValue, Facets, QueryCondition,
-    QueryError, QueryErrorKind, QueryKey, TodoFilters, COMPLETION_VALUES, DUE_VALUES,
-    QUERY_GRAMMAR_VERSION,
-};
-pub use todo_write::{TodoTarget, TodoWriteRequest, TodoWriteResult, TodoWriteStatus, UndoToken};
-pub use workspace_write::{WorkspaceChange, WorkspaceWriteRequest, WorkspaceWriteResult};
+pub use observation::{ObserveRequest, ObserveResult, Observed};
+pub use query::{Query, QueryError};
+pub use session::{OpenRequest, TodoSession};
+pub use todo::{DueCategory, TodoFile, TodoItem};
+pub use todo_edit::TodoLine;
+pub use todo_write::{TodoTarget, TodoWriteRequest, TodoWriteResult, TodoWriteStatus};
 
-/// Test-only fault injection for crates that test against this one; never in release builds.
-#[cfg(all(feature = "fault-injection", debug_assertions))]
-#[doc(hidden)]
-pub use atomic_file::fault::fail_directory_sync;
+pub(crate) use todo::{parse_todo_text, LineEnding};
 
 #[cfg(test)]
 mod tests;

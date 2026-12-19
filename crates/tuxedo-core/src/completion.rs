@@ -1,9 +1,34 @@
 //! Completing and reopening one Todo item's line. Pure string transformations.
 
+use crate::todo::parse_raw_lines;
 use crate::{TodoDate, TodoItem};
 
-/// The completed or reopened form of `item`'s line, without its line ending.
+/// The completed or reopened form of `item`'s line, without its line ending. Refused when the
+/// new line would not read back as the same item in the requested state, as when what follows
+/// the removed marker reads as another marker, Priority, or date.
 pub(crate) fn set_completion_line(
+    item: &TodoItem,
+    completed: bool,
+    today: TodoDate,
+) -> Result<String, &'static str> {
+    let line = transform_line(item, completed, today)?;
+    let parsed = parse_raw_lines(&line);
+    let same = parsed.skipped.is_empty()
+        && parsed.items.len() == 1
+        && parsed.items[0].completed == completed
+        && parsed.items[0].edit.description == item.edit.description;
+    match (same, completed) {
+        (true, _) => Ok(line),
+        (false, true) => Err(
+            "This line would read differently once completed; edit the Todo file before completing this item.",
+        ),
+        (false, false) => Err(
+            "This line would read differently once uncompleted; edit the Todo file before uncompleting this item.",
+        ),
+    }
+}
+
+fn transform_line(
     item: &TodoItem,
     completed: bool,
     today: TodoDate,

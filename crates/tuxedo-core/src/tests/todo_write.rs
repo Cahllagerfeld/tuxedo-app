@@ -1,127 +1,14 @@
 //! Todo-file commands (completion, recurrence, Undo) against real temporary files.
 
 use std::fs;
-use std::path::PathBuf;
 
-use super::{workspace_json, ID_A, ID_B};
+use super::{applied, date, invalid, Fixture, Outcome};
 use crate::*;
 
-/// The TS completion tests' clock (`new Date(2030, 0, 2)`).
+/// The completion tests' clock.
 const COMPLETION_DAY: &str = "2030-01-02";
-/// The TS recurrence tests' clock (`new Date(2028, 0, 31)`).
+/// The recurrence tests' clock.
 const RECURRENCE_DAY: &str = "2028-01-31";
-
-/// Workspaces A (active, opened) and B with their own Todo files in a temporary directory.
-struct Fixture {
-    session: WorkspaceSession,
-    catalogue: PathBuf,
-    todo: PathBuf,
-    _dir: tempfile::TempDir,
-}
-
-/// What one command did, in a comparable shape.
-#[derive(Debug, PartialEq, Eq)]
-enum Outcome {
-    Applied(Option<String>),
-    Conflict(String),
-    Invalid(String),
-    Stale,
-}
-
-impl Fixture {
-    fn new(contents: &str) -> Self {
-        Self::with_bytes(contents.as_bytes())
-    }
-
-    fn with_bytes(contents: &[u8]) -> Self {
-        let dir = super::temp_dir();
-        let root = dir.path();
-        let (todo, other) = (root.join("a.txt"), root.join("b.txt"));
-        fs::write(&todo, contents).unwrap();
-        fs::write(&other, "Task B\n").unwrap();
-        let json = format!(
-            r#"{{"version":1,"active_workspace_id":"{ID_A}","workspaces":[{},{}]}}"#,
-            workspace_json(ID_A, "A", todo.to_str().unwrap()),
-            workspace_json(ID_B, "B", other.to_str().unwrap()),
-        );
-        let catalogue = root.join("workspaces.json");
-        fs::write(&catalogue, json).unwrap();
-        let mut session = WorkspaceSession::new(load_catalogue(&catalogue).unwrap());
-        session.open(ID_A).unwrap();
-        Self {
-            session,
-            catalogue,
-            todo,
-            _dir: dir,
-        }
-    }
-
-    fn disk(&self) -> String {
-        fs::read_to_string(&self.todo).unwrap()
-    }
-
-    fn items(&self) -> &[TodoItem] {
-        &self.session.selected().unwrap().file.items
-    }
-
-    /// A target for the displayed item on physical line `line`.
-    fn target(&self, line: u32) -> TodoTarget {
-        let item = self.items().iter().find(|i| i.line_number == line).unwrap();
-        TodoTarget {
-            workspace_id: ID_A.to_owned(),
-            revision: self.session.revision(),
-            line_number: line,
-            expected_raw: item.raw.clone(),
-        }
-    }
-
-    fn set_completion(&mut self, line: u32, completed: bool, today: &str) -> Outcome {
-        let target = self.target(line);
-        self.run_completion(target, completed, today)
-    }
-
-    fn run_completion(&mut self, target: TodoTarget, completed: bool, today: &str) -> Outcome {
-        let today = TodoDate::parse(today).unwrap();
-        let request = self
-            .session
-            .prepare_completion(&self.catalogue, target, completed, today);
-        self.finish(request)
-    }
-
-    fn undo(&mut self) -> Outcome {
-        let request = self.session.prepare_undo(&self.catalogue);
-        self.finish(request)
-    }
-
-    /// Executes on another thread (proving the request is `Send`) and accepts the result.
-    fn finish(&mut self, request: Result<TodoWriteRequest, CoreError>) -> Outcome {
-        let result = request.and_then(|request| {
-            std::thread::spawn(move || request.execute())
-                .join()
-                .unwrap()
-        });
-        match result {
-            Ok(result) => {
-                let notice = result.notice.clone();
-                match self.session.accept_todo_write(result).unwrap() {
-                    TodoWriteStatus::Applied => Outcome::Applied(notice),
-                    TodoWriteStatus::Conflict => Outcome::Conflict(notice.unwrap()),
-                }
-            }
-            Err(CoreError::InvalidCommand { message }) => Outcome::Invalid(message),
-            Err(CoreError::StaleCommand) => Outcome::Stale,
-            Err(error) => panic!("unexpected error: {error}"),
-        }
-    }
-}
-
-fn applied() -> Outcome {
-    Outcome::Applied(None)
-}
-
-fn invalid(message: &str) -> Outcome {
-    Outcome::Invalid(message.to_owned())
-}
 
 #[test]
 fn completion_writes_adjacent_dates_and_keeps_priority_as_metadata_for_reopening() {
@@ -135,11 +22,11 @@ fn completion_writes_adjacent_dates_and_keeps_priority_as_metadata_for_reopening
     let item = &f.items()[0];
     assert!(item.completed && item.priority.is_none());
     assert_eq!(item.metadata_value("pri"), Some("A"));
-    assert_eq!(f.session.undo_label(), Some("Undo completion"));
+    assert!(f.session.can_undo());
 
     assert_eq!(f.set_completion(1, false, COMPLETION_DAY), applied());
     assert_eq!(f.disk(), initial);
-    assert_eq!(f.session.undo_label(), Some("Undo uncompletion"));
+    assert!(f.session.can_undo());
 
     // Matching priority metadata is reused, not duplicated.
     let mut f = Fixture::new("(A) Buy milk pri:A");
@@ -224,6 +111,8 @@ fn conflicting_priority_metadata_and_empty_reopening_refuse_without_writing() {
         "Conflicting priority metadata; edit the Todo file before completing this item.";
     let reopening =
         "Conflicting priority metadata; edit the Todo file before uncompleting this item.";
+    let ambiguous_completing = "This line would read differently once completed; edit the Todo file before completing this item.";
+    let ambiguous_reopening = "This line would read differently once uncompleted; edit the Todo file before uncompleting this item.";
     let empty =
         "Cannot uncomplete a Todo item without remaining content. Edit the Todo file first.";
     for (initial, completed, message) in [
@@ -235,6 +124,20 @@ fn conflicting_priority_metadata_and_empty_reopening_refuse_without_writing() {
         ("x \t\u{85}\u{a0}\r\nOther\n", false, empty),
         ("x 2026-01-01\r\nOther\n", false, empty),
         ("x 2026-01-01   \r\nOther\n", false, empty),
+        // What follows the removed marker or Priority would read as another one, or as a date.
+        ("(A) (B) Buy", true, ambiguous_completing),
+        ("x 2026-01-01 x 2026-01-02 Buy", false, ambiguous_reopening),
+        ("x x Buy", false, ambiguous_reopening),
+        (
+            "x 2026-01-01 pri:A 2026-13-01 Buy",
+            false,
+            ambiguous_reopening,
+        ),
+        (
+            "x 2026-01-01 pri:A 2025-12-31 Buy",
+            false,
+            ambiguous_reopening,
+        ),
     ] {
         let mut f = Fixture::new(initial);
         let revision = f.session.revision();
@@ -261,7 +164,7 @@ fn completion_rereads_disk_and_keeps_unrelated_external_edits() {
         f.disk(),
         "x 2030-01-02 Buy milk\r\n\n2026-13-01 Invalid\nSecond changed"
     );
-    let file = &f.session.selected().unwrap().file;
+    let file = &f.session.file().unwrap();
     assert_eq!(file.items[1].line_number, 4);
     assert_eq!(file.skipped[0].line_number, 3);
 }
@@ -279,7 +182,7 @@ fn a_changed_or_missing_target_is_a_conflict_that_refreshes_and_clears_undo() {
             Outcome::Conflict("The Todo item changed on disk. Review its current contents.".into())
         );
         assert_eq!(f.disk(), contents);
-        assert_eq!(f.session.selected().unwrap().file.source, contents);
+        assert_eq!(f.session.file().unwrap().source, contents);
         assert!(!f.session.can_undo());
     }
 }
@@ -290,7 +193,7 @@ fn rejected_completions_preserve_bytes_session_and_undo() {
     assert_eq!(f.set_completion(2, true, COMPLETION_DAY), applied());
     let (revision, disk) = (f.session.revision(), f.disk());
 
-    // Same state, a target that is not one Todo item, a stale revision, another Workspace.
+    // Same state, a target that is not one Todo item, a stale revision.
     assert_eq!(
         f.set_completion(2, true, COMPLETION_DAY),
         invalid("Todo item already has the requested completion state.")
@@ -307,12 +210,6 @@ fn rejected_completions_preserve_bytes_session_and_undo() {
         f.run_completion(stale, true, COMPLETION_DAY),
         Outcome::Stale
     );
-    let mut other = f.target(1);
-    other.workspace_id = ID_B.into();
-    assert_eq!(
-        f.run_completion(other, true, COMPLETION_DAY),
-        Outcome::Stale
-    );
 
     // A write failure: the directory is read-only, so the temporary file cannot be created.
     #[cfg(unix)]
@@ -321,10 +218,9 @@ fn rejected_completions_preserve_bytes_session_and_undo() {
         let dir = f.todo.parent().unwrap().to_path_buf();
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o500)).unwrap();
         let target = f.target(1);
-        let today = TodoDate::parse(COMPLETION_DAY).unwrap();
         let result = f
             .session
-            .prepare_completion(&f.catalogue, target, true, today)
+            .prepare_completion(target, true, date(COMPLETION_DAY))
             .unwrap()
             .execute();
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
@@ -337,55 +233,6 @@ fn rejected_completions_preserve_bytes_session_and_undo() {
     }
 
     assert_eq!((f.session.revision(), f.disk()), (revision, disk));
-    assert_eq!(f.session.undo_label(), Some("Undo completion"));
-}
-
-#[test]
-fn a_changed_active_workspace_refuses_the_write() {
-    let mut f = Fixture::new("Buy milk\n");
-    let json = fs::read_to_string(&f.catalogue).unwrap().replace(
-        &format!(r#""active_workspace_id":"{ID_A}""#),
-        &format!(r#""active_workspace_id":"{ID_B}""#),
-    );
-    fs::write(&f.catalogue, json).unwrap();
-    assert_eq!(
-        f.set_completion(1, true, COMPLETION_DAY),
-        invalid("The Active workspace changed.")
-    );
-    assert_eq!(f.disk(), "Buy milk\n");
-}
-
-#[test]
-fn a_changed_todo_path_after_prepare_refuses_without_touching_either_file() {
-    // The replacement file holds the same line, so only the path check can catch the change.
-    let mut f = Fixture::new("Buy milk\n");
-    assert_eq!(f.set_completion(1, true, COMPLETION_DAY), applied());
-    let other = f.todo.with_file_name("other.txt");
-    fs::write(&other, "x 2030-01-02 Buy milk\n").unwrap();
-    let today = TodoDate::parse(COMPLETION_DAY).unwrap();
-    let completion = f
-        .session
-        .prepare_completion(&f.catalogue, f.target(1), false, today)
-        .unwrap();
-    let undo = f.session.prepare_undo(&f.catalogue).unwrap();
-    let json = fs::read_to_string(&f.catalogue)
-        .unwrap()
-        .replace(f.todo.to_str().unwrap(), other.to_str().unwrap());
-    fs::write(&f.catalogue, json).unwrap();
-
-    let (revision, source) = (f.session.revision(), f.disk());
-    for request in [completion, undo] {
-        assert_eq!(
-            f.finish(Ok(request)),
-            invalid("The Active workspace changed.")
-        );
-    }
-    assert_eq!(f.disk(), source);
-    assert_eq!(
-        fs::read_to_string(&other).unwrap(),
-        "x 2030-01-02 Buy milk\n"
-    );
-    assert_eq!(f.session.revision(), revision);
     assert!(f.session.can_undo());
 }
 
@@ -452,40 +299,6 @@ fn undo_restores_the_bytes_seen_before_the_change_including_external_edits() {
     assert_eq!(f.set_completion(1, true, COMPLETION_DAY), applied());
     assert_eq!(f.undo(), applied());
     assert_eq!(f.disk(), "Buy milk\nSecond changed\n");
-}
-
-#[test]
-fn switching_workspaces_clears_undo_and_reaccepting_the_same_file_keeps_it() {
-    let mut f = Fixture::new("Buy milk\n");
-    assert_eq!(f.set_completion(1, true, COMPLETION_DAY), applied());
-    let same = f.session.selected().unwrap().clone();
-    let revision = f.session.revision();
-    f.session.accept(same);
-    assert!(f.session.can_undo());
-    assert_eq!(f.session.revision(), revision);
-    f.session.open(ID_B).unwrap();
-    assert!(!f.session.can_undo());
-    assert!(f.session.revision() > revision);
-    f.session.open(ID_A).unwrap();
-    assert!(!f.session.can_undo());
-}
-
-#[test]
-fn a_result_from_an_older_revision_is_refused_at_acceptance() {
-    let mut f = Fixture::new("Buy milk\nSecond\n");
-    let today = TodoDate::parse(COMPLETION_DAY).unwrap();
-    let result = f
-        .session
-        .prepare_completion(&f.catalogue, f.target(1), true, today)
-        .unwrap()
-        .execute()
-        .unwrap();
-    f.session.open(ID_B).unwrap();
-    assert!(matches!(
-        f.session.accept_todo_write(result),
-        Err(CoreError::StaleCommand)
-    ));
-    assert_eq!(f.session.selected().unwrap().workspace.id, ID_B);
 }
 
 // Recurrence
@@ -633,7 +446,7 @@ fn the_generated_marker_prevents_a_second_successor_but_undo_does_not() {
     // Delete the successor externally, then reopen and complete again: nothing is generated.
     let first = f.disk().lines().next().unwrap().to_owned();
     fs::write(&f.todo, &first).unwrap();
-    f.session.open(ID_A).unwrap();
+    f.open(&f.todo.clone()).unwrap();
     assert_eq!(f.set_completion(1, false, RECURRENCE_DAY), applied());
     assert_eq!(f.disk(), "Clean rec:1d tuxedo-generated:1");
     assert_eq!(f.set_completion(1, true, RECURRENCE_DAY), applied());
@@ -716,70 +529,4 @@ fn a_show_from_outside_the_date_range_refuses_without_writing() {
             (initial, revision)
         );
     }
-}
-
-// Catalogue acceptance (Workspace commands)
-
-#[test]
-fn a_changed_inactive_workspace_advances_the_revision_and_keeps_undo() {
-    let mut f = Fixture::new("Buy milk\n");
-    assert_eq!(f.set_completion(1, true, COMPLETION_DAY), applied());
-    let revision = f.session.revision();
-    let selected = f.session.selected().cloned();
-    let mut catalogue = f.session.catalogue().clone();
-    catalogue.workspaces[1].name = "Renamed".into();
-    f.session.accept_catalogue(catalogue, selected);
-    assert_eq!(f.session.revision(), revision + 1);
-    assert!(f.session.can_undo());
-}
-
-#[test]
-fn a_changed_catalogue_without_a_selection_advances_the_revision() {
-    let mut f = Fixture::new("Buy milk\n");
-    let mut catalogue = f.session.catalogue().clone();
-    f.session.accept_catalogue(catalogue.clone(), None);
-    let revision = f.session.revision();
-    catalogue.workspaces.pop();
-    f.session.accept_catalogue(catalogue, None);
-    assert_eq!(f.session.revision(), revision + 1);
-}
-
-#[test]
-fn reaccepting_an_identical_catalogue_and_selection_changes_nothing() {
-    let mut f = Fixture::new("Buy milk\n");
-    assert_eq!(f.set_completion(1, true, COMPLETION_DAY), applied());
-    let revision = f.session.revision();
-    let (catalogue, selected) = (f.session.catalogue().clone(), f.session.selected().cloned());
-    f.session.accept_catalogue(catalogue, selected);
-    assert_eq!(f.session.revision(), revision);
-    assert!(f.session.can_undo());
-}
-
-#[test]
-fn a_reread_selects_the_persisted_active_workspace() {
-    let mut f = Fixture::new("Buy milk\n");
-    assert_eq!(f.set_completion(1, true, COMPLETION_DAY), applied());
-    let request = f.session.prepare_reread(&f.catalogue);
-    let json = fs::read_to_string(&f.catalogue).unwrap().replace(
-        &format!(r#""active_workspace_id":"{ID_A}""#),
-        &format!(r#""active_workspace_id":"{ID_B}""#),
-    );
-    fs::write(&f.catalogue, json).unwrap();
-    f.session.accept_reread(request.execute().unwrap());
-    assert_eq!(
-        f.session.catalogue().active_workspace_id.as_deref(),
-        Some(ID_B)
-    );
-    assert_eq!(f.session.selected().unwrap().workspace.id, ID_B);
-    assert!(!f.session.can_undo());
-
-    // An Active workspace whose file cannot open fails a reread that showed a Workspace…
-    fs::remove_file(f.todo.with_file_name("b.txt")).unwrap();
-    assert!(f.session.prepare_reread(&f.catalogue).execute().is_err());
-    // …but an Empty session stays Empty.
-    f.session
-        .accept_catalogue(f.session.catalogue().clone(), None);
-    let result = f.session.prepare_reread(&f.catalogue).execute().unwrap();
-    f.session.accept_reread(result);
-    assert!(f.session.selected().is_none());
 }

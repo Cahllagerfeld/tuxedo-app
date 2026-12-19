@@ -4,12 +4,8 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::{workspace_json, ID_A};
+use super::{date, Fixture, Outcome};
 use crate::*;
-
-fn date(value: &str) -> TodoDate {
-    TodoDate::parse(value).unwrap()
-}
 
 fn item(raw: &str) -> TodoItem {
     parse_todo_text(PathBuf::new(), raw).items.remove(0)
@@ -104,127 +100,19 @@ fn an_edited_line_keeps_the_completion_date_rule() {
     assert_eq!(edit(&spaced.raw, &spaced), Ok(spaced.raw.clone()));
 }
 
-#[test]
-fn the_date_helper_and_priority_autocomplete_rewrite_only_their_token() {
-    let d = date("2026-11-10");
-    let ok = |s: &str| Ok(s.to_owned());
-    let cases = [
-        ("Call +Home", LineDate::Due, ok("Call +Home due:2026-11-10")),
-        (
-            "Call due:2026-01-01 +Home due:bad",
-            LineDate::Due,
-            ok("Call due:2026-01-01 +Home due:2026-11-10"),
-        ),
-        (
-            "Call t:2026-01-01 +Home",
-            LineDate::ShowFrom,
-            ok("Call t:2026-11-10 +Home"),
-        ),
-        ("(A) Call", LineDate::Creation, ok("(A) 2026-11-10 Call")),
-        (
-            "x 2026-11-01 2026-10-01 Call",
-            LineDate::Creation,
-            ok("x 2026-11-01 2026-11-10 Call"),
-        ),
-        (
-            "2026-02-30 unparsed",
-            LineDate::Creation,
-            Err("Use a valid date in YYYY-MM-DD format."),
-        ),
-        // After a bare x the first date is the Completion date, so Creation cannot be set.
-        (
-            "x Legacy",
-            LineDate::Creation,
-            Err("Add the Completion date first: the date right after x is the Completion date."),
-        ),
-    ];
-    for (line, target, expected) in cases {
-        let expected = expected.map_err(|e: &str| e);
-        assert_eq!(line_with_date(line, target, d), expected, "{line}");
-    }
-    let set = item("x 2026-11-01 2026-11-10 Call");
-    assert_eq!(set.completion_date, Some(date("2026-11-01")));
-    assert_eq!(set.creation_date, Some(d));
-    let priority = |line: &str, letter| {
-        let word = line_word_at(line, line.len()).unwrap();
-        line_with_priority(line, word, letter)
-    };
-    assert_eq!(priority("(B) Call pri:A", 'A'), ("(A) Call ".to_owned(), 9));
-    assert_eq!(priority("Call pri:C", 'C'), ("(C) Call ".to_owned(), 9));
-    // A completed line keeps its marker and Completion date; the Priority follows them.
-    let (done, _) = priority("x 2026-11-01 Done pri:A", 'A');
-    assert_eq!(done, "x 2026-11-01 (A) Done ");
-    let done = item(&done);
-    assert!(done.completed && done.priority == Some('A'));
-    assert_eq!(done.completion_date, Some(date("2026-11-01")));
-    assert_eq!(line_word_at("Call ", 5), None);
-}
-
-/// Workspace A, active and opened, with its Todo file in a temporary directory.
-struct Fixture {
-    session: WorkspaceSession,
-    catalogue: PathBuf,
-    todo: PathBuf,
-    _dir: tempfile::TempDir,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Outcome {
-    Applied(Option<String>),
-    Conflict(String),
-    Invalid(String),
-    Stale,
-}
-
 const TODAY: &str = "2028-01-31";
 
 impl Fixture {
-    fn new(contents: &str) -> Self {
-        let dir = super::temp_dir();
-        let todo = dir.path().join("a.txt");
-        fs::write(&todo, contents).unwrap();
-        let catalogue = dir.path().join("workspaces.json");
-        let json = format!(
-            r#"{{"version":1,"active_workspace_id":"{ID_A}","workspaces":[{}]}}"#,
-            workspace_json(ID_A, "A", todo.to_str().unwrap()),
-        );
-        fs::write(&catalogue, json).unwrap();
-        let mut session = WorkspaceSession::new(load_catalogue(&catalogue).unwrap());
-        session.open(ID_A).unwrap();
-        Self {
-            session,
-            catalogue,
-            todo,
-            _dir: dir,
-        }
-    }
-
-    fn disk(&self) -> String {
-        fs::read_to_string(&self.todo).unwrap()
-    }
-
     fn create(&mut self, typed: &str) -> Outcome {
         let line = TodoLine::new_item(typed, date(TODAY)).unwrap();
-        let revision = self.session.revision();
-        let request =
-            self.session
-                .prepare_create_line(&self.catalogue, ID_A, revision, line, date(TODAY));
+        let request = self.session.prepare_create(line);
         self.finish(request)
     }
 
     fn edit(&mut self, line: u32, typed: &str) -> Outcome {
-        let item = self.session.selected().unwrap().file.items.iter();
-        let item = item
-            .clone()
-            .find(|i| i.line_number == line)
-            .unwrap()
-            .clone();
-        let target = TodoTarget {
-            workspace_id: ID_A.to_owned(),
-            revision: self.session.revision(),
-            line_number: line,
-            expected_raw: item.raw.clone(),
-        };
+        let target = self.target(line);
+        let item = self.items().iter().find(|i| i.line_number == line);
+        let item = item.unwrap().clone();
         self.edit_target(target, &item, typed)
     }
 
@@ -233,35 +121,8 @@ impl Fixture {
             Ok(line) => line,
             Err(message) => return Outcome::Invalid(message.to_owned()),
         };
-        let request = self
-            .session
-            .prepare_edit_line(&self.catalogue, target, line, date(TODAY));
+        let request = self.session.prepare_edit(target, line, date(TODAY));
         self.finish(request)
-    }
-
-    fn undo(&mut self) -> Outcome {
-        let request = self.session.prepare_undo(&self.catalogue);
-        self.finish(request)
-    }
-
-    fn finish(&mut self, request: Result<TodoWriteRequest, CoreError>) -> Outcome {
-        let result = request.and_then(|request| {
-            std::thread::spawn(move || request.execute())
-                .join()
-                .unwrap()
-        });
-        match result {
-            Ok(result) => {
-                let notice = result.notice.clone();
-                match self.session.accept_todo_write(result).unwrap() {
-                    TodoWriteStatus::Applied => Outcome::Applied(notice),
-                    TodoWriteStatus::Conflict => Outcome::Conflict(notice.unwrap()),
-                }
-            }
-            Err(CoreError::InvalidCommand { message }) => Outcome::Invalid(message),
-            Err(CoreError::StaleCommand) => Outcome::Stale,
-            Err(error) => panic!("unexpected error: {error}"),
-        }
     }
 }
 
@@ -282,29 +143,14 @@ fn creation_appends_with_the_file_line_ending_and_undoes_exact_bytes() {
         let mut fixture = Fixture::new(initial);
         assert_eq!(fixture.create("line"), Outcome::Applied(None));
         assert_eq!(fixture.disk(), expected);
-        assert_eq!(fixture.session.undo_label(), Some("Undo creation"));
+        assert!(fixture.session.can_undo());
         assert_eq!(fixture.undo(), Outcome::Applied(None));
         assert_eq!(fixture.disk(), initial);
     }
 }
 
 #[test]
-fn a_future_show_from_reports_that_the_saved_item_is_hidden() {
-    let mut fixture = Fixture::new("");
-    assert_eq!(
-        fixture.create(&format!("Later t:{TODAY}")),
-        Outcome::Applied(None)
-    );
-    assert_eq!(
-        fixture.create("Later t:2028-02-01"),
-        Outcome::Applied(Some(
-            "Hidden until Show from 2028-02-01. Use Show deferred to see it.".into()
-        ))
-    );
-}
-
-#[test]
-fn creation_refuses_an_externally_changed_file_and_a_stale_revision() {
+fn creation_refuses_an_externally_changed_file_and_a_stale_result() {
     let mut fixture = Fixture::new("Original\n");
     fs::write(&fixture.todo, "Changed externally\r\n").unwrap();
     assert_eq!(
@@ -312,17 +158,23 @@ fn creation_refuses_an_externally_changed_file_and_a_stale_revision() {
         Outcome::Conflict("The Todo file changed on disk. Review its current contents.".into())
     );
     assert_eq!(fixture.disk(), "Changed externally\r\n");
-    let shown = &fixture.session.selected().unwrap().file.items[0];
+    let shown = &fixture.session.file().unwrap().items[0];
     assert_eq!(shown.description, "Changed externally");
 
+    // A result prepared before the session moved is refused at acceptance.
     let line = TodoLine::new_item("New", date(TODAY)).unwrap();
-    let stale = fixture.session.revision() - 1;
-    let request =
-        fixture
-            .session
-            .prepare_create_line(&fixture.catalogue, ID_A, stale, line, date(TODAY));
-    assert_eq!(fixture.finish(request), Outcome::Stale);
-    assert_eq!(fixture.disk(), "Changed externally\r\n");
+    let result = fixture
+        .session
+        .prepare_create(line)
+        .unwrap()
+        .execute()
+        .unwrap();
+    let file = fixture.session.prepare_reread().unwrap().execute().unwrap();
+    fixture.session.accept_open(file);
+    assert!(matches!(
+        fixture.session.accept_write(result),
+        Err(CoreError::StaleWrite { .. })
+    ));
 }
 
 const EDIT_FILE: &str =
@@ -332,13 +184,8 @@ const EDIT_FILE: &str =
 fn editing_replaces_only_the_target_line_keeping_position_and_ending() {
     let mut fixture = Fixture::new(EDIT_FILE);
     // External changes to other lines survive; only the target must still match.
-    let target = TodoTarget {
-        workspace_id: ID_A.to_owned(),
-        revision: fixture.session.revision(),
-        line_number: 2,
-        expected_raw: "x 2026-10-09 2026-10-01 Old +Work custom:first custom:last".into(),
-    };
-    let item = fixture.session.selected().unwrap().file.items[1].clone();
+    let target = fixture.target(2);
+    let item = fixture.session.file().unwrap().items[1].clone();
     fs::write(
         &fixture.todo,
         format!("Changed elsewhere\n{}\r\n\nLast", item.raw),
@@ -353,7 +200,7 @@ fn editing_replaces_only_the_target_line_keeping_position_and_ending() {
         fixture.disk(),
         format!("Changed elsewhere\n{typed}\r\n\nLast")
     );
-    assert_eq!(fixture.session.undo_label(), Some("Undo edit"));
+    assert!(fixture.session.can_undo());
     assert_eq!(fixture.undo(), Outcome::Applied(None));
     assert_eq!(
         fixture.disk(),
@@ -364,13 +211,8 @@ fn editing_replaces_only_the_target_line_keeping_position_and_ending() {
 #[test]
 fn editing_refuses_a_changed_target() {
     let mut fixture = Fixture::new(EDIT_FILE);
-    let item = fixture.session.selected().unwrap().file.items[1].clone();
-    let target = TodoTarget {
-        workspace_id: ID_A.to_owned(),
-        revision: fixture.session.revision(),
-        line_number: 2,
-        expected_raw: item.raw.clone(),
-    };
+    let item = fixture.session.file().unwrap().items[1].clone();
+    let target = fixture.target(2);
     fs::write(&fixture.todo, "Keep\r\nChanged externally\r\nLast").unwrap();
     assert_eq!(
         fixture.edit_target(target, &item, "Updated"),
@@ -432,7 +274,7 @@ fn an_unchanged_edit_writes_nothing_and_keeps_the_previous_undo() {
     let revision = fixture.session.revision();
     assert_eq!(fixture.edit(1, "First"), Outcome::Applied(None));
     assert_eq!(fixture.session.revision(), revision);
-    assert_eq!(fixture.session.undo_label(), Some("Undo creation"));
+    assert!(fixture.session.can_undo());
     assert_eq!(fixture.undo(), Outcome::Applied(None));
     assert_eq!(fixture.disk(), "First\nSecond\n");
 }
