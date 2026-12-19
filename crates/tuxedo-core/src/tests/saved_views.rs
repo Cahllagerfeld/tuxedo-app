@@ -126,6 +126,20 @@ fn saved_views_round_trip_through_the_file_and_preserve_what_they_cannot_read() 
         TodoFilters::parse(&saved[0].query).unwrap(),
         TodoFilters::parse("+work due:today").unwrap()
     );
+    // A match-all Query is stored as `is:all`, never as an empty Query.
+    let everything = "5b2e8c1d-7f3a-4e6b-9d0c-1a2b3c4d5e6f";
+    run(&mut views, &session, create(everything, "All", "is:all")).unwrap();
+    let restarted = SavedViews::load(path.clone());
+    let all = restarted.for_workspace(ID_A).find(|v| v.id == everything);
+    assert_eq!(all.unwrap().query, "is:all");
+    run(
+        &mut views,
+        &session,
+        SavedViewChange::Delete {
+            id: everything.into(),
+        },
+    )
+    .unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
