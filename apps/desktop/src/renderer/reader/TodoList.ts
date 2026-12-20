@@ -13,6 +13,17 @@ import { TodoRow, type RowActions } from "./TodoRow";
 const ROW_HEIGHT = 40;
 const EDITOR_HEIGHT = 64;
 
+let editedSizes: { count: number; editing: number; sizes: readonly number[] } | null = null;
+
+function sizesWith(count: number, editing: number) {
+	if (editedSizes?.count !== count || editedSizes.editing !== editing) {
+		const sizes = Array<number>(count).fill(ROW_HEIGHT);
+		sizes[editing] = EDITOR_HEIGHT;
+		editedSizes = { count, editing, sizes };
+	}
+	return editedSizes.sizes;
+}
+
 const Empty = <M>(h: Html.H<M>, title: string, description: string) =>
 	h.section
 		.class(
@@ -83,7 +94,7 @@ export const TodoList = <M>(
 			...(editing < 0
 				? {}
 				: {
-						sizes: items.map((_, index) => (index === editing ? EDITOR_HEIGHT : ROW_HEIGHT)),
+						sizes: sizesWith(items.length, editing),
 						sticky: [editing],
 					}),
 		},

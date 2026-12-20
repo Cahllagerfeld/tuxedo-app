@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html";
-import { CircleCheck, RotateCcw, Trash } from "lucide";
+import { CircleCheck, RotateCcw, Trash, type IconNode } from "lucide";
 import { EditorAction } from "../editor/state";
 import { Icon } from "../shell/icon";
 import type { ReaderProjection } from "./projection";
@@ -21,7 +21,7 @@ export const SelectionBar = <M>(
 	const blocked = !options.canWrite || editor.saving;
 	const action = (
 		key: string,
-		icon: Parameters<typeof Icon>[1],
+		icon: IconNode,
 		label: string,
 		count: number,
 		message: M,

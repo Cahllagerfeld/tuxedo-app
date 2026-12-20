@@ -7,7 +7,7 @@ import { Icon } from "../shell/icon";
 import { menuItem, menuPopup, menuPositioner } from "../shell/ui";
 import { iconButton } from "./styles";
 
-const RowCommand = Schema.Literals(["edit", "up", "down", "delete"]);
+export const RowCommand = Schema.Literals(["edit", "up", "down", "delete"]);
 export type RowCommand = typeof RowCommand.Type;
 
 const entries: ReadonlyArray<{

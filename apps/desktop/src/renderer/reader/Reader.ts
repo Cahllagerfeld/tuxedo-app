@@ -44,19 +44,11 @@ const rowActions = <M>(reader: ReaderProjection, options: ReaderOptions<M>) => {
 	};
 };
 
-const editingIndex = (reader: ReaderProjection, options: ReaderOptions<unknown>) => {
-	const target = options.editor.draft?.target;
-	return target == null || options.editor.draft?.detached
-		? -1
-		: reader.visible.findIndex((item) => sameTarget(target, targetOf(item)));
-};
-
-const Composer = <M>(h: Html.H<M>, options: ReaderOptions<M>, editing: number) => {
-	const { editor } = options;
-	const draft = editor.draft;
+const Composer = <M>(h: Html.H<M>, editor: ReaderOptions<M>["editor"], hidden: boolean) => {
+	const { draft } = editor;
 	if (draft?.detached) return DetachedDraft(h, editor);
 	if (draft?.target == null) return QuickAdd(h, editor);
-	return editing < 0 && PinnedEditor(h, editor, draft.target.line);
+	return hidden && PinnedEditor(h, editor, draft.target.line);
 };
 
 export const ReaderContent = <M>(
@@ -64,8 +56,10 @@ export const ReaderContent = <M>(
 	reader: ReaderProjection,
 	options: ReaderOptions<M>
 ) => {
-	const { state } = options;
-	const editing = editingIndex(reader, options);
+	const { state, editor } = options;
+	const target = editor.draft?.detached ? null : (editor.draft?.target ?? null);
+	const editing =
+		target === null ? -1 : reader.visible.findIndex((item) => sameTarget(target, targetOf(item)));
 	return h.div
 		.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")
 		.on(
@@ -86,7 +80,7 @@ export const ReaderContent = <M>(
 					h.div
 						.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")
 						.children(
-							Composer(h, options, editing),
+							Composer(h, editor, editing < 0),
 							TodoList(
 								h,
 								reader,

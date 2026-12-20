@@ -5,7 +5,7 @@ import { dueCategory, validDueDate } from "#lib/modules/todo/domain/todo-due.ts"
 import { recurrenceLabel } from "#lib/modules/todo/domain/todo-recurrence.ts";
 import { isDeferred, showFromDate } from "#lib/modules/todo/domain/todo-threshold.ts";
 import { Icon } from "../shell/icon";
-import { RowMenu, type RowCommand } from "./RowMenu";
+import { RowCommand, RowMenu } from "./RowMenu";
 import { iconButton } from "./styles";
 
 const priorityClass: Record<string, string> = {
@@ -187,15 +187,21 @@ export type RowActions<M> = RowCommands<M> & {
 	readonly selection: { readonly selected: boolean; readonly toggle: M } | null;
 };
 
-const commandMessage = <M>(actions: RowCommands<M>, command: RowCommand) =>
-	({ edit: actions.edit, up: actions.moveUp, down: actions.moveDown, delete: actions.remove })[
-		command
-	] ?? undefined;
-
-const enabledCommands = (actions: RowCommands<unknown>) =>
-	(["edit", "up", "down", "delete"] as const).filter(
-		(command) => commandMessage(actions, command) !== undefined
-	);
+const RowActionsMenu = <M>(h: Html.H<M>, todo: TodoItem, actions: RowCommands<M>) => {
+	const menu: Record<RowCommand, M | null> = {
+		edit: actions.edit,
+		up: actions.moveUp,
+		down: actions.moveDown,
+		delete: actions.remove,
+	};
+	return RowMenu(h, {
+		props: {
+			label: todo.description,
+			enabled: RowCommand.literals.filter((command) => menu[command] !== null),
+		},
+		onEmit: { Chose: ({ command }) => menu[command] ?? undefined },
+	});
+};
 
 export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, actions: RowActions<M>) => {
 	const recurrence = recurrenceLabel(todo.metadata.rec);
@@ -234,11 +240,7 @@ export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, actions:
 					),
 			todo.metadata.t !== undefined && ShowFrom(h, todo, today),
 			RowDate(h, todo, today),
-			actions.selection === null &&
-				RowMenu(h, {
-					props: { label: todo.description, enabled: enabledCommands(actions) },
-					onEmit: { Chose: ({ command }) => commandMessage(actions, command) },
-				}),
+			actions.selection === null && RowActionsMenu(h, todo, actions),
 			actions.selection === null &&
 				h.button
 					.class(
