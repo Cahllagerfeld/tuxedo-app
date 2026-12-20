@@ -22,7 +22,13 @@ export type ObservationSignal =
 type Read = "readSession" | "refreshSession";
 
 type Command =
+	| "appendTodoLine"
+	| "editTodoLine"
 	| "setTodoCompletion"
+	| "bulkSetTodoCompletion"
+	| "deleteTodo"
+	| "bulkDeleteTodos"
+	| "reorderTodo"
 	| "undoTodo"
 	| "switchWorkspace"
 	| "createWorkspace"
@@ -145,7 +151,13 @@ export class Desktop extends Context.Service<
 			return Desktop.of({
 				readSession: call("readSession", () => bridge.readSession({})),
 				refreshSession: call("refreshSession", () => bridge.refreshSession({})),
+				appendTodoLine: command("appendTodoLine"),
+				editTodoLine: command("editTodoLine"),
 				setTodoCompletion: command("setTodoCompletion"),
+				bulkSetTodoCompletion: command("bulkSetTodoCompletion"),
+				deleteTodo: command("deleteTodo"),
+				bulkDeleteTodos: command("bulkDeleteTodos"),
+				reorderTodo: command("reorderTodo"),
 				undoTodo: command("undoTodo"),
 				switchWorkspace: command("switchWorkspace"),
 				createWorkspace: command("createWorkspace"),

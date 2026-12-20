@@ -74,6 +74,12 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 							message: "The reply was lost",
 						});
 					}),
+				appendTodoLine: unused("appendTodoLine"),
+				editTodoLine: unused("editTodoLine"),
+				bulkSetTodoCompletion: unused("bulkSetTodoCompletion"),
+				deleteTodo: unused("deleteTodo"),
+				bulkDeleteTodos: unused("bulkDeleteTodos"),
+				reorderTodo: unused("reorderTodo"),
 				undoTodo: unused("undoTodo"),
 				switchWorkspace: unused("switchWorkspace"),
 				createWorkspace: unused("createWorkspace"),
