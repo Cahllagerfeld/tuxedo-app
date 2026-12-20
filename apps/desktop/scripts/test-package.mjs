@@ -1,29 +1,42 @@
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
 import { listPackage } from "@electron/asar";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import assert from "node:assert/strict";
+import { once } from "node:events";
+
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
-const directory = await mkdtemp(join(tmpdir(), "tuxedo-packaged-"));
+const directory = await realpath(await mkdtemp(join(tmpdir(), "tuxedo-packaged-")));
 const bundle = join(directory, "Tuxedo.app");
-const executablePath = join(bundle, "Contents/MacOS/Tuxedo");
 const visible = process.argv.includes("--visible");
-const packageEnv = { ...process.env };
-delete packageEnv.NODE_PATH;
-delete packageEnv.NODE_OPTIONS;
-delete packageEnv.ELECTRON_RUN_AS_NODE;
+const environment = {
+	...process.env,
+	TUXEDO_USER_DATA: directory,
+	TUXEDO_TEST_HIDDEN: visible ? "0" : "1",
+	// A packaged app must ignore a development origin and load its bundled renderer.
+	TUXEDO_RENDERER_ORIGIN: "http://127.0.0.1:1",
+};
+for (const name of ["ELECTRON_RUN_AS_NODE", "NODE_OPTIONS", "NODE_PATH"]) delete environment[name];
 let application;
+// After a failure the isolated instance may hold a native prompt, so cleanup kills it instead of closing.
+const stop = async () => {
+	const child = application?.process();
+	application = undefined;
+	if (!child || child.exitCode !== null || child.signalCode !== null) return;
+	const exited = once(child, "exit", { signal: AbortSignal.timeout(5000) });
+	child.kill("SIGKILL");
+	await exited;
+};
 try {
 	await cp(resolve(`out/Tuxedo-darwin-${process.arch}/Tuxedo.app`), bundle, {
 		recursive: true,
 		verbatimSymlinks: true,
 	});
 	const entries = listPackage(join(bundle, "Contents/Resources/app.asar"));
-	assert(entries.includes("/build/index.html"));
-	assert(entries.includes("/dist-electron/main.js"));
-	assert(entries.includes("/dist-electron/preload.cjs"));
+	for (const entry of ["/build/index.html", "/dist-electron/main.js", "/dist-electron/preload.cjs"])
+		assert(entries.includes(entry), entry);
 	assert(
 		!entries.some((path) => path.startsWith("/node_modules/")),
 		"Runtime packages are bundled"
@@ -32,130 +45,99 @@ try {
 		entries.every((path) => /^\/(build|dist-electron|package\.json|node_modules)(\/|$)/.test(path))
 	);
 	application = await electron.launch({
-		executablePath,
+		executablePath: join(bundle, "Contents/MacOS/Tuxedo"),
 		args: [],
 		cwd: directory,
-		env: {
-			...packageEnv,
-			TUXEDO_USER_DATA: directory,
-			TUXEDO_TEST_HIDDEN: visible ? "0" : "1",
-			TUXEDO_RENDERER_ORIGIN: "http://127.0.0.1:1",
-		},
+		env: environment,
 		timeout: 20000,
 	});
 	const page = await application.firstWindow();
 	page.setDefaultTimeout(10000);
-	console.log("Packaged initial URL:", page.url());
 	await page.getByText("No workspace open", { exact: true }).waitFor();
-	assert.equal(
-		await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),
-		visible
-	);
 	assert.equal(page.url(), "tuxedo://app/");
-	assert.equal(await application.evaluate(({ app }) => app.isPackaged), true);
-	const route = await page.goto("tuxedo://app/projects/Work");
-	assert.equal(route.status(), 200);
-	await page.getByText("Not Found", { exact: true }).waitFor();
-	await page.reload();
-	await page.getByText("Not Found", { exact: true }).waitFor();
-	await page.goto("tuxedo://app/");
-	await page.getByText("No workspace open", { exact: true }).waitFor();
+	const appPath = await application.evaluate(({ app }) => app.isPackaged && app.getAppPath());
+	assert(appPath?.startsWith(bundle + sep), `Application must run from the copy, not ${appPath}`);
+
 	const assets = entries.filter(
 		(path) => /\.(js|css|woff2)$/.test(path) && path.startsWith("/build/")
 	);
 	assert(assets.some((path) => path.endsWith(".woff2")));
-	for (const asset of assets) {
-		const result = await application.evaluate(async ({ net }, path) => {
-			const response = await net.fetch(`tuxedo://app${path.slice("/build".length)}`);
-			return { status: response.status, bytes: (await response.arrayBuffer()).byteLength };
-		}, asset);
-		assert.equal(result.status, 200, asset);
-		assert(result.bytes > 0, asset);
-	}
-	for (const [url, status] of [
-		["tuxedo://other/index.html", 403],
-		["tuxedo://app/%2e%2e%2fpackage.json", 403],
-		["tuxedo://app/%", 400],
-	]) {
-		assert.equal(
-			await application.evaluate(async ({ net }, url) => (await net.fetch(url)).status, url),
-			status,
-			url
+	const fetched = (requests) =>
+		application.evaluate(
+			({ net }, requests) =>
+				Promise.all(
+					requests.map(async ([url, method = "GET"]) => {
+						const response = await net.fetch(url, { method });
+						return [response.status, (await response.arrayBuffer()).byteLength];
+					})
+				),
+			requests
 		);
-	}
-	assert.equal(
-		await application.evaluate(
-			async ({ net }) => (await net.fetch("tuxedo://app/", { method: "POST" })).status
-		),
-		403
+	for (const [index, [status, bytes]] of (
+		await fetched(assets.map((path) => [`tuxedo://app${path.slice("/build".length)}`]))
+	).entries())
+		assert(status === 200 && bytes > 0, assets[index]);
+	assert.deepEqual(
+		(
+			await fetched([
+				["tuxedo://other/index.html"],
+				["tuxedo://app/%2e%2e%2fpackage.json"],
+				["tuxedo://app/%"],
+				["tuxedo://app/", "POST"],
+			])
+		).map(([status]) => status),
+		[403, 403, 400, 403]
 	);
+	const styles = await page.evaluate(async () => {
+		await document.fonts.ready;
+		const sheets = [...document.querySelectorAll('link[rel="stylesheet"]')];
+		return {
+			sheets: sheets.length,
+			unapplied: sheets.filter((link) => !link.sheet).map((link) => link.href),
+			loaded: [...document.fonts].filter((font) => font.status === "loaded").length,
+			failed: [...document.fonts]
+				.filter((font) => font.status === "error")
+				.map((font) => font.family),
+		};
+	});
+	assert(styles.sheets > 0 && styles.loaded > 0, JSON.stringify(styles));
+	assert.deepEqual(styles.unapplied, []);
+	assert.deepEqual(styles.failed, []);
 	console.log(
-		"Packaged executable, bundled assets, SPA navigation/reload, and constrained protocol checks passed."
+		"Copied package loaded its bundled renderer, styles and fonts under a constrained protocol."
 	);
-	// Exercise bundled backend dependencies and native route reloads outside the checkout.
+
 	const todoPath = join(directory, "todo.txt");
-	const contents = "Packaged item\r\nLast";
 	await application.evaluate(({ dialog }, path) => {
-		globalThis.originalSaveDialog = dialog.showSaveDialog;
 		dialog.showSaveDialog = async () => ({ canceled: false, filePath: path });
 	}, todoPath);
 	await page.getByRole("button", { name: "New workspace", exact: true }).click();
 	const setup = page.getByRole("dialog");
-	await setup.getByRole("textbox", { name: "Workspace name" }).fill("Packaged");
-	await setup.getByRole("button", { name: "Create a Todo file", exact: true }).click();
+	await setup.getByRole("textbox", { name: "Name", exact: true }).fill("Packaged");
+	await setup.getByRole("button", { name: "Create a Todo file…", exact: true }).click();
+	await setup.getByText(todoPath, { exact: true }).waitFor();
 	await setup.getByRole("button", { name: "Create workspace", exact: true }).click();
 	await setup.waitFor({ state: "detached" });
+	const quickAdd = page.getByRole("textbox", { name: "Add a Todo item", exact: true });
+	await quickAdd.fill("Packaged item");
 	await page
-		.getByRole("button", { name: "Add your first Todo item", exact: true })
+		.getByRole("button", { name: "Add", exact: true })
 		.and(page.locator(":enabled"))
 		.waitFor();
+	await quickAdd.press("Enter");
+	const item = page.getByRole("checkbox", { name: "Packaged item", exact: true });
+	await item.waitFor();
+	assert.match(await readFile(todoPath, "utf8"), /^\d{4}-\d{2}-\d{2} Packaged item$/);
+	await page.reload();
+	await item.waitFor();
+	await page.getByRole("button", { name: "Undo creation", exact: true }).click();
+	await item.waitFor({ state: "detached" });
 	assert.equal(await readFile(todoPath, "utf8"), "");
-	const { active_workspace_id: workspaceId } = JSON.parse(
-		await readFile(join(directory, "workspaces.json"), "utf8")
-	);
-	await page.waitForURL(`tuxedo://app/workspaces/${workspaceId}`);
-	await application.evaluate(({ dialog }) => {
-		dialog.showSaveDialog = globalThis.originalSaveDialog;
-		delete globalThis.originalSaveDialog;
-	});
-	await application?.close();
-	application = undefined;
-	await writeFile(todoPath, contents);
-	application = await electron.launch({
-		executablePath,
-		args: [],
-		cwd: directory,
-		env: {
-			...packageEnv,
-			TUXEDO_USER_DATA: directory,
-			TUXEDO_TEST_HIDDEN: visible ? "0" : "1",
-			TUXEDO_RENDERER_ORIGIN: "http://127.0.0.1:1",
-		},
-		timeout: 20000,
-	});
-	const restored = await application.firstWindow();
-	restored.setDefaultTimeout(10000);
-	const checkbox = restored.getByRole("checkbox", {
-		name: "Mark Packaged item complete",
-		exact: true,
-	});
-	await checkbox.and(restored.locator(":enabled")).waitFor();
-	await restored.waitForURL(`tuxedo://app/workspaces/${workspaceId}`);
-	await restored.reload();
-	await checkbox.and(restored.locator(":enabled")).waitFor();
-	await checkbox.click();
-	await restored.getByRole("button", { name: "Undo completion", exact: true }).waitFor();
-	assert.match(await readFile(todoPath, "utf8"), /^x \d{4}-\d{2}-\d{2} Packaged item\r\nLast$/);
-	await restored.getByRole("button", { name: "Undo completion", exact: true }).click();
-	await checkbox.and(restored.locator(":enabled")).waitFor();
-	assert.equal(await readFile(todoPath, "utf8"), contents);
-	await restored.getByRole("link", { name: "Kanban", exact: true }).click();
-	await restored.waitForURL(`tuxedo://app/workspaces/${workspaceId}/kanban`);
-	await restored.getByRole("button", { name: "Open Packaged item", exact: true }).waitFor();
-	await restored.reload();
-	await restored.getByRole("button", { name: "Open Packaged item", exact: true }).waitFor();
-	console.log("Packaged persistence, restart, List and Kanban reload, completion and Undo passed.");
+	console.log("Packaged Workspace creation, Quick add, reload and Undo passed.");
 } finally {
-	await application?.close();
-	await rm(directory, { recursive: true, force: true });
+	try {
+		await stop();
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
 }

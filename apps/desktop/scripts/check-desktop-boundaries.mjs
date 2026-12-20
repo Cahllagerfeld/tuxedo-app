@@ -1,7 +1,7 @@
 import ts from "typescript";
 import { builtinModules } from "node:module";
 import { readdir, readFile, realpath } from "node:fs/promises";
-import { dirname, join, resolve, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
@@ -21,14 +21,12 @@ async function check(path, boundary) {
 	const key = `${boundary}:${path}`;
 	if (visited.has(key)) return;
 	visited.add(key);
-	const content = await readFile(path, "utf8");
-	// Svelte scripts use the same module grammar; imports remain parseable in TS mode.
-	const code = path.endsWith(".svelte")
-		? [...content.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
-				.map((match) => match[1])
-				.join("\n")
-		: content;
-	const source = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true);
+	const source = ts.createSourceFile(
+		path,
+		await readFile(path, "utf8"),
+		ts.ScriptTarget.Latest,
+		true
+	);
 	const imports = [];
 	const visit = (node) => {
 		if (
@@ -55,7 +53,6 @@ async function check(path, boundary) {
 		if (
 			value === "electron" ||
 			value.startsWith("electron/") ||
-			value.startsWith("@tauri-apps/") ||
 			(boundary === "renderer" &&
 				(value === "@tuxedo/backend" ||
 					value.startsWith("@tuxedo/backend/") ||
@@ -63,10 +60,8 @@ async function check(path, boundary) {
 			(boundary !== "backend" && (builtinModules.includes(value) || value.startsWith("node:")))
 		)
 			forbidden();
-		const specifier = value.replace(/^#lib\//, join(desktop, "src/lib") + sep);
-		const resolved =
-			ts.resolveModuleName(specifier, path, options, ts.sys).resolvedModule?.resolvedFileName ??
-			(specifier.endsWith(".svelte") ? resolve(dirname(path), specifier) : undefined);
+		const resolved = ts.resolveModuleName(value, path, options, ts.sys).resolvedModule
+			?.resolvedFileName;
 		if (
 			boundary === "contracts" &&
 			!value.startsWith(".") &&
@@ -96,7 +91,7 @@ async function checkTree(directory, boundary) {
 	for (const entry of await readdir(directory, { withFileTypes: true })) {
 		const path = join(directory, entry.name);
 		if (entry.isDirectory()) await checkTree(path, boundary);
-		else if (/\.(?:[cm]?[jt]s|svelte)$/.test(path)) await check(path, boundary);
+		else if (/\.[cm]?[jt]s$/.test(path)) await check(path, boundary);
 	}
 }
 await checkTree(join(desktop, "src"), "renderer");

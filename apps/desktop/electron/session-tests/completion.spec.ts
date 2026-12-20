@@ -285,7 +285,7 @@ test("uncompletion consumes a tab after the Completion date", async () => {
 	});
 });
 
-test("editing a later Todo item preserves the first line UTF-8 BOM bytes", async () => {
+test("a file-leading UTF-8 BOM is file metadata and editing a later Todo item preserves it", async () => {
 	const initial = "\uFEFF(A) Buy milk\r\nx 2020-01-01 Second\n";
 	const { backend, path, target } = await setup(initial);
 	const result = await backend.setTodoCompletion({
@@ -298,8 +298,8 @@ test("editing a later Todo item preserves the first line UTF-8 BOM bytes", async
 	expect(await readFile(path)).toEqual(Buffer.from("\uFEFF(A) Buy milk\r\nSecond\n"));
 	if (result.status !== "applied") throw Error("uncompletion failed");
 	expect(result.confirmed.todo_file.items[0]).toMatchObject({
-		raw: "\uFEFF(A) Buy milk",
-		priority: null,
-		description: "\uFEFF(A) Buy milk",
+		raw: "(A) Buy milk",
+		priority: "A",
+		description: "Buy milk",
 	});
 });

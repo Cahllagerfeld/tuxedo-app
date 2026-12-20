@@ -1,0 +1,293 @@
+import {
+	appendTodoLineRequestSchema,
+	editTodoLineRequestSchema,
+	type ConfirmedSession,
+	type DesktopRequest,
+	type DesktopResponse,
+} from "@tuxedo/contracts";
+import { projectReader } from "../reader/projection";
+import { sameTarget, targetOf, type ItemTarget, type ReaderState } from "../reader/state";
+import { requestedBulkCompletion, requestedDeletion, requestedReorder } from "../session/items";
+import {
+	canWrite,
+	identityOf,
+	isReady,
+	stay,
+	submit,
+	type LineWrite,
+	type SessionCommand,
+	type SessionState,
+	type SessionStep,
+} from "../session/state";
+import { EditorAction, type Draft, type DraftSource } from "./state";
+import { isDeferred } from "../todoMetadata";
+
+export type EditorModel = SessionState & {
+	readonly draft: Draft | null;
+	readonly reader: ReaderState;
+	readonly today: string;
+};
+
+export type Focus = "quickAdd" | "inline";
+
+export type EditorStep<S extends EditorModel> = {
+	readonly state: S;
+	readonly commands: readonly SessionCommand[];
+	readonly focus?: Focus;
+};
+
+const MOVED =
+	"The Todo file changed while you were editing. Copy your text, then edit the refreshed line.";
+const CLOSED = "This Todo file is no longer open. Copy your text before discarding it.";
+const UNCERTAIN =
+	"Tuxedo could not confirm whether this was saved. Check the List before saving it again.";
+const BUSY = "Save or discard the current draft first.";
+
+export function sourceOf(shown: ConfirmedSession | null): DraftSource | null {
+	const identity = identityOf(shown);
+	return identity !== null && isReady(shown)
+		? { ...identity, path: shown.session.todo_file.path }
+		: null;
+}
+
+const sameFile = (a: DraftSource, b: DraftSource) =>
+	a.scope === b.scope && a.workspaceId === b.workspaceId && a.path === b.path;
+
+const changed = (draft: Draft) =>
+	draft.target === null ? draft.text !== "" : draft.text !== draft.target.raw;
+
+const saving = (draft: Draft | null) => draft !== null && draft.submitted !== null;
+
+export const editing = (draft: Draft | null): draft is Draft & { readonly target: ItemTarget } =>
+	draft !== null && draft.target !== null && !draft.detached;
+
+export const focusOf = (draft: Draft | null): Focus | undefined =>
+	draft === null || draft.detached ? undefined : draft.target === null ? "quickAdd" : "inline";
+
+const newDraft = (
+	source: DraftSource,
+	target: ItemTarget | null,
+	text: string,
+	error: string | null = null
+): Draft => ({ target, text, error, detached: false, source, submitted: null });
+
+export function draftStatus(draft: Draft | null): "clean" | "dirty" | "saving" {
+	if (saving(draft)) return "saving";
+	return draft !== null && (draft.detached || changed(draft)) ? "dirty" : "clean";
+}
+
+export const canSubmit = (state: EditorModel) =>
+	state.draft !== null &&
+	!state.draft.detached &&
+	!saving(state.draft) &&
+	canWrite(state) &&
+	reconcileDraft(state.draft, state.shown) === state.draft;
+
+const detach = (draft: Draft, error: string): Draft | null =>
+	changed(draft) ? { ...draft, detached: true, submitted: null, error } : null;
+
+export function reconcileDraft(draft: Draft | null, shown: ConfirmedSession | null): Draft | null {
+	if (draft === null || draft.detached || draft.submitted !== null) return draft;
+	const source = sourceOf(shown);
+	if (source === null || !sameFile(source, draft.source)) return detach(draft, CLOSED);
+	if (source.revision === draft.source.revision) return draft;
+	return draft.target === null ? { ...draft, source } : detach(draft, MOVED);
+}
+
+function hiddenNotice(model: EditorModel): string | null {
+	if (!isReady(model.shown)) return null;
+	const added = model.shown.session.todo_file.items.at(-1);
+	if (added === undefined) return null;
+	const reader = projectReader(model.shown.session, model.today, model.reader);
+	if (reader.visible.includes(added)) return null;
+	return !reader.showDeferred && isDeferred(added, model.today)
+		? `Added to ${reader.fileName}. It is deferred, so turn on Show deferred to see it.`
+		: `Added to ${reader.fileName}. The current filters hide it.`;
+}
+
+export function settleDraft<S extends EditorModel>(
+	model: S,
+	id: number,
+	reply: DesktopResponse<LineWrite> | undefined
+): S {
+	const { draft } = model;
+	if (draft === null || draft.submitted !== id) return model;
+	const attached = { ...draft, submitted: null };
+	if (reply?.status === "rejected")
+		return { ...model, draft: { ...attached, error: reply.message }, notice: null };
+	const source = sourceOf(model.shown);
+	if (
+		reply === undefined ||
+		source === null ||
+		!sameFile(source, draft.source) ||
+		source.revision !== reply.confirmed.revision
+	)
+		return { ...model, draft: detach(attached, UNCERTAIN) };
+	if (reply.status === "conflict")
+		return {
+			...model,
+			notice: null,
+			draft:
+				draft.target === null
+					? { ...attached, source, error: reply.message }
+					: detach(attached, reply.message),
+		};
+	const next = { ...model, draft: null };
+	return draft.target === null ? { ...next, notice: hiddenNotice(next) ?? model.notice } : next;
+}
+
+export const focusAfterSettle = (previous: EditorModel, next: EditorModel): Focus | undefined =>
+	previous.draft?.target === null && previous.draft.submitted !== null && next.draft === null
+		? "quickAdd"
+		: undefined;
+
+const unchanged = <S extends EditorModel>(state: S): EditorStep<S> => ({ state, commands: [] });
+
+const withDraft = <S extends EditorModel>(state: S, draft: Draft | null, focus?: Focus) => ({
+	state: { ...state, draft },
+	commands: [],
+	...(focus === undefined ? {} : { focus }),
+});
+
+const withSession = <S extends EditorModel>(state: S, step: SessionStep): EditorStep<S> => ({
+	state: { ...state, ...step.state },
+	commands: step.commands,
+});
+
+function refused<S extends EditorModel>(state: S, draft: Draft): EditorStep<S> {
+	const focus = focusOf(draft);
+	return {
+		state: { ...state, notice: BUSY },
+		commands: [],
+		...(focus === undefined ? {} : { focus }),
+	};
+}
+
+function changedText<S extends EditorModel>(state: S, text: string): EditorStep<S> {
+	const { draft } = state;
+	if (draft === null) {
+		const source = sourceOf(state.shown);
+		return source === null || text === ""
+			? unchanged(state)
+			: withDraft(state, newDraft(source, null, text));
+	}
+	if (draft.detached || saving(draft)) return unchanged(state);
+	return withDraft(
+		state,
+		draft.target === null && text === "" ? null : { ...draft, text, error: null }
+	);
+}
+
+function startedEdit<S extends EditorModel>(state: S, target: ItemTarget): EditorStep<S> {
+	const { draft } = state;
+	if (editing(draft) && sameTarget(draft.target, target)) return withDraft(state, draft, "inline");
+	if (draft !== null && draftStatus(draft) !== "clean") return refused(state, draft);
+	const source = sourceOf(state.shown);
+	const item = isReady(state.shown)
+		? state.shown.session.todo_file.items.find((item) => sameTarget(targetOf(item), target))
+		: undefined;
+	if (!canWrite(state) || source === null || item === undefined) return unchanged(state);
+	return withDraft(state, newDraft(source, target, target.raw), "inline");
+}
+
+type Parsed<K extends LineWrite> =
+	| { readonly success: true; readonly data: DesktopRequest<K> }
+	| {
+			readonly success: false;
+			readonly error: { readonly issues: ReadonlyArray<{ readonly message: string }> };
+	  };
+
+function lineWrite<K extends LineWrite>(state: SessionState, kind: K, parsed: Parsed<K>) {
+	if (!parsed.success) return parsed.error.issues[0]?.message ?? "Enter a valid Todo item.";
+	return submit(state, { kind, request: parsed.data });
+}
+
+function submitted<S extends EditorModel>(state: S): EditorStep<S> {
+	const { draft } = state;
+	const identity = identityOf(state.shown);
+	if (draft === null || draft.detached || saving(draft) || !canWrite(state) || identity === null)
+		return unchanged(state);
+	const reconciled = reconcileDraft(draft, state.shown);
+	if (reconciled !== draft) return withDraft(state, reconciled);
+	const { target, text } = draft;
+	if (target !== null && text === target.raw) return withDraft(state, null);
+	const step =
+		target === null
+			? lineWrite(
+					state,
+					"appendTodoLine",
+					appendTodoLineRequestSchema.safeParse({ ...identity, raw: text })
+				)
+			: lineWrite(
+					state,
+					"editTodoLine",
+					editTodoLineRequestSchema.safeParse({
+						...identity,
+						lineNumber: target.line,
+						expectedRaw: target.raw,
+						raw: text,
+					})
+				);
+	if (typeof step === "string") return withDraft(state, { ...draft, error: step });
+	return {
+		state: {
+			...state,
+			...step.state,
+			draft: { ...draft, error: null, submitted: step.state.issued },
+		},
+		commands: step.commands,
+	};
+}
+
+function selectedTargets(state: EditorModel): readonly ItemTarget[] {
+	if (!isReady(state.shown)) return [];
+	return projectReader(state.shown.session, state.today, state.reader).selected.map(targetOf);
+}
+
+function moved(state: EditorModel, target: ItemTarget, direction: "up" | "down"): SessionStep {
+	if (!isReady(state.shown)) return stay(state);
+	const reader = projectReader(state.shown.session, state.today, state.reader);
+	const index = reader.visible.findIndex((item) => sameTarget(targetOf(item), target));
+	const neighbor = reader.visible[direction === "up" ? index - 1 : index + 1];
+	if (reader.sortOrder !== "file" || index < 0 || neighbor === undefined) return stay(state);
+	const other = targetOf(neighbor);
+	const order = direction === "up" ? [target, other] : [other, target];
+	return requestedReorder(state, identityOf(state.shown), order);
+}
+
+export function pressedQuickAdd<S extends EditorModel>(state: S): EditorStep<S> {
+	const { draft } = state;
+	if (draft === null || (editing(draft) && draftStatus(draft) === "clean"))
+		return withDraft(state, null, "quickAdd");
+	const focus = focusOf(draft);
+	return focus === undefined ? refused(state, draft) : withDraft(state, draft, focus);
+}
+
+export function changedEditor<S extends EditorModel>(
+	state: S,
+	action: EditorAction
+): EditorStep<S> {
+	const { draft } = state;
+	const identity = identityOf(state.shown);
+	const write = (step: () => SessionStep) =>
+		editing(draft) ? unchanged(state) : withSession(state, step());
+	return EditorAction.match(action, {
+		ChangedText: ({ text }) => changedText(state, text),
+		StartedEdit: ({ target }) => startedEdit(state, target),
+		Submitted: () => submitted(state),
+		Discarded: () => (saving(draft) ? unchanged(state) : withDraft(state, null)),
+		InvalidInput: ({ message }) => {
+			if (saving(draft)) return unchanged(state);
+			if (draft !== null) return withDraft(state, { ...draft, error: message });
+			const source = sourceOf(state.shown);
+			return source === null
+				? unchanged(state)
+				: withDraft(state, newDraft(source, null, "", message));
+		},
+		Deleted: ({ target }) => write(() => requestedDeletion(state, identity, [target])),
+		DeletedSelection: () => write(() => requestedDeletion(state, identity, selectedTargets(state))),
+		SetSelectionCompletion: ({ completed }) =>
+			write(() => requestedBulkCompletion(state, identity, selectedTargets(state), completed)),
+		Moved: ({ target, direction }) => write(() => moved(state, target, direction)),
+	});
+}

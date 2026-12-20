@@ -1,11 +1,14 @@
 {
-	"extends": "$app/tsconfig",
 	"compilerOptions": {
-		"rewriteRelativeImportExtensions": true,
-		"types": ["$app/types", "svelte", "vite/client"],
-		"sourceMap": true,
-		"strict": true
+		"target": "ES2024",
+		"module": "ESNext",
+		"moduleResolution": "Bundler",
+		"lib": ["ES2024"],
+		"types": ["node"],
+		"strict": true,
+		"noEmit": true,
+		"skipLibCheck": true,
+		"isolatedModules": true
 	},
-	"exclude": ["node_modules", "electron", "dist-electron", ".repos"],
-	"include": ["src", "vite.config.ts"]
+	"files": ["vite.config.ts", "vitest.backend.config.ts"]
 }

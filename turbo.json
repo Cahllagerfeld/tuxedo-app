@@ -14,8 +14,8 @@
 		"build": {
 			"dependsOn": ["^source"],
 			"inputs": ["$TURBO_DEFAULT$", ".env*", "$TURBO_ROOT$/.env*"],
-			"env": ["VITE_*", "PUBLIC_*", "VITEST", "CI", "TZ", "LANG", "LC_*"],
-			"outputs": ["build/**", "dist-electron/**", ".svelte-kit/**"]
+			"env": ["VITE_*", "VITEST", "CI", "TZ", "LANG", "LC_*"],
+			"outputs": ["build/**", "dist-electron/**"]
 		},
 		"check": { "dependsOn": ["^check"], "cache": false, "passThroughEnv": ["*"] },
 		"check:electron": { "dependsOn": ["^source"], "cache": false, "passThroughEnv": ["*"] },
@@ -23,17 +23,10 @@
 		"test:unit": { "dependsOn": ["^source"], "cache": false, "passThroughEnv": ["*"] },
 		"test:backend": { "dependsOn": ["^source"], "cache": false, "passThroughEnv": ["*"] },
 		"dev": { "cache": false, "persistent": true, "passThroughEnv": ["*"] },
-		"preview": {
-			"dependsOn": ["build"],
-			"cache": false,
-			"persistent": true,
-			"passThroughEnv": ["*"]
-		},
 		"check:watch": { "cache": false, "persistent": true, "passThroughEnv": ["*"] },
 		"test:unit:watch": { "cache": false, "persistent": true, "passThroughEnv": ["*"] },
 		"test:electron": { "dependsOn": ["build"], "cache": false, "passThroughEnv": ["*"] },
 		"test:electron:visible": { "dependsOn": ["build"], "cache": false, "passThroughEnv": ["*"] },
-		"test:electron:dev": { "dependsOn": ["build"], "cache": false, "passThroughEnv": ["*"] },
 		"package:macos": { "dependsOn": ["build"], "cache": false, "passThroughEnv": ["*"] },
 		"test:package": { "dependsOn": ["package:macos"], "cache": false, "passThroughEnv": ["*"] },
 		"//#check:effect": { "cache": false },

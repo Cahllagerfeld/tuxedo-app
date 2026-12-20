@@ -1,0 +1,33 @@
+import type { Html } from "effect/ui/html";
+import type { ReaderProjection } from "../reader/projection";
+import { Activity } from "./ui";
+
+export const StatusBar = <M>(h: Html.H<M>, reader: ReaderProjection, activity: string | null) => {
+	const { counts } = reader;
+	const parts = [
+		`Workspace: ${reader.workspace.name}`,
+		`Todo file: ${reader.fileName}`,
+		`${counts.total} parsed`,
+		`${counts.completed} completed`,
+		`${counts.open} pending`,
+		...(counts.skipped > 0
+			? [`${counts.skipped} skipped line${counts.skipped === 1 ? "" : "s"}`]
+			: []),
+	];
+	return h.footer
+		.class(
+			"flex h-8 shrink-0 items-center gap-2 overflow-hidden border-t border-border bg-background px-4 text-[11px] text-muted-foreground"
+		)
+		.attr("aria-label", "Reader status")
+		.children(
+			h.div
+				.class("flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap")
+				.children(
+					parts.flatMap((part, index) => [
+						index > 0 && h.span.key(`separator-${index}`).attr("aria-hidden", "true").children("·"),
+						h.span.key(`part-${index}`).children(part),
+					])
+				),
+			Activity(h, activity)
+		);
+};

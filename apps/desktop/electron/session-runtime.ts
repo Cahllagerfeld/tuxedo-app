@@ -13,10 +13,7 @@ import {
 } from "@tuxedo/backend";
 import type { DesktopAPI, DesktopRequest, TodoFileChange } from "@tuxedo/contracts";
 
-type SessionBackend = Omit<
-	DesktopAPI,
-	"selectTodoFile" | "selectNewTodoFile" | "writeClipboardText"
->;
+type SessionBackend = Omit<DesktopAPI, "selectTodoFile" | "selectNewTodoFile">;
 export type SessionDependencies = {
 	filesystem?: FileSystem;
 	identity?: Identity["Service"];
@@ -65,7 +62,6 @@ export function desktopSessionBackend(runtime: ReturnType<typeof createSessionRu
 			})
 		);
 	const backend: SessionBackend = {
-		readWorkspace: (request) => run("readWorkspace", request),
 		readSession: (request) => run("readSession", request),
 		refreshSession: (request) => run("refreshSession", request),
 		setWorkspaceShowDeferred: (request) => run("setWorkspaceShowDeferred", request),
@@ -77,15 +73,13 @@ export function desktopSessionBackend(runtime: ReturnType<typeof createSessionRu
 		createWorkspace: (request) => run("createWorkspace", request),
 		switchWorkspace: (request) => run("switchWorkspace", request),
 		deleteWorkspace: (request) => run("deleteWorkspace", request),
-		createTodo: (request) => run("createTodo", request),
-		editTodo: (request) => run("editTodo", request),
+		appendTodoLine: (request) => run("appendTodoLine", request),
+		editTodoLine: (request) => run("editTodoLine", request),
 		setTodoCompletion: (request) => run("setTodoCompletion", request),
 		bulkSetTodoCompletion: (request) => run("bulkSetTodoCompletion", request),
 		bulkDeleteTodos: (request) => run("bulkDeleteTodos", request),
 		deleteTodo: (request) => run("deleteTodo", request),
 		reorderTodo: (request) => run("reorderTodo", request),
-		moveTodoOnBoard: (request) => run("moveTodoOnBoard", request),
-		reorderTodosOnBoard: (request) => run("reorderTodosOnBoard", request),
 	};
 	return {
 		...application,

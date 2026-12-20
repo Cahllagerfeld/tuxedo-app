@@ -38,23 +38,15 @@ registerDesktopOperation(
 	// @ts-expect-error Creation must return a serialized domain outcome, not a session.
 	api.readSession
 );
-api.createTodo({
-	scope: "9426bd98-a6dd-48eb-b1ab-037d82983ae1",
-	revision: 0,
-	workspaceId: "550e8400-e29b-41d4-a716-446655440000",
-	description: "Buy milk",
-	projects: ["Home"],
-	contexts: ["errands"],
-});
-// @ts-expect-error Todo creation requires the scoped mutation target and ordered tag lists.
-api.createTodo({ description: "Buy milk" });
-registerDesktopOperation(ipc, getWindow, () => true, "createTodo", api.createTodo);
+registerDesktopOperation(ipc, getWindow, () => true, "appendTodoLine", api.appendTodoLine);
+// @ts-expect-error Appending requires the scoped Workspace identity, not a bare line.
+api.appendTodoLine({ raw: "Buy milk" });
 registerDesktopOperation(
 	ipc,
 	getWindow,
 	() => true,
-	"createTodo",
-	// @ts-expect-error Creation must return a serialized Todo mutation outcome.
+	"appendTodoLine",
+	// @ts-expect-error Appending must return a serialized Todo mutation outcome.
 	api.readSession
 );
 
@@ -66,27 +58,10 @@ registerDesktopOperation(ipc, getWindow, () => true, "reorderTodo", api.reorderT
 // @ts-expect-error Reordering requires a scoped session and a list of positions.
 api.reorderTodo({ lineNumbers: [2, 1] });
 
-registerDesktopOperation(ipc, getWindow, () => true, "moveTodoOnBoard", api.moveTodoOnBoard);
-// @ts-expect-error Board moves require a scoped item target and a supported destination.
-api.moveTodoOnBoard({ column: "archived" });
-
-registerDesktopOperation(
-	ipc,
-	getWindow,
-	() => true,
-	"reorderTodosOnBoard",
-	api.reorderTodosOnBoard
-);
-// @ts-expect-error Board reordering requires a scoped session and its displayed targets.
-api.reorderTodosOnBoard({ column: "done" });
-
-registerDesktopOperation(ipc, getWindow, () => true, "editTodo", api.editTodo);
+registerDesktopOperation(ipc, getWindow, () => true, "editTodoLine", api.editTodoLine);
 // @ts-expect-error Editing needs the original physical line and raw content.
-api.editTodo({ description: "Updated", projects: [], contexts: [] });
+api.editTodoLine({ raw: "Updated" });
 
 registerDesktopOperation(ipc, getWindow, () => true, "readSession", api.readSession);
 // @ts-expect-error Session reads accept no filesystem path or destination.
 api.readSession({ todoPath: "/etc/passwd" });
-registerDesktopOperation(ipc, getWindow, () => true, "readWorkspace", api.readWorkspace);
-// @ts-expect-error Workspace reads accept a saved identity, never an arbitrary file path.
-api.readWorkspace({ workspaceId: "550e8400-e29b-41d4-a716-446655440000", todoPath: "/etc/passwd" });

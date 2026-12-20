@@ -1,5 +1,5 @@
 import { todoDateSchema, type TodoFile } from "@tuxedo/contracts";
-// Rust's char::is_whitespace uses Unicode White_Space; a BOM is source content.
+// Rust's char::is_whitespace uses Unicode White_Space; only a file-leading BOM is metadata.
 const trimStart = (value: string) => value.replace(/^\p{White_Space}+/u, "");
 const trim = (value: string) => trimStart(value).replace(/\p{White_Space}+$/u, "");
 const dateTokenPattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,7 +31,7 @@ function parseLine(line_number: number, raw: string): TodoFile["items"][number] 
 		else {
 			const match =
 				/^([^:\p{White_Space}]+):([^:\p{White_Space}]+)$/u.exec(token) ??
-				(token.startsWith("board:") ? [token, "board", token.slice(6)] : null);
+				/^(board(?:-done)?):(.*)$/u.exec(token);
 			if (match) {
 				metadataTokens.push(token);
 				Object.defineProperty(metadata, match[1], {
@@ -60,7 +60,19 @@ function parseLine(line_number: number, raw: string): TodoFile["items"][number] 
 export function decodeTodoContents(contents: Uint8Array): string {
 	return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(contents);
 }
+const byteOrderMark = "\uFEFF";
+export function splitByteOrderMark(contents: string): { bom: string; body: string } {
+	return contents.startsWith(byteOrderMark)
+		? { bom: byteOrderMark, body: contents.slice(1) }
+		: { bom: "", body: contents };
+}
 export function parseTodoFile(path: string, contents: string): TodoFile {
+	return parseTodoLines(path, splitByteOrderMark(contents).body);
+}
+export function parseTodoLine(raw: string): TodoFile {
+	return parseTodoLines("", raw);
+}
+function parseTodoLines(path: string, contents: string): TodoFile {
 	const result: TodoFile = { path, items: [], skipped: [] };
 	const lines = contents.split("\n");
 	if (lines.at(-1) === "") lines.pop();

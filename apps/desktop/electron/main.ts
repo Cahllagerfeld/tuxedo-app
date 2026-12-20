@@ -1,11 +1,11 @@
 import {
 	app,
 	BrowserWindow,
-	clipboard,
 	dialog,
 	ipcMain,
 	nativeTheme,
 	net,
+	powerMonitor,
 	protocol,
 	session,
 } from "electron";
@@ -16,9 +16,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Effect, Exit, Scope } from "effect";
 import { WorkspaceSession } from "@tuxedo/backend";
 import { createSessionRuntime, desktopSessionBackend } from "./session-runtime";
-import { registerDesktopOperation } from "./ipc";
+import { registerDesktopOperation, registerDraftStatus } from "./ipc";
+import { createDraftGuard, guardWindow } from "./draft-guard";
 import { createTodoFileObservation } from "./observation";
 import {
+	systemResumedEvent,
 	todoFileChangeEvent,
 	type DesktopOperation,
 	type DesktopRequest,
@@ -61,13 +63,25 @@ const runtime = createSessionRuntime(
 	}
 );
 const backend = desktopSessionBackend(runtime);
+const draftGuard = createDraftGuard();
 let quitAllowed = false;
 let quitting = false;
 app.on("before-quit", (event) => {
 	if (quitAllowed) return;
 	event.preventDefault();
 	if (quitting) return;
+	if (mainWindow && !draftGuard.open) {
+		void draftGuard.confirm(mainWindow, "Quit").then((confirmed) => {
+			if (confirmed) app.quit();
+		});
+		return;
+	}
 	quitting = true;
+	// Shutdown destroys windows after draining, so text typed meanwhile would be lost silently.
+	for (const window of BrowserWindow.getAllWindows()) {
+		window.setEnabled(false);
+		window.hide();
+	}
 	void backend.shutdown().then((result) => {
 		if (result !== "complete") {
 			app.exit(1);
@@ -172,13 +186,25 @@ const startup = Effect.gen(function* () {
 					})
 			);
 			mainWindow = window;
+			guardWindow(window, draftGuard, () => quitting);
 			const updateBackground = () => window.setBackgroundColor(backgroundColor());
 			yield* owned(
 				() => nativeTheme.on("updated", updateBackground),
 				() => nativeTheme.removeListener("updated", updateBackground)
 			);
+			const resumed = () => {
+				if (!window.isDestroyed() && trusted(window.webContents.getURL()))
+					window.webContents.send(
+						systemResumedEvent.channel,
+						systemResumedEvent.payload.parse(null)
+					);
+			};
+			yield* owned(
+				() => powerMonitor.on("resume", resumed),
+				() => powerMonitor.removeListener("resume", resumed)
+			);
 			window.once("ready-to-show", () => {
-				if (process.env.TUXEDO_TEST_HIDDEN === "1") return;
+				if (quitting || process.env.TUXEDO_TEST_HIDDEN === "1") return;
 				window.maximize();
 				window.show();
 			});
@@ -225,17 +251,11 @@ const startup = Effect.gen(function* () {
 			Effect.sync(() => registerDesktopOperation(ipcMain, getWindow, trusted, operation, handler)),
 			(release) => Effect.sync(release)
 		);
-	yield* register("writeClipboardText", ({ text }) =>
-		backend.run(
-			"writeClipboardText",
-			Effect.tryPromise(async () => {
-				await clipboard.writeText(text);
-				return null;
-			})
-		)
+	yield* Effect.acquireRelease(
+		Effect.sync(() => registerDraftStatus(ipcMain, getWindow, trusted, draftGuard.report)),
+		(release) => Effect.sync(release)
 	);
 	yield* register("readSession", backend.readSession);
-	yield* register("readWorkspace", backend.readWorkspace);
 	yield* register("refreshSession", backend.refreshSession);
 	yield* register("setWorkspaceSortOrder", backend.setWorkspaceSortOrder);
 	yield* register("setWorkspaceShowDeferred", backend.setWorkspaceShowDeferred);
@@ -247,11 +267,9 @@ const startup = Effect.gen(function* () {
 	yield* register("bulkSetTodoCompletion", backend.bulkSetTodoCompletion);
 	yield* register("bulkDeleteTodos", backend.bulkDeleteTodos);
 	yield* register("deleteTodo", backend.deleteTodo);
-	yield* register("editTodo", backend.editTodo);
 	yield* register("reorderTodo", backend.reorderTodo);
-	yield* register("moveTodoOnBoard", backend.moveTodoOnBoard);
-	yield* register("reorderTodosOnBoard", backend.reorderTodosOnBoard);
-	yield* register("createTodo", backend.createTodo);
+	yield* register("appendTodoLine", backend.appendTodoLine);
+	yield* register("editTodoLine", backend.editTodoLine);
 	yield* register("switchWorkspace", backend.switchWorkspace);
 	yield* register("createWorkspace", backend.createWorkspace);
 	yield* register("deleteWorkspace", backend.deleteWorkspace);

@@ -67,8 +67,11 @@ try {
 		{ stdio: "inherit", cwd: stage, env: packageEnv }
 	);
 	if (result.status !== 0) throw Error("Forge packaging failed");
-	await rm(resolve("out"), { recursive: true, force: true });
-	await cp(join(stage, "out"), resolve("out"), { recursive: true, verbatimSymlinks: true });
+	await rm("out", { recursive: true, force: true });
+	await cp(join(stage, "out"), "out", {
+		recursive: true,
+		verbatimSymlinks: true,
+	});
 } finally {
 	await rm(stage, { recursive: true, force: true });
 }

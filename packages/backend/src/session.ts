@@ -2,7 +2,6 @@ import { Cause, Context, Effect, Exit, Layer, Queue, Scope, Semaphore, Stream } 
 import { FileSystem } from "effect/FileSystem";
 import { dirname, join } from "node:path";
 import { createSavedViewOperations } from "./saved-views";
-import { readWorkspace } from "./workspace-reads";
 import { Identity } from "./identity";
 import { createTodoOperations } from "./todo-operations";
 import { createWorkspaceLifecycle, type LoadedSession } from "./workspace-lifecycle";
@@ -18,10 +17,7 @@ import type {
 	TodoFileChange,
 	UndoLabel,
 } from "@tuxedo/contracts";
-export type SessionOperation = Exclude<
-	DesktopOperation,
-	"selectTodoFile" | "selectNewTodoFile" | "writeClipboardText"
->;
+export type SessionOperation = Exclude<DesktopOperation, "selectTodoFile" | "selectNewTodoFile">;
 export type SessionEffects = {
 	[K in SessionOperation]: (request: DesktopRequest<K>) => Effect.Effect<DesktopResponse<K>>;
 };
@@ -260,19 +256,6 @@ export function sessionLayer(
 				state
 			);
 			return WorkspaceSession.of({
-				readWorkspace: (request) =>
-					semaphore
-						.withPermit(
-							operationResult(
-								"readWorkspace",
-								"",
-								readWorkspace(request, () => confirmed)
-							)
-						)
-						.pipe(
-							Effect.provideContext(dependencies),
-							Effect.withSpan("WorkspaceSession.readWorkspace")
-						),
 				readSession: (request) =>
 					semaphore
 						.withPermit(
@@ -367,19 +350,7 @@ export function sessionLayer(
 						"Cannot delete Workspace: ",
 						workspace.deleteWorkspace(request).pipe(Effect.map(applied))
 					),
-				createTodo: (request) =>
-					operation("createTodo", "Cannot create Todo item: ", todos.createTodo(request)),
 				undoTodo: (request) => operation("undoTodo", "Cannot undo: ", todos.undoTodo(request)),
-				moveTodoOnBoard: (request) =>
-					operation("moveTodoOnBoard", "Cannot move Todo item: ", todos.moveTodoOnBoard(request)),
-				reorderTodosOnBoard: (request) =>
-					operation(
-						"reorderTodosOnBoard",
-						"Cannot reorder Todo items: ",
-						todos.reorderTodosOnBoard(request)
-					),
-				editTodo: (request) =>
-					operation("editTodo", "Cannot edit Todo item: ", todos.editTodo(request)),
 				deleteTodo: (request) =>
 					operation("deleteTodo", "Cannot delete Todo item: ", todos.deleteTodo(request)),
 				setTodoCompletion: (request) =>
@@ -394,6 +365,10 @@ export function sessionLayer(
 					operation("bulkSetTodoCompletion", "", todos.bulkSetTodoCompletion(request)),
 				reorderTodo: (request) =>
 					operation("reorderTodo", "Cannot reorder Todo items: ", todos.reorderTodo(request)),
+				appendTodoLine: (request) =>
+					operation("appendTodoLine", "Cannot create Todo item: ", todos.appendTodoLine(request)),
+				editTodoLine: (request) =>
+					operation("editTodoLine", "Cannot edit Todo item: ", todos.editTodoLine(request)),
 			});
 		})
 	);

@@ -11,7 +11,7 @@ afterEach(async () => {
 	);
 });
 
-test.each(["edit", "create"])(
+test.each(["edit", "append"])(
 	"%s preserves Todo-file permissions and private catalogue defaults",
 	async (operation) => {
 		const directory = await mkdtemp(join(tmpdir(), "tuxedo-permissions-"));
@@ -28,19 +28,15 @@ test.each(["edit", "create"])(
 			scope: created.confirmed.scope,
 			revision: created.confirmed.revision,
 			workspaceId: created.confirmed.session.catalogue.active_workspace_id!,
-			description: "Updated",
-			projects: [],
-			contexts: [],
-			creationDate: null,
-			completed: false,
+			raw: "2026-01-01 Updated",
 		};
 		const outcome =
 			operation === "edit"
-				? await backend.editTodo({ ...input, lineNumber: 1, expectedRaw: "Old" })
-				: await backend.createTodo(input);
+				? await backend.editTodoLine({ ...input, lineNumber: 1, expectedRaw: "Old" })
+				: await backend.appendTodoLine(input);
 		expect(outcome.status).toBe("applied");
 		expect(await readFile(todoPath, "utf8")).toBe(
-			operation === "edit" ? "Updated\n" : "Old\nUpdated\n"
+			operation === "edit" ? "2026-01-01 Updated\n" : "Old\n2026-01-01 Updated\n"
 		);
 		expect((await stat(todoPath)).mode & 0o777).toBe(0o664);
 		expect((await stat(cataloguePath)).mode & 0o777).toBe(0o600);

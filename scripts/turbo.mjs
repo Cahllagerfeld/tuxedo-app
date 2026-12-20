@@ -12,7 +12,7 @@ const child = spawn(process.execPath, [require.resolve("turbo/bin/turbo"), ...ar
 	stdio: "inherit",
 	env: {
 		...process.env,
-		// SvelteKit generates absolute paths; native tooling also depends on the host and Node.
+		// Cached outputs are only reused for the same checkout, host and Node.
 		TUXEDO_TASK_CONTEXT: JSON.stringify([
 			root,
 			process.platform,

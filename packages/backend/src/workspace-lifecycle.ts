@@ -30,7 +30,7 @@ function todoFileReadMessage(error: PlatformError): string {
 	return "This Todo file couldn’t be opened. Check that it’s a readable plain-text file and try again.";
 }
 
-export const readWorkspaceContents = (path: string) =>
+const readWorkspaceContents = (path: string) =>
 	readContents(path).pipe(
 		Effect.mapError((error) => new OperationFailure({ message: todoFileReadMessage(error) }))
 	);
@@ -39,7 +39,7 @@ const unavailableCatalogue = (cataloguePath: string) => ({
 	status: "unavailable" as const,
 	error: `Cannot read Workspace catalogue at ${cataloguePath}. Check its permissions or restore a valid version-1 backup. The file has been preserved.`,
 });
-export const readWorkspaceCatalogue = (cataloguePath: string) =>
+const readWorkspaceCatalogue = (cataloguePath: string) =>
 	WorkspaceCatalogue.use((catalogue) => catalogue.read).pipe(
 		Effect.catch((error) =>
 			error._tag === "PlatformError" && error.reason._tag === "NotFound"

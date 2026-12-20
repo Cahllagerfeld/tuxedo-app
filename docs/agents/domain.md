@@ -18,9 +18,12 @@ Single-context repo (this repo):
 /
 ├── GLOSSARY.md
 ├── docs/adr/
-│   ├── 0003-replace-tauri-and-rust-with-electron.md
-│   └── 0004-own-domain-operations-in-the-electron-main-process.md
-├── apps/desktop/              ← renderer, Electron host, runtime and Promise bridge
+│   ├── 0004-own-domain-operations-in-the-electron-main-process.md
+│   ├── 0006-use-effect-for-backend-orchestration.md
+│   └── 0009-build-the-desktop-renderer-with-effect-ui.md
+├── apps/desktop/
+│   ├── electron/              ← Electron host, managed runtime and Promise bridge
+│   └── src/renderer/          ← Effect UI renderer
 ├── packages/backend/          ← Effect-native domain services and scoped Layers
 └── packages/contracts/        ← browser-safe schemas and desktop DTOs
 ```

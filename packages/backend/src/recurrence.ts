@@ -1,10 +1,8 @@
 import { CalendarDate, parseDate } from "@internationalized/date";
-import { todoDateSchema } from "@tuxedo/contracts";
-import { todoRepeatRuleSchema } from "@tuxedo/contracts/todo-creation";
+import { todoDateSchema, todoRepeatRuleSchema } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
-import { boardDoneKey } from "@tuxedo/contracts/board";
-import { createTodoLine } from "./create-todo";
-import { parseTodoFile } from "./todo-file";
+import { localTodoDate } from "./complete-todo";
+import { parseTodoLine } from "./todo-file";
 import { replaceTodoLines } from "./replace-todo-lines";
 
 export const generationMarker = "tuxedo-generated";
@@ -68,7 +66,7 @@ export function planRecurringCompletion(
 	today: Date,
 	priority: string | null = source.priority
 ): { lineNumber: number; raw: string; recurrence?: "generated" | "unsupported"; notice?: string } {
-	const completed = parseTodoFile("", raw).items[0];
+	const completed = parseTodoLine(raw).items[0];
 	if (!completed || !completed.completed) throw Error("Invalid completed Todo item.");
 	const lineNumber = source.line_number;
 	if (
@@ -94,14 +92,13 @@ export function planRecurringCompletion(
 	const show = validDate(completed.metadata.t);
 	const sourceDue = validDate(completed.metadata.due);
 	const showFrom = show && sourceDue ? nextShowFrom(show, sourceDue, due) : null;
-	const todayText = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 	const absoluteThreshold = (token: string) =>
 		token.startsWith("t:") && validDate(token.slice(2)) !== null;
 	const metadata = completed.edit.metadata.filter(
 		(token) =>
 			!token.startsWith("due:") &&
 			!token.startsWith("board:") &&
-			!token.startsWith(`${boardDoneKey}:`) &&
+			!token.startsWith("board-done:") &&
 			!token.startsWith(`${generationMarker}:`) &&
 			!(priority && token === `pri:${priority}`) &&
 			!(show && !showFrom && absoluteThreshold(token))
@@ -111,16 +108,16 @@ export function planRecurringCompletion(
 		if (last >= 0) metadata[last] = `t:${showFrom}`;
 	}
 	metadata.push(`due:${due}`);
-	const successor = createTodoLine(
-		{
-			description: completed.edit.description,
-			projects: [...completed.projects],
-			contexts: [...completed.contexts],
-			priority,
-			metadata,
-		},
-		today
-	);
+	const successor = [
+		priority && `(${priority})`,
+		localTodoDate(today),
+		completed.edit.description,
+		...completed.projects.map((tag) => `+${tag}`),
+		...completed.contexts.map((tag) => `@${tag}`),
+		...metadata,
+	]
+		.filter(Boolean)
+		.join(" ");
 	const lines = contents.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 	const line = lines[source.line_number - 1];
 	const ending = line.endsWith("\r\n") ? "\r\n" : line.endsWith("\n") ? "\n" : "";
@@ -130,7 +127,7 @@ export function planRecurringCompletion(
 		raw: `${raw} ${generationMarker}:1${separator}${successor}`,
 		recurrence: "generated",
 		notice:
-			showFrom && showFrom > todayText
+			showFrom && showFrom > localTodoDate(today)
 				? `Next occurrence due ${due}. Show from ${showFrom}.`
 				: `Next occurrence due ${due}.`,
 	};

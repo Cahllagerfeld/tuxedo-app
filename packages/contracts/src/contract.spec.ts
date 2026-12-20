@@ -55,36 +55,6 @@ test("desktop transport rejects malformed responses", async () => {
 	const desktop = createDesktopClient(async () => ({ revision: 0 }));
 	await expect(desktop.switchWorkspace({ workspaceId })).rejects.toThrow();
 });
-test("Workspace reads validate saved identities, coherent Todo files and confirmation tokens", async () => {
-	const response = {
-		status: "ready",
-		workspace: catalogue.workspaces[0],
-		todo_file: { path: catalogue.workspaces[0].todo_path, items: [], skipped: [] },
-		confirmation: { scope, revision: 2, undoLabel: "Undo edit" },
-	};
-	let forwarded: unknown;
-	const desktop = createDesktopClient(async (channel, request) => {
-		forwarded = { channel, request };
-		return response;
-	});
-	expect(await desktop.readWorkspace({ workspaceId })).toEqual(response);
-	expect(forwarded).toEqual({ channel: "tuxedo:read-workspace", request: { workspaceId } });
-	expect(
-		await createDesktopClient(async () => ({ ...response, confirmation: null })).readWorkspace({
-			workspaceId,
-		})
-	).toEqual({ ...response, confirmation: null });
-	for (const invalid of [
-		{ ...response, todo_file: { ...response.todo_file, path: "/tmp/another.txt" } },
-		{ ...response, confirmation: { scope, revision: -1 } },
-		{ ...response, confirmation: { scope: "invalid", revision: 2 } },
-	])
-		await expect(
-			createDesktopClient(async () => invalid).readWorkspace({ workspaceId })
-		).rejects.toThrow();
-	for (const invalid of [{ workspaceId: "invalid" }, { workspaceId, todoPath: "/etc/passwd" }])
-		expect(() => desktopContract.readWorkspace.request.parse(invalid)).toThrow();
-});
 test("sort-order transport validates requests and confirmed Workspace preferences", async () => {
 	let forwarded: unknown;
 	const desktop = createDesktopClient(async (channel, request) => {
@@ -194,6 +164,11 @@ test("desktop transport rejects unsupported request fields before invoking IPC",
 		throw Error("should not invoke");
 	});
 	await expect(desktop.readSession({ path: "/etc/passwd" } as never)).rejects.toThrow();
+	const target = { scope, revision: 0, workspaceId };
+	await expect(desktop.appendTodoLine({ ...target, raw: "Buy milk\nCall Sam" })).rejects.toThrow();
+	await expect(
+		desktop.editTodoLine({ ...target, lineNumber: 1, expectedRaw: "Buy milk", raw: "Buy\rmilk" })
+	).rejects.toThrow();
 	expect(invoked).toBe(false);
 });
 
@@ -273,19 +248,6 @@ test.each([
 	await expect(desktop.switchWorkspace({ workspaceId })).rejects.toThrow();
 });
 
-const createTodoRequest = {
-	scope,
-	revision: 1,
-	workspaceId,
-	description: "Buy milk",
-	priority: "Z",
-	creationDate: null,
-	completed: true,
-	completionDate: "2026-10-09",
-	metadata: ["custom:value"],
-	projects: ["Home"],
-	contexts: ["errands"],
-};
 const confirmedTodo = {
 	scope,
 	revision: 2,
@@ -309,57 +271,6 @@ test("desktop transport forwards scoped Undo and validates its availability labe
 	}));
 	await expect(malformed.undoTodo(request)).rejects.toThrow();
 });
-test("desktop transport validates and forwards a create Todo mutation", async () => {
-	let invoked: { channel: string; request: unknown } | undefined;
-	const response = { status: "applied" as const, confirmed: confirmedTodo };
-	const desktop = createDesktopClient(async (channel, request) => {
-		invoked = { channel, request };
-		return response;
-	});
-
-	expect(await desktop.createTodo(createTodoRequest)).toEqual(response);
-	expect(invoked).toEqual({
-		channel: "tuxedo:create-todo",
-		request: createTodoRequest,
-	});
-});
-test.each([
-	{ ...createTodoRequest, projects: ["Home", "Home"] },
-	{ ...createTodoRequest, contexts: ["errands", "errands"] },
-	{ ...createTodoRequest, contexts: ["phone home"] },
-	{ ...createTodoRequest, contexts: ["phone\u0085home"] },
-	{ ...createTodoRequest, description: "Call\u0085+Work" },
-	{
-		...createTodoRequest,
-		description: "\u0085",
-		creationDate: null,
-		completed: false,
-		completionDate: null,
-		priority: null,
-		metadata: [],
-		projects: [],
-		contexts: [],
-	},
-	{
-		...createTodoRequest,
-		description: "   ",
-		creationDate: null,
-		completed: false,
-		completionDate: null,
-		priority: null,
-		metadata: [],
-		projects: [],
-		contexts: [],
-	},
-])("desktop transport rejects malformed create Todo requests %#", async (request) => {
-	let invocations = 0;
-	const desktop = createDesktopClient(async () => {
-		invocations++;
-		return { status: "applied", confirmed: confirmedTodo };
-	});
-	await expect(desktop.createTodo(request)).rejects.toThrow();
-	expect(invocations).toBe(0);
-});
 test.each([
 	{ ...todo_file, path: "" },
 	{ ...todo_file, items: [{ ...todo_item, line_number: "1" }] },
@@ -369,7 +280,9 @@ test.each([
 		status: "applied",
 		confirmed: { ...confirmedTodo, todo_file },
 	}));
-	await expect(desktop.createTodo(createTodoRequest)).rejects.toThrow();
+	await expect(
+		desktop.appendTodoLine({ scope, revision: 1, workspaceId, raw: "Buy milk" })
+	).rejects.toThrow();
 });
 
 test("desktop transport validates a reorder and rejects duplicate positions before IPC", async () => {
@@ -385,55 +298,6 @@ test("desktop transport validates a reorder and rejects duplicate positions befo
 	invoked = undefined;
 	await expect(desktop.reorderTodo({ ...request, lineNumbers: [1, 1] })).rejects.toThrow("unique");
 	expect(invoked).toBeUndefined();
-});
-
-test("desktop transport validates board destinations and the scoped item target", async () => {
-	let invoked: { channel: string; request: unknown } | undefined;
-	const desktop = createDesktopClient(async (channel, request) => {
-		invoked = { channel, request };
-		return { status: "rejected", message: "Read-only file" };
-	});
-	const request = {
-		scope,
-		revision: 1,
-		workspaceId,
-		lineNumber: 1,
-		expectedRaw: "Plan",
-		column: "to-do" as const,
-	};
-	await desktop.moveTodoOnBoard(request);
-	expect(invoked).toEqual({ channel: "tuxedo:move-todo-on-board", request });
-	for (const invalid of [
-		{ ...request, column: "archived" },
-		{ ...request, column: "in-progress/2" },
-		{ ...request, lineNumber: 0 },
-		{ ...request, extra: true },
-	])
-		expect(() => desktopContract.moveTodoOnBoard.request.parse(invalid)).toThrow();
-});
-
-test("desktop transport validates and forwards an edit with its original line target", async () => {
-	const input = { ...createTodoRequest, lineNumber: 2, expectedRaw: "Old +Home" };
-	let invoked: { channel: string; request: unknown } | undefined;
-	const response = { status: "applied", confirmed: confirmedTodo };
-	const client = createDesktopClient(async (channel, request) => {
-		invoked = { channel, request };
-		return response;
-	});
-	expect(await client.editTodo(input)).toEqual(response);
-	expect(invoked).toEqual({ channel: "tuxedo:edit-todo", request: input });
-});
-test("edits must explicitly preserve or clear Creation date", async () => {
-	let invoked = false;
-	const client = createDesktopClient(async () => {
-		invoked = true;
-		throw Error("unexpected");
-	});
-	const { creationDate, ...input } = createTodoRequest;
-	await expect(
-		client.editTodo({ ...input, lineNumber: 1, expectedRaw: "Old" } as never)
-	).rejects.toThrow();
-	expect(invoked).toBe(false);
 });
 
 test.each([null, [], "", 1, { unexpected: true }])(
@@ -540,33 +404,6 @@ test.each([-1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1])(
 			confirmed: { scope, revision, session: { status: "unavailable", error: "Unavailable" } },
 		}));
 		await expect(desktop.switchWorkspace({ workspaceId })).rejects.toThrow();
-	}
-);
-
-test("clipboard transport preserves exact text and validates acknowledgement", async () => {
-	const text = "  (A) Café\t+Launch  @home\u00a0due:2026-10-14  ";
-	let forwarded: unknown;
-	const desktop = createDesktopClient(async (channel, request) => {
-		expect(channel).toBe("tuxedo:write-clipboard-text");
-		forwarded = request;
-		return null;
-	});
-	await expect(desktop.writeClipboardText({ text })).resolves.toBeNull();
-	expect(forwarded).toEqual({ text });
-	await expect(
-		createDesktopClient(async () => true).writeClipboardText({ text })
-	).rejects.toThrow();
-	await expect(
-		createDesktopClient(async () => {
-			throw Error("clipboard unavailable");
-		}).writeClipboardText({ text })
-	).rejects.toThrow("clipboard unavailable");
-});
-
-test.each([{}, { text: 42 }, { text: "hello", read: true }])(
-	"clipboard contract rejects malformed requests %#",
-	(request) => {
-		expect(() => desktopContract.writeClipboardText.request.parse(request)).toThrow();
 	}
 );
 
@@ -730,7 +567,7 @@ test("bulk completion transport validates unique physical-line targets", () => {
 	).toThrow();
 });
 
-test("completion transport carries validated recurrence feedback for checkbox, editor, and bulk completion", async () => {
+test("completion transport carries validated recurrence feedback for checkbox, raw edit, and bulk completion", async () => {
 	const response = {
 		status: "applied",
 		notice: "Next occurrence due 2028-02-29.",
@@ -741,7 +578,7 @@ test("completion transport carries validated recurrence feedback for checkbox, e
 			todo_file: { path: "/tmp/todo.txt", items: [], skipped: [] },
 		},
 	};
-	for (const operation of ["setTodoCompletion", "editTodo", "bulkSetTodoCompletion"] as const) {
+	for (const operation of ["setTodoCompletion", "editTodoLine", "bulkSetTodoCompletion"] as const) {
 		expect(desktopContract[operation].response.parse(response)).toEqual(response);
 		for (const notice of ["", 123, { due: "2028-02-29" }])
 			expect(() => desktopContract[operation].response.parse({ ...response, notice })).toThrow();
