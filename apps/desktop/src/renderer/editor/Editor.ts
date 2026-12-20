@@ -8,6 +8,7 @@ export const quickAddRef = Html.ref("QuickAdd", "textarea");
 export const inlineRef = Html.ref("InlineEditor", "textarea");
 
 export const INLINE_FIELD = "textarea[data-inline-editor]";
+export const DETACHED_FIELD = "textarea[data-detached-draft]";
 const QUICK_ADD_ERROR = "quick-add-error";
 const INLINE_ERROR = "inline-editor-error";
 const LINE_BREAK = /[\r\n]/;
@@ -220,6 +221,7 @@ export const DetachedDraft = <M>(h: Html.H<M>, editor: EditorOptions<M>) => {
 					readonly: "",
 					spellcheck: "false",
 					"aria-label": "Unsaved draft text",
+					"data-detached-draft": "",
 				})
 				.value(draft.text)
 		);

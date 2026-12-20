@@ -1,6 +1,6 @@
 import { Effect, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
-import { INLINE_FIELD } from "../editor/Editor";
+import { DETACHED_FIELD, INLINE_FIELD } from "../editor/Editor";
 
 const ITEM = "[data-virtual-list-item]";
 const VIEWPORT = "[data-virtual-list-viewport]";
@@ -59,51 +59,73 @@ export const RowNavigation = Mount.make("RowNavigation", { args: {} }, (viewport
 	).pipe(Effect.andThen(Effect.never))
 );
 
-type Slot = { readonly line: number; readonly index: number };
+type Slot = { readonly line: number; readonly raw: string };
 
 const focusLost = () => {
 	const active = document.activeElement;
 	return active === null || active === document.body || !active.isConnected;
 };
 
-function restoreFocus(viewport: HTMLElement | null, { line, index }: Slot) {
+function restoreFocus(viewport: HTMLElement | null, slot: Slot, closed: string | null) {
 	if (viewport === null || !viewport.isConnected || !focusLost()) return;
-	const control = (item: string) =>
-		viewport.querySelector<HTMLElement>(`${ITEM}${item} ${ROW_CONTROL}`);
+	const column = viewport.parentElement;
+	const row = viewport.querySelector<HTMLElement>(`${ITEM}[data-line="${slot.line}"]`);
+	const unchanged =
+		closed !== null && (row?.dataset.raw === slot.raw || row?.dataset.raw === closed);
 	const target =
-		viewport.parentElement?.querySelector<HTMLElement>(INLINE_FIELD) ??
-		control(`[data-line="${line}"]`) ??
-		control(`[data-index="${index}"]`) ??
-		control(`[data-index="${index - 1}"]`) ??
+		column?.querySelector<HTMLElement>(DETACHED_FIELD) ??
+		column?.querySelector<HTMLElement>(INLINE_FIELD) ??
+		(unchanged ? row?.querySelector<HTMLElement>(ROW_CONTROL) : null) ??
 		viewport;
 	target.focus();
 }
 
+const closes = (event: Event) =>
+	event instanceof KeyboardEvent
+		? !event.isComposing && (event.key === "Escape" || event.key === "Enter")
+		: event.target instanceof Element && event.target.closest("button") !== null;
+
 export const ReturnRowFocus = Mount.make(
 	"ReturnRowFocus",
-	{ args: { line: Schema.Number, index: Schema.Number } },
+	{ args: { line: Schema.Number, raw: Schema.String } },
 	(node: HTMLElement, args, changes) =>
 		Effect.gen(function* () {
 			let slot: Slot = args;
 			let within = node.contains(document.activeElement);
+			let intended = false;
 			const viewport =
 				node.closest<HTMLElement>(VIEWPORT) ??
 				node.parentElement?.querySelector<HTMLElement>(VIEWPORT) ??
 				null;
-			const entered = () => (within = true);
-			const left = ({ relatedTarget }: FocusEvent) => {
-				if (relatedTarget !== null) within = false;
-			};
 			yield* Effect.acquireRelease(
 				Effect.sync(() => {
-					node.addEventListener("focusin", entered);
-					node.addEventListener("focusout", left);
+					const controller = new AbortController();
+					const { signal } = controller;
+					node.addEventListener("focusin", () => (within = true), { signal });
+					node.addEventListener(
+						"focusout",
+						({ relatedTarget }) => {
+							if (relatedTarget !== null) within = false;
+						},
+						{ signal }
+					);
+					node.addEventListener("input", () => (intended = false), { signal });
+					const intent = (event: Event) => {
+						if (event.target instanceof Node && node.contains(event.target) && closes(event))
+							intended = true;
+					};
+					window.addEventListener("keydown", intent, { capture: true, signal });
+					window.addEventListener("click", intent, { capture: true, signal });
+					return controller;
 				}),
-				() =>
+				(controller) =>
 					Effect.sync(() => {
-						node.removeEventListener("focusin", entered);
-						node.removeEventListener("focusout", left);
-						if (within) queueMicrotask(() => restoreFocus(viewport, slot));
+						controller.abort();
+						if (!within) return;
+						const closed = intended
+							? (node.querySelector<HTMLTextAreaElement>(INLINE_FIELD)?.value ?? null)
+							: null;
+						queueMicrotask(() => restoreFocus(viewport, slot, closed));
 					})
 			);
 			yield* Stream.runForEach(changes, (next) => Effect.sync(() => (slot = next))).pipe(

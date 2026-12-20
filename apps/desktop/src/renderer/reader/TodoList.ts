@@ -110,7 +110,9 @@ export const TodoList = <M>(
 						list.items.map((index) => {
 							const todo = items[index]!;
 							const item = list.item({
-								element: h.li.key(keys[index]!).attr("data-line", `${todo.line_number}`),
+								element: h.li
+									.key(keys[index]!)
+									.attrs({ "data-line": `${todo.line_number}`, "data-raw": todo.raw }),
 								index,
 							});
 							if (index === editing)
@@ -134,7 +136,9 @@ export const TodoList = <M>(
 							.key("inline-editor")
 							.class("absolute inset-x-0 flex")
 							.style({ top: `${editing * ROW_HEIGHT}px`, height: `${EDITOR_HEIGHT}px` })
-							.onMount(ReturnRowFocus({ line: items[editing]!.line_number, index: editing }))
+							.onMount(
+								ReturnRowFocus({ line: items[editing]!.line_number, raw: items[editing]!.raw })
+							)
 							.children(InlineEditor(h, editor, items[editing]!.line_number)),
 					empty
 				),

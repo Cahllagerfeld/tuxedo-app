@@ -49,8 +49,8 @@ const Composer = <M>(h: Html.H<M>, editor: ReaderOptions<M>["editor"], hidden: b
 	const { draft } = editor;
 	if (draft?.detached) return DetachedDraft(h, editor);
 	if (draft?.target == null) return QuickAdd(h, editor);
-	const { line } = draft.target;
-	return hidden && PinnedEditor(h, editor, line).onMount(ReturnRowFocus({ line, index: -1 }));
+	const { target } = draft;
+	return hidden && PinnedEditor(h, editor, target.line).onMount(ReturnRowFocus(target));
 };
 
 export const ReaderContent = <M>(
