@@ -48,6 +48,7 @@ import {
 	startedListening,
 	viewsRead,
 	viewsReadFailed,
+	viewsWritable,
 	wentHome,
 	type Answer,
 	type Operation,
@@ -297,7 +298,7 @@ function answeredUi(next: AppModel, answer: Answer): AppModel {
 				? leftLifecycleUi(next)
 				: inlineNotice(next, answer);
 		case "saveView":
-			return answer.reply.status === "applied"
+			return answer.reply.status === "applied" && next.views.views === answer.reply.views
 				? { ...next, reader: updateReader(next.reader, ReaderAction.ClosedViewForm()) }
 				: inlineNotice(next, answer);
 		case "selectTodoFile":
@@ -447,6 +448,7 @@ export const AppNoDeps = AppDef.make({
 				state: model.reader,
 				today: model.today,
 				canWrite: writable,
+				canWriteViews: viewsWritable(model, workspaceId),
 				toggleCompletion,
 				change: readerAction,
 				sort: (sortOrder) => AppMessage.RequestedSortOrder({ identity, sortOrder }),
@@ -481,7 +483,6 @@ export const AppNoDeps = AppDef.make({
 	subscriptions: ({ model }) => {
 		const identity = identityOf(model.shown);
 		const list = showsList(model);
-		const { views } = model;
 		// Both cases cover Caps Lock; a refused Undo still swallows the browser's Undo.
 		const shortcut = (letter: string, message: AppMessage, shift = false) =>
 			[letter, letter.toUpperCase()].map((key) => ({ key, mod: true, shift, message }));
@@ -491,7 +492,7 @@ export const AppNoDeps = AppDef.make({
 						...(identity === null ? [] : shortcut("z", AppMessage.RequestedUndo({ identity }))),
 						...shortcut("f", AppMessage.PressedSearchShortcut()),
 						...shortcut("p", workspaceAction(WorkspaceAction.OpenedMenu({ place: "header" }))),
-						...(views.workspaceId !== null && !views.loading && views.error === null
+						...(viewsWritable(model, activeWorkspaceId(model.shown))
 							? shortcut("s", readerAction(ReaderAction.OpenedViewForm()), true)
 							: []),
 					]

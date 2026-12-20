@@ -128,26 +128,18 @@ function next(state: SessionState): SessionStep {
 	};
 }
 
-export function canWrite(state: SessionState): boolean {
+export const canWrite = (state: SessionState): boolean => canManage(state) && isReady(state.shown);
+
+export function canManage(state: SessionState): boolean {
 	return (
 		state.listening &&
-		isReady(state.shown) &&
+		state.shown !== null &&
+		state.shown.session.status !== "unavailable" &&
 		!state.reading &&
 		state.pending === null &&
 		!state.recovering &&
 		state.readFailure === null &&
 		!isBehind(state)
-	);
-}
-
-// Lifecycle replies carry a whole confirmed session, so they may also settle an owed recovery.
-export function canManage(state: SessionState): boolean {
-	return (
-		state.listening &&
-		!state.reading &&
-		state.pending === null &&
-		state.shown !== null &&
-		state.shown.session.status !== "unavailable"
 	);
 }
 
@@ -359,7 +351,10 @@ export function requestedFile(state: SessionState, kind: "open" | "save"): Sessi
 		: stay(state);
 }
 
-const viewsWritable = (state: SessionState, workspaceId: string | null): workspaceId is string =>
+export const viewsWritable = (
+	state: SessionState,
+	workspaceId: string | null
+): workspaceId is string =>
 	workspaceId !== null &&
 	canWrite(state) &&
 	activeWorkspaceId(state.shown) === workspaceId &&
@@ -403,9 +398,10 @@ export function viewsRead(
 	reply: DesktopResponse<"readSavedViews">
 ): SessionStep {
 	if (!isCurrent(state, key)) return stay(state);
-	return reply.status === "applied"
+	if (reply.status === "rejected") return viewsReadFailed(state, key, reply.message);
+	return reply.workspaceId === key.workspaceId
 		? stay({ ...state, views: { ...state.views, loading: false, views: reply.views, error: null } })
-		: viewsReadFailed(state, key, reply.message);
+		: viewsReadFailed(state, key, "Saved views answered for another Workspace.");
 }
 
 export function viewsReadFailed(
@@ -487,23 +483,36 @@ function answeredSession(
 		: next(accepted);
 }
 
-function answeredViews(state: SessionState, reply: DesktopResponse<ViewWrite>): SessionStep {
-	const settled = settle(state);
-	if (reply.status === "rejected") return stay({ ...settled, notice: reply.message });
-	const { views } = settled;
+// Settling may also owe a session read for changes observed meanwhile.
+function recoverViews(state: SessionState, workspaceId: string, reason: string): SessionStep {
+	const views = loadViews(
+		{
+			...settle(state),
+			notice: `Could not confirm the saved view change (${reason}). It was not sent again.`,
+		},
+		workspaceId
+	);
+	const session = next(views.state);
+	return { state: session.state, commands: [...views.commands, ...session.commands] };
+}
+
+function answeredViews(state: SessionState, answer: Answer<ViewWrite>): SessionStep {
+	const { reply, request } = answer;
+	if (reply.status === "rejected") return next({ ...settle(state), notice: reply.message });
+	const { views } = state;
+	if (reply.workspaceId !== request.workspaceId || views.workspaceId !== request.workspaceId)
+		return recoverViews(state, request.workspaceId, "the reply did not match the request");
 	// Replacing the request makes any read still in flight obsolete.
-	return reply.workspaceId === views.workspaceId
-		? stay({
-				...settled,
-				views: {
-					...views,
-					request: views.request + 1,
-					loading: false,
-					views: reply.views,
-					error: null,
-				},
-			})
-		: stay(settled);
+	return next({
+		...settle(state),
+		views: {
+			...views,
+			request: views.request + 1,
+			loading: false,
+			views: reply.views,
+			error: null,
+		},
+	});
 }
 
 export function answered(state: SessionState, answer: Answer): SessionStep {
@@ -520,7 +529,7 @@ export function answered(state: SessionState, answer: Answer): SessionStep {
 			return answeredSession(state, answer.kind, answer.reply);
 		case "saveView":
 		case "deleteView":
-			return answeredViews(state, answer.reply);
+			return answeredViews(state, answer);
 		case "selectTodoFile":
 		case "selectNewTodoFile":
 			return next(settle(state));
@@ -535,13 +544,7 @@ export function failed(state: SessionState, operation: Operation, reason: string
 			return next({ ...settle(state), notice: `Could not open the file dialog: ${reason}` });
 		case "saveView":
 		case "deleteView":
-			return loadViews(
-				{
-					...settle(state),
-					notice: `Could not confirm the saved view change (${reason}). It was not sent again.`,
-				},
-				operation.request.workspaceId
-			);
+			return recoverViews(state, operation.request.workspaceId, reason);
 		default:
 			return uncertain(state, reason);
 	}
