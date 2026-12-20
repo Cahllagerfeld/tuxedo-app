@@ -1,10 +1,11 @@
 import type { TodoItem } from "@tuxedo/contracts/todo";
 import { HtmlKeyboard, type Html } from "effect/ui/html";
-import { CalendarDays, Check, Clock, Repeat, TriangleAlert } from "lucide";
+import { CalendarDays, Check, Clock, PanelRight, Repeat, TriangleAlert } from "lucide";
 import { dueCategory, validDueDate } from "#lib/modules/todo/domain/todo-due.ts";
 import { recurrenceLabel } from "#lib/modules/todo/domain/todo-recurrence.ts";
 import { isDeferred, showFromDate } from "#lib/modules/todo/domain/todo-threshold.ts";
 import { Icon } from "../shell/icon";
+import { iconButton } from "./styles";
 
 const priorityClass: Record<string, string> = {
 	A: "bg-(--priority-a-muted) text-(--priority-a)",
@@ -148,15 +149,36 @@ const Completion = <M>(h: Html.H<M>, todo: TodoItem, toggle: M | null) =>
 				Icon(h, Check, "pointer-events-none absolute size-3 text-primary-foreground")
 		);
 
-export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, toggle: M | null) => {
+const Selection = <M>(h: Html.H<M>, todo: TodoItem, selected: boolean, toggle: M) =>
+	h.label.class("relative -m-1 flex size-6 shrink-0 items-center justify-center").children(
+		h.input
+			.class(
+				"size-4 shrink-0 cursor-pointer appearance-none rounded-[4px] border border-input shadow-xs outline-none checked:border-primary checked:bg-primary focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 dark:checked:bg-primary"
+			)
+			.attrs({ type: "checkbox", "aria-label": `Select ${todo.description}` })
+			.checked(selected)
+			.on("click", toggle, { preventDefault: "always" }),
+		selected && Icon(h, Check, "pointer-events-none absolute size-3 text-primary-foreground")
+	);
+
+export type RowActions<M> = {
+	readonly toggle: M | null;
+	readonly details: M;
+	readonly detailsOpen: boolean;
+	readonly selection: { readonly selected: boolean; readonly toggle: M } | null;
+};
+
+export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, actions: RowActions<M>) => {
 	const recurrence = recurrenceLabel(todo.metadata.rec);
 	return h.div
 		.class(
-			"@container flex h-10 min-w-0 flex-1 items-center gap-2 px-3",
+			"@container group/row flex h-10 min-w-0 flex-1 items-center gap-2 px-3",
 			todo.completed && "text-muted-foreground"
 		)
 		.children(
-			Completion(h, todo, toggle),
+			actions.selection === null
+				? Completion(h, todo, actions.toggle)
+				: Selection(h, todo, actions.selection.selected, actions.selection.toggle),
 			h.span
 				.class(
 					"w-6 shrink-0 text-center font-mono text-xs",
@@ -181,6 +203,19 @@ export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, toggle: 
 						h.span.class("sr-only @min-[20rem]:not-sr-only").children("Recurring")
 					),
 			todo.metadata.t !== undefined && ShowFrom(h, todo, today),
-			RowDate(h, todo, today)
+			RowDate(h, todo, today),
+			actions.selection === null &&
+				h.button
+					.class(
+						iconButton,
+						"-mr-1 size-7 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+					)
+					.attrs({
+						type: "button",
+						"aria-label": `Details for ${todo.description}`,
+						"aria-expanded": `${actions.detailsOpen}`,
+					})
+					.on("click", actions.details)
+					.children(Icon(h, PanelRight, "size-3.5"))
 		);
 };

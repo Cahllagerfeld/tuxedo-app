@@ -5,7 +5,7 @@ import { FileText } from "lucide";
 import { isDeferred } from "#lib/modules/todo/domain/todo-threshold.ts";
 import { Icon } from "../shell/icon";
 import type { ReaderProjection } from "./projection";
-import { TodoRow } from "./TodoRow";
+import { TodoRow, type RowActions } from "./TodoRow";
 
 const ROW_HEIGHT = 40;
 
@@ -38,23 +38,33 @@ function rowKeys(visible: readonly TodoItem[]) {
 	);
 }
 
+const emptyState = <M>(h: Html.H<M>, reader: ReaderProjection) => {
+	if (reader.summary.counts.total === 0)
+		return Empty(h, "No valid Todo items", "This Todo file did not contain any parsed Todo items.");
+	if (!reader.hasFilters && reader.filters.status === "all" && reader.hiddenDeferred > 0)
+		return Empty(
+			h,
+			"No Todo items to show",
+			`${reader.hiddenDeferred} deferred Todo ${reader.hiddenDeferred === 1 ? "item is" : "items are"} hidden by this Workspace's Show deferred preference.`
+		);
+	return Empty(
+		h,
+		"No matching Todo items",
+		reader.hiddenDeferred > 0
+			? `${reader.hiddenDeferred} deferred Todo ${reader.hiddenDeferred === 1 ? "item matches" : "items match"} but ${reader.hiddenDeferred === 1 ? "is" : "are"} hidden. Change the search, filters or Show deferred.`
+			: "No Todo items match the current search and filters."
+	);
+};
+
 // Stays mounted when empty, so focus leaving with the last row lands on the List, not the page.
 export const TodoList = <M>(
 	h: Html.H<M>,
 	reader: ReaderProjection,
 	today: string,
-	toggle: ((item: TodoItem) => M) | null
+	actions: (item: TodoItem) => RowActions<M>
 ) => {
 	const items = reader.visible;
-	const empty =
-		items.length === 0 &&
-		(reader.summary.counts.total === 0
-			? Empty(h, "No valid Todo items", "This Todo file did not contain any parsed Todo items.")
-			: Empty(
-					h,
-					"No Todo items to show",
-					`${reader.hiddenDeferred} deferred Todo ${reader.hiddenDeferred === 1 ? "item is" : "items are"} hidden by this Workspace's Show deferred preference.`
-				));
+	const empty = items.length === 0 && emptyState(h, reader);
 	const keys = rowKeys(items);
 	const dataset = `${reader.workspace.id}:${reader.path}`;
 	return VirtualList(h, {
@@ -80,14 +90,16 @@ export const TodoList = <M>(
 					list.list(h.ul.class("w-full")).children(
 						list.items.map((index) => {
 							const todo = items[index]!;
+							const row = actions(todo);
 							return list
 								.item({ element: h.li.key(keys[index]!), index })
 								.class(
 									"flex w-full items-center border-b border-border/50 transition-colors hover:bg-muted/50 has-[:focus-visible]:bg-muted/50",
 									isDeferred(todo, today) &&
-										"bg-amber-500/5 inset-shadow-[3px_0_0_var(--color-amber-500)]"
+										"bg-amber-500/5 inset-shadow-[3px_0_0_var(--color-amber-500)]",
+									(row.detailsOpen || row.selection?.selected) && "bg-muted/60"
 								)
-								.children(TodoRow(h, todo, today, toggle && toggle(todo)));
+								.children(TodoRow(h, todo, today, row));
 						})
 					),
 					empty

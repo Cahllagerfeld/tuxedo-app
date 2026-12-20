@@ -1,14 +1,17 @@
 import type { ConfirmedSession, TodoSortOrder } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
-import { validDueDate } from "#lib/modules/todo/domain/todo-due.ts";
+import { dueCategory, validDueDate } from "#lib/modules/todo/domain/todo-due.ts";
 import {
 	summarizeTodoFile,
 	type TodoFileSummary,
 } from "#lib/modules/todo/domain/todo-file-summary.ts";
+import { summarizeTodoFilterFacets } from "#lib/modules/todo/domain/todo-filter-facets.ts";
 import { isDeferred } from "#lib/modules/todo/domain/todo-threshold.ts";
+import { sameTarget, type ReaderFilters, type ReaderState } from "./state";
 
 type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
 export type Workspace = ReadySession["catalogue"]["workspaces"][number];
+export type Facets = ReturnType<typeof summarizeTodoFilterFacets>;
 
 export type ReaderProjection = {
 	readonly workspace: Workspace;
@@ -17,6 +20,15 @@ export type ReaderProjection = {
 	readonly summary: TodoFileSummary;
 	readonly visible: readonly TodoItem[];
 	readonly hiddenDeferred: number;
+	readonly sortOrder: TodoSortOrder;
+	readonly showDeferred: boolean;
+	readonly filters: ReaderFilters;
+	readonly hasFilters: boolean;
+	readonly facets: Facets;
+	readonly invalidDueCount: number;
+	readonly deferredCount: number;
+	readonly selected: readonly TodoItem[];
+	readonly details: TodoItem | null;
 };
 
 function byDueDate(left: TodoItem, right: TodoItem) {
@@ -28,7 +40,53 @@ function byDueDate(left: TodoItem, right: TodoItem) {
 	return a < b ? -1 : 1;
 }
 
-export function projectReader(session: ReadySession, today: string): ReaderProjection {
+const searchText = (item: TodoItem) =>
+	[
+		item.description,
+		...item.projects.map((project) => `+${project}`),
+		...item.contexts.map((context) => `@${context}`),
+		...Object.entries(item.metadata).map(([key, value]) => `${key}:${value}`),
+	]
+		.join(" ")
+		.toLowerCase();
+
+// Mirrors TodoFilterState: selections absent from the facets drop out unless a saved view retains them.
+function effectiveFilters(
+	state: ReaderState,
+	facets: Facets,
+	invalidDueCount: number
+): ReaderFilters {
+	const { filters } = state;
+	const priority = filters.status === "completed" ? null : filters.priority;
+	if (state.retainAbsent) return { ...filters, priority };
+	const present = (value: string | null, values: readonly string[]) =>
+		value !== null && values.includes(value) ? value : null;
+	return {
+		...filters,
+		project: present(filters.project, facets.projects),
+		context: present(filters.context, facets.contexts),
+		priority: present(priority, facets.priorities),
+		due: filters.due === "invalid" && invalidDueCount === 0 ? null : filters.due,
+	};
+}
+
+function matcher(filters: ReaderFilters, today: string) {
+	const terms = filters.search.toLowerCase().split(/\s+/).filter(Boolean);
+	return (item: TodoItem) =>
+		(filters.due === null ||
+			(!item.completed && dueCategory(item.metadata.due, today) === filters.due)) &&
+		(filters.status === "all" || (filters.status === "completed") === item.completed) &&
+		(filters.project === null || item.projects.includes(filters.project)) &&
+		(filters.context === null || item.contexts.includes(filters.context)) &&
+		(filters.priority === null || item.priority === filters.priority) &&
+		(terms.length === 0 || terms.every((term) => searchText(item).includes(term)));
+}
+
+export function projectReader(
+	session: ReadySession,
+	today: string,
+	state: ReaderState
+): ReaderProjection {
 	const workspace = session.catalogue.workspaces.find(
 		(candidate) => candidate.id === session.catalogue.active_workspace_id
 	);
@@ -36,14 +94,44 @@ export function projectReader(session: ReadySession, today: string): ReaderProje
 	const sortOrder: TodoSortOrder = workspace.sort_order ?? "file";
 	const showDeferred = workspace.show_deferred ?? false;
 	const items = session.todo_file.items;
-	const visible = showDeferred ? [...items] : items.filter((item) => !isDeferred(item, today));
+	const facets = summarizeTodoFilterFacets(
+		items,
+		state.filters.status === "all" ? null : state.filters.status === "completed"
+	);
+	const invalidDueCount = items.filter(
+		(item) => !item.completed && dueCategory(item.metadata.due, today) === "invalid"
+	).length;
+	const filters = effectiveFilters(state, facets, invalidDueCount);
+	const matching = items.filter(matcher(filters, today));
+	const deferredCount = matching.filter((item) => isDeferred(item, today)).length;
+	const visible = showDeferred ? matching : matching.filter((item) => !isDeferred(item, today));
 	if (sortOrder === "due") visible.sort(byDueDate);
+	const target = (item: TodoItem) => ({ line: item.line_number, raw: item.raw });
 	return {
 		workspace,
 		path: session.todo_file.path,
 		fileName: session.todo_file.path.split(/[\\/]/).at(-1) ?? session.todo_file.path,
 		summary: summarizeTodoFile(session.todo_file),
 		visible,
-		hiddenDeferred: items.length - visible.length,
+		hiddenDeferred: showDeferred ? 0 : deferredCount,
+		sortOrder,
+		showDeferred,
+		filters,
+		hasFilters:
+			filters.search.trim() !== "" ||
+			filters.project !== null ||
+			filters.context !== null ||
+			filters.priority !== null ||
+			filters.due !== null,
+		facets,
+		invalidDueCount,
+		deferredCount,
+		selected: state.selecting
+			? visible.filter((item) => state.selected.some((key) => sameTarget(key, target(item))))
+			: [],
+		details:
+			state.details === null
+				? null
+				: (items.find((item) => sameTarget(state.details!, target(item))) ?? null),
 	};
 }
