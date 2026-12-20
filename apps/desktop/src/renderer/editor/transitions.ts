@@ -2,9 +2,9 @@ import {
 	appendTodoLineRequestSchema,
 	editTodoLineRequestSchema,
 	type ConfirmedSession,
+	type DesktopRequest,
 	type DesktopResponse,
 } from "@tuxedo/contracts";
-import type { TodoItem } from "@tuxedo/contracts/todo";
 import { isDeferred } from "#lib/modules/todo/domain/todo-threshold.ts";
 import { projectReader } from "../reader/projection";
 import { sameTarget, targetOf, type ItemTarget, type ReaderState } from "../reader/state";
@@ -13,6 +13,7 @@ import {
 	canWrite,
 	identityOf,
 	isReady,
+	stay,
 	submit,
 	type LineWrite,
 	type SessionCommand,
@@ -58,8 +59,18 @@ const changed = (draft: Draft) =>
 const saving = (draft: Draft | null) => draft !== null && draft.submitted !== null;
 
 /** An attached inline edit owns its revision, so every other Todo-file write would strand it. */
-export const editing = (draft: Draft | null) =>
+export const editing = (draft: Draft | null): draft is Draft & { readonly target: ItemTarget } =>
 	draft !== null && draft.target !== null && !draft.detached;
+
+export const focusOf = (draft: Draft | null): Focus | undefined =>
+	draft === null || draft.detached ? undefined : draft.target === null ? "quickAdd" : "inline";
+
+const newDraft = (
+	source: DraftSource,
+	target: ItemTarget | null,
+	text: string,
+	error: string | null = null
+): Draft => ({ target, text, error, detached: false, source, submitted: null });
 
 export function draftStatus(draft: Draft | null): "clean" | "dirty" | "saving" {
 	if (saving(draft)) return "saving";
@@ -85,15 +96,9 @@ export function reconcileDraft(draft: Draft | null, shown: ConfirmedSession | nu
 	return draft.target === null ? { ...draft, source } : detach(draft, MOVED);
 }
 
-const lastItem = (items: readonly TodoItem[]) =>
-	items.reduce<TodoItem | undefined>(
-		(last, item) => (last === undefined || item.line_number > last.line_number ? item : last),
-		undefined
-	);
-
 function hiddenNotice(model: EditorModel): string | null {
 	if (!isReady(model.shown)) return null;
-	const added = lastItem(model.shown.session.todo_file.items);
+	const added = model.shown.session.todo_file.items.at(-1);
 	if (added === undefined) return null;
 	const reader = projectReader(model.shown.session, model.today, model.reader);
 	if (reader.visible.includes(added)) return null;
@@ -152,20 +157,22 @@ const withSession = <S extends EditorModel>(state: S, step: SessionStep): Editor
 	commands: step.commands,
 });
 
+function refused<S extends EditorModel>(state: S, draft: Draft): EditorStep<S> {
+	const focus = focusOf(draft);
+	return {
+		state: { ...state, notice: BUSY },
+		commands: [],
+		...(focus === undefined ? {} : { focus }),
+	};
+}
+
 function changedText<S extends EditorModel>(state: S, text: string): EditorStep<S> {
 	const { draft } = state;
 	if (draft === null) {
 		const source = sourceOf(state.shown);
 		return source === null || text === ""
 			? unchanged(state)
-			: withDraft(state, {
-					target: null,
-					text,
-					error: null,
-					detached: false,
-					source,
-					submitted: null,
-				});
+			: withDraft(state, newDraft(source, null, text));
 	}
 	if (draft.detached || saving(draft)) return unchanged(state);
 	return withDraft(
@@ -176,28 +183,27 @@ function changedText<S extends EditorModel>(state: S, text: string): EditorStep<
 
 function startedEdit<S extends EditorModel>(state: S, target: ItemTarget): EditorStep<S> {
 	const { draft } = state;
-	if (draft !== null && editing(draft) && sameTarget(draft.target!, target))
-		return withDraft(state, draft, "inline");
-	if (draft !== null && (saving(draft) || draftStatus(draft) === "dirty"))
-		return {
-			state: { ...state, notice: BUSY },
-			commands: [],
-			...(draft.detached ? {} : { focus: draft.target === null ? "quickAdd" : "inline" }),
-		};
+	if (editing(draft) && sameTarget(draft.target, target)) return withDraft(state, draft, "inline");
+	if (draft !== null && draftStatus(draft) !== "clean") return refused(state, draft);
 	const source = sourceOf(state.shown);
 	const item = isReady(state.shown)
 		? state.shown.session.todo_file.items.find((item) => sameTarget(targetOf(item), target))
 		: undefined;
 	if (!canWrite(state) || source === null || item === undefined) return unchanged(state);
-	return withDraft(
-		state,
-		{ target, text: target.raw, error: null, detached: false, source, submitted: null },
-		"inline"
-	);
+	return withDraft(state, newDraft(source, target, target.raw), "inline");
 }
 
-const issueMessage = (issues: ReadonlyArray<{ readonly message: string }>) =>
-	issues[0]?.message ?? "Enter a valid Todo item.";
+type Parsed<K extends LineWrite> =
+	| { readonly success: true; readonly data: DesktopRequest<K> }
+	| {
+			readonly success: false;
+			readonly error: { readonly issues: ReadonlyArray<{ readonly message: string }> };
+	  };
+
+function lineWrite<K extends LineWrite>(state: SessionState, kind: K, parsed: Parsed<K>) {
+	if (!parsed.success) return parsed.error.issues[0]?.message ?? "Enter a valid Todo item.";
+	return submit(state, { kind, request: parsed.data });
+}
 
 function submitted<S extends EditorModel>(state: S): EditorStep<S> {
 	const { draft } = state;
@@ -208,24 +214,24 @@ function submitted<S extends EditorModel>(state: S): EditorStep<S> {
 	if (reconciled !== draft) return withDraft(state, reconciled);
 	const { target, text } = draft;
 	if (target !== null && text === target.raw) return withDraft(state, null);
-	const parsed =
-		target === null
-			? appendTodoLineRequestSchema.safeParse({ ...identity, raw: text })
-			: editTodoLineRequestSchema.safeParse({
-					...identity,
-					lineNumber: target.line,
-					expectedRaw: target.raw,
-					raw: text,
-				});
-	if (!parsed.success)
-		return withDraft(state, { ...draft, error: issueMessage(parsed.error.issues) });
 	const step =
 		target === null
-			? submit(state, { kind: "appendTodoLine", request: { ...identity, raw: text } })
-			: submit(state, {
-					kind: "editTodoLine",
-					request: { ...identity, lineNumber: target.line, expectedRaw: target.raw, raw: text },
-				});
+			? lineWrite(
+					state,
+					"appendTodoLine",
+					appendTodoLineRequestSchema.safeParse({ ...identity, raw: text })
+				)
+			: lineWrite(
+					state,
+					"editTodoLine",
+					editTodoLineRequestSchema.safeParse({
+						...identity,
+						lineNumber: target.line,
+						expectedRaw: target.raw,
+						raw: text,
+					})
+				);
+	if (typeof step === "string") return withDraft(state, { ...draft, error: step });
 	return {
 		state: {
 			...state,
@@ -241,33 +247,23 @@ function selectedTargets(state: EditorModel): readonly ItemTarget[] {
 	return projectReader(state.shown.session, state.today, state.reader).selected.map(targetOf);
 }
 
-function moved<S extends EditorModel>(
-	state: S,
-	target: ItemTarget,
-	direction: "up" | "down"
-): EditorStep<S> {
-	if (!isReady(state.shown)) return unchanged(state);
+function moved(state: EditorModel, target: ItemTarget, direction: "up" | "down"): SessionStep {
+	if (!isReady(state.shown)) return stay(state);
 	const reader = projectReader(state.shown.session, state.today, state.reader);
 	const index = reader.visible.findIndex((item) => sameTarget(targetOf(item), target));
 	const neighbor = reader.visible[direction === "up" ? index - 1 : index + 1];
-	if (reader.sortOrder !== "file" || index < 0 || neighbor === undefined) return unchanged(state);
+	if (reader.sortOrder !== "file" || index < 0 || neighbor === undefined) return stay(state);
 	const other = targetOf(neighbor);
-	const identity = identityOf(state.shown);
-	return withSession(
-		state,
-		requestedReorder(state, identity, direction === "up" ? [target, other] : [other, target])
-	);
+	const order = direction === "up" ? [target, other] : [other, target];
+	return requestedReorder(state, identityOf(state.shown), order);
 }
 
-/** Pressing ⌘N: an unchanged inline edit yields to Quick add; any other draft keeps focus. */
 export function pressedQuickAdd<S extends EditorModel>(state: S): EditorStep<S> {
 	const { draft } = state;
-	if (draft === null || (draft.target === null && !draft.detached))
-		return withDraft(state, draft, "quickAdd");
-	if (draft.detached) return { state: { ...state, notice: BUSY }, commands: [] };
-	return draftStatus(draft) === "clean"
-		? withDraft(state, null, "quickAdd")
-		: withDraft(state, draft, "inline");
+	if (draft === null || (editing(draft) && draftStatus(draft) === "clean"))
+		return withDraft(state, null, "quickAdd");
+	const focus = focusOf(draft);
+	return focus === undefined ? refused(state, draft) : withDraft(state, draft, focus);
 }
 
 export function changedEditor<S extends EditorModel>(
@@ -276,7 +272,8 @@ export function changedEditor<S extends EditorModel>(
 ): EditorStep<S> {
 	const { draft } = state;
 	const identity = identityOf(state.shown);
-	const writable = !editing(draft) && !saving(draft);
+	const write = (step: () => SessionStep) =>
+		editing(draft) ? unchanged(state) : withSession(state, step());
 	return EditorAction.match(action, {
 		ChangedText: ({ text }) => changedText(state, text),
 		StartedEdit: ({ target }) => startedEdit(state, target),
@@ -288,31 +285,12 @@ export function changedEditor<S extends EditorModel>(
 			const source = sourceOf(state.shown);
 			return source === null
 				? unchanged(state)
-				: withDraft(state, {
-						target: null,
-						text: "",
-						error: message,
-						detached: false,
-						source,
-						submitted: null,
-					});
+				: withDraft(state, newDraft(source, null, "", message));
 		},
-		Deleted: ({ target }) =>
-			writable
-				? withSession(state, requestedDeletion(state, identity, [target]))
-				: unchanged(state),
-		DeletedSelection: () =>
-			writable
-				? withSession(state, requestedDeletion(state, identity, selectedTargets(state)))
-				: unchanged(state),
+		Deleted: ({ target }) => write(() => requestedDeletion(state, identity, [target])),
+		DeletedSelection: () => write(() => requestedDeletion(state, identity, selectedTargets(state))),
 		SetSelectionCompletion: ({ completed }) =>
-			writable
-				? withSession(
-						state,
-						requestedBulkCompletion(state, identity, selectedTargets(state), completed)
-					)
-				: unchanged(state),
-		Moved: ({ target, direction }) =>
-			writable ? moved(state, target, direction) : unchanged(state),
+			write(() => requestedBulkCompletion(state, identity, selectedTargets(state), completed)),
+		Moved: ({ target, direction }) => write(() => moved(state, target, direction)),
 	});
 }

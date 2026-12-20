@@ -157,11 +157,10 @@ export const sameIdentity = (a: Identity | null, b: Identity | null) =>
 	a.revision === b.revision &&
 	a.workspaceId === b.workspaceId;
 
-type Submission = {
-	[K in OperationKind]: { readonly kind: K; readonly request: DesktopRequest<K> };
-}[OperationKind];
-
-export function submit(state: SessionState, submission: Submission): SessionStep {
+export function submit<K extends OperationKind>(
+	state: SessionState,
+	submission: { readonly kind: K; readonly request: DesktopRequest<K> }
+): SessionStep {
 	const operation = { ...submission, id: state.issued + 1 } as Operation;
 	return {
 		state: { ...state, pending: operation, issued: operation.id, notice: null },

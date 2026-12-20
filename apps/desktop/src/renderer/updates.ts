@@ -46,7 +46,6 @@ export const session = (
 		);
 	});
 
-// An attached inline edit owns the revision; other Todo-file writes wait until it settles.
 export const write = (transition: (state: SessionState) => SessionStep) =>
 	session((model) => (editing(model.draft) ? stay(model) : transition(model)));
 
@@ -88,6 +87,3 @@ export function guardedWorkspaceAction(model: AppModel, action: WorkspaceAction)
 		return guarded(GuardedIntent.Remove({ workspaceId: action.workspaceId }));
 	return changeWorkspace(action);
 }
-
-export const draftFocus = ({ draft }: AppModel): Focus | undefined =>
-	draft === null || draft.detached ? undefined : draft.target === null ? "quickAdd" : "inline";

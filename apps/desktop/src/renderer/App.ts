@@ -12,6 +12,7 @@ import {
 	changedEditor,
 	draftStatus,
 	editing,
+	focusOf,
 	pressedQuickAdd,
 	settleDraft,
 } from "./editor/transitions";
@@ -55,7 +56,6 @@ import { Shell } from "./shell/Shell";
 import { initialWorkspace, WorkspaceAction, workspaceModal } from "./shell/workspace";
 import {
 	AppDef,
-	draftFocus,
 	focusOn,
 	guarded,
 	guardedWorkspaceAction,
@@ -176,7 +176,7 @@ export const AppNoDeps = AppDef.make({
 		ChangedEditor: ($, { action }) => $.combine(session((model) => changedEditor(model, action))),
 		PressedQuickAdd: session(pressedQuickAdd),
 		ReturnedToDraft: ($) => {
-			const focus = draftFocus($.model);
+			const focus = focusOf($.model.draft);
 			const next = $.set({ ...$.model, guard: null });
 			return focus === undefined ? next : next.run(focusOn(focus));
 		},
