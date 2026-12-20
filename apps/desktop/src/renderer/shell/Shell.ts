@@ -57,14 +57,16 @@ const SHEET_TOGGLE = "sidebar-sheet-toggle";
 const SIDEBAR = "workspace-sidebar";
 
 // The sidebar stays mounted and slides: a column whose width collapses when wide, an overlay sheet when narrow.
-// Closed, it is inert, so it leaves the tab order and the accessibility tree.
+// Closed, it is inert and hidden once the slide ends, so it leaves the tab order and the accessibility tree.
 const sidebarFrameClass = (open: boolean, sheet: boolean) =>
 	[
 		"flex min-h-0 shrink-0 justify-end overflow-hidden ease-out",
-		"max-md:fixed max-md:top-(--window-toolbar-height) max-md:bottom-0 max-md:left-0 max-md:z-50 max-md:transition-[translate,box-shadow] max-md:duration-200",
-		sheet ? "max-md:shadow-lg" : "max-md:-translate-x-full max-md:[interactivity:inert]",
-		"md:transition-[width] md:duration-200",
-		open ? "md:w-(--sidebar-width)" : "md:w-0 md:[interactivity:inert]",
+		"max-md:fixed max-md:top-(--window-toolbar-height) max-md:bottom-0 max-md:left-0 max-md:z-50 max-md:transition-[translate,box-shadow,visibility] max-md:duration-200",
+		sheet
+			? "max-md:shadow-lg"
+			: "max-md:invisible max-md:-translate-x-full max-md:[interactivity:inert]",
+		"md:transition-[width,visibility] md:duration-200",
+		open ? "md:w-(--sidebar-width)" : "md:invisible md:w-0 md:[interactivity:inert]",
 	].join(" ");
 
 // The closed sheet stays mounted but inert, so focus left inside it counts as lost.
