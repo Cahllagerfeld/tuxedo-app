@@ -109,3 +109,9 @@ x 2026-10-14 Edit historical Repeat without generating another occurrence +Home 
 Use the keyboard to navigate a long Kanban column while its cards scroll into view +Kanban @review
 x 2026-10-14 See this completed item in the Kanban Done column +Kanban
 x See a legacy completed item without a Completion date in Kanban Done +Kanban
+
+(A) Filter +Launch and @phone, then save the filters as the Launch calls view +Launch @phone due:2027-01-18
+Apply Launch calls from the sidebar to replace the current search and filters +Launch @phone
+Apply a view saved with +Launch in a Workspace without it to see its absent filter match nothing +Launch @desk
+Search for invoice and turn on Show deferred to find this deferred invoice before its Show from date +Launch @desk t:2099-01-01
+Leave the window open past midnight or wake from sleep to see this move from Today to Overdue +Launch @desk due:2026-12-21
