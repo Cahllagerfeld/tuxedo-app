@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { Deferred, Effect, Layer, Queue, Stream } from "effect";
+import { Deferred, Effect, Queue, Stream } from "effect";
 import type { ConfirmedSession, DesktopRequest } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
