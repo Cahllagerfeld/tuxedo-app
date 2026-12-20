@@ -57,7 +57,7 @@ const requestOf = (form: WorkspaceForm) =>
 		...(form.creationToken === undefined ? {} : { creationToken: form.creationToken }),
 	});
 
-const Footer = <M>(h: Html.H<M>, activity: string | null, buttons: View.Children<M>) =>
+const Footer = <M, C extends View.Children<M>>(h: Html.H<M>, activity: string | null, buttons: C) =>
 	h.div
 		.class("flex flex-wrap items-center justify-end gap-2")
 		.children(
