@@ -120,6 +120,7 @@ export function observedChange(state: SessionState, change: ObservedRevision): S
  */
 export function readSucceeded(state: SessionState, confirmed: ConfirmedSession): SessionStep {
 	const { shown } = state;
+	// Both refusals keep any owed recovery and offer Retry rather than read in a loop.
 	if (
 		state.recovering &&
 		shown?.session.status === "ready" &&
@@ -128,7 +129,6 @@ export function readSucceeded(state: SessionState, confirmed: ConfirmedSession):
 		return readFailed(state, confirmed.session.error);
 	const accepted =
 		shown === null || shown.scope !== confirmed.scope || confirmed.revision >= shown.revision;
-	// Keep any owed recovery and offer Retry rather than read in a loop.
 	if (!accepted) return readFailed(state, "The Workspace session answered with an older revision.");
 	// Scope is fixed for the life of the backend, so a notification from another
 	// scope is obsolete once a read has answered from the current one.

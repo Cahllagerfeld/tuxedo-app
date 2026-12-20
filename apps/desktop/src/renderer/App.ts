@@ -88,8 +88,8 @@ const AppModel = Schema.Struct({
 
 /**
  * Reads the confirmed session from main. Owned by the root so no row can
- * cancel it. `refresh` reconciles disk after a write whose outcome is unknown,
- * and never repeats the write.
+ * cancel it. `refresh` reads with `refreshSession` while the session is
+ * recovering from a rejected or unconfirmed write, and never repeats the write.
  */
 export class ReadSession extends Command.Service<ReadSession>()("tuxedo/renderer/ReadSession", {
 	args: { refresh: Schema.Boolean },
@@ -247,30 +247,33 @@ export const AppNoDeps = AppDef.make({
 				dismissSidebarSheet: AppMessage.DismissedSidebarSheet(),
 			},
 		}),
-	subscriptions: ({ model }) => [
-		Subscription.make("todo-file-changes", todoFileChanges),
-		Subscription.make("local-date", localDates),
-		// The sheet exists only below `md`; close it once the window is wide.
-		model.sidebarSheetOpen &&
-			HtmlSubscription.onMediaQuery("(min-width: 48rem)", (wide) =>
-				wide ? AppMessage.DismissedSidebarSheet() : undefined
-			),
-		// Mod+Z is the Undo button's operation. The rows skip text fields, IME
-		// composition, auto-repeat, Shift+Mod+Z and open modals; the narrow
-		// sidebar sheet holds focus like one. "Z" covers Caps Lock, as keys match
-		// case-sensitively. Busy or stale presses reach `requestedUndo` and are
-		// refused there, still swallowing the browser's own Undo outside text fields.
-		identityOf(model.shown) !== null &&
-			!model.sidebarSheetOpen &&
-			HtmlSubscription.shortcuts(
-				["z", "Z"].map((key) => ({
-					key,
-					mod: true,
-					shift: false,
-					message: AppMessage.RequestedUndo({ identity: identityOf(model.shown) }),
-				}))
-			),
-	],
+	subscriptions: ({ model }) => {
+		const identity = identityOf(model.shown);
+		return [
+			Subscription.make("todo-file-changes", todoFileChanges),
+			Subscription.make("local-date", localDates),
+			// The sheet exists only below `md`; close it once the window is wide.
+			model.sidebarSheetOpen &&
+				HtmlSubscription.onMediaQuery("(min-width: 48rem)", (wide) =>
+					wide ? AppMessage.DismissedSidebarSheet() : undefined
+				),
+			// Mod+Z is the Undo button's operation. The rows skip text fields, IME
+			// composition, auto-repeat, Shift+Mod+Z and open modals; the narrow
+			// sidebar sheet holds focus like one. "Z" covers Caps Lock, as keys match
+			// case-sensitively. Busy or stale presses reach `requestedUndo` and are
+			// refused there, still swallowing the browser's own Undo outside text fields.
+			identity !== null &&
+				!model.sidebarSheetOpen &&
+				HtmlSubscription.shortcuts(
+					["z", "Z"].map((key) => ({
+						key,
+						mod: true,
+						shift: false,
+						message: AppMessage.RequestedUndo({ identity }),
+					}))
+				),
+		];
+	},
 });
 
 export const App = AppNoDeps.pipe(
