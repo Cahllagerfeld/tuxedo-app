@@ -165,7 +165,6 @@ export function sessionLayer(
 						refreshing = true;
 						// Work belongs to the session Scope: entering Empty can close its own observer Scope.
 						return Effect.gen(function* () {
-							// oxlint-disable-next-line eslint/no-unmodified-loop-condition -- `refresh` sets `dirty` while the loop runs.
 							while (dirty && matchesTarget()) {
 								yield* serialize(
 									"observe",

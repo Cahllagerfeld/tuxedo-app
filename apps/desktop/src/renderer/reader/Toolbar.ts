@@ -201,7 +201,6 @@ export const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 					),
 				SortMenu(h, {
 					props: { order: reader.sortOrder, disabled: !options.canWrite },
-					// oxlint-disable-next-line unicorn/no-array-sort -- `options.sort` is the Toolbar callback, not Array#sort.
 					onEmit: { Chose: ({ order }) => options.sort(order) },
 				})
 			)
