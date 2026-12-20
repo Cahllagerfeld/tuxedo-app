@@ -14,8 +14,10 @@ import {
 	workspaceReadSchema,
 } from "./workspace";
 import {
+	appendTodoLineRequestSchema,
 	bulkDeleteTodosRequestSchema,
 	bulkSetTodoCompletionRequestSchema,
+	editTodoLineRequestSchema,
 	editTodoRequestSchema,
 	moveTodoOnBoardRequestSchema,
 	reorderTodoRequestSchema,
@@ -53,11 +55,14 @@ export type {
 	WorkspaceRead,
 } from "./workspace";
 export {
+	appendTodoLineRequestSchema,
 	bulkDeleteTodosRequestSchema,
 	bulkSetTodoCompletionRequestSchema,
 	confirmedTodoSchema,
+	editTodoLineRequestSchema,
 	editTodoRequestSchema,
 	moveTodoOnBoardRequestSchema,
+	rawTodoLineSchema,
 	reorderTodoRequestSchema,
 	reorderTodosOnBoardRequestSchema,
 	setTodoCompletionRequestSchema,
@@ -186,6 +191,16 @@ export const desktopContract = {
 		request: createTodoRequestSchema,
 		response: todoOutcomeSchema,
 	},
+	appendTodoLine: {
+		channel: "tuxedo:append-todo-line",
+		request: appendTodoLineRequestSchema,
+		response: todoOutcomeSchema,
+	},
+	editTodoLine: {
+		channel: "tuxedo:edit-todo-line",
+		request: editTodoLineRequestSchema,
+		response: todoOutcomeSchema,
+	},
 	switchWorkspace: {
 		channel: "tuxedo:switch-workspace",
 		request: switchWorkspaceRequestSchema,
@@ -274,6 +289,8 @@ export function createDesktopClient(
 		bulkDeleteTodos: (request) => call("bulkDeleteTodos", request),
 		deleteTodo: (request) => call("deleteTodo", request),
 		createTodo: (request) => call("createTodo", request),
+		appendTodoLine: (request) => call("appendTodoLine", request),
+		editTodoLine: (request) => call("editTodoLine", request),
 		switchWorkspace: (request) => call("switchWorkspace", request),
 		selectTodoFile: (request) => call("selectTodoFile", request),
 		selectNewTodoFile: (request) => call("selectNewTodoFile", request),

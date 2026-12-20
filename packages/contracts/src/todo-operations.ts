@@ -13,6 +13,22 @@ const TodoMutationRequest = Schema.Struct({
 	expectedRaw: Schema.String,
 });
 export const todoMutationRequestSchema = effectValidator(TodoMutationRequest);
+const RawTodoLine = Schema.String.check(
+	Schema.makeFilter((value) =>
+		/[\r\n]/u.test(value)
+			? "Enter one line without line breaks."
+			: /^\p{White_Space}*$/u.test(value)
+				? "Enter a Todo item."
+				: undefined
+	)
+);
+export const rawTodoLineSchema = effectValidator(RawTodoLine);
+export const appendTodoLineRequestSchema = effectValidator(
+	Schema.Struct({ scope: UUID, revision: Revision, workspaceId: UUID, raw: RawTodoLine })
+);
+export const editTodoLineRequestSchema = effectValidator(
+	Schema.Struct({ ...TodoMutationRequest.fields, raw: RawTodoLine })
+);
 const ConfirmedTodoSchema = Schema.Struct({
 	scope: Schema.mutableKey(UUID),
 	revision: Schema.mutableKey(Revision),
