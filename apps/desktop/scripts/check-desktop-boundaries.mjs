@@ -1,7 +1,8 @@
-import ts from "typescript";
+import * as ts from "typescript/ast";
+import { API, ModuleKind, ModuleResolutionKind } from "typescript/async";
 import { builtinModules } from "node:module";
-import { readdir, readFile, realpath } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { readdir, realpath } from "node:fs/promises";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
@@ -9,11 +10,12 @@ const repository = resolve(desktop, "../..");
 const contracts = join(repository, "packages/contracts");
 const backend = join(repository, "packages/backend");
 const visited = new Set();
-const options = {
-	moduleResolution: ts.ModuleResolutionKind.Bundler,
-	module: ts.ModuleKind.ESNext,
+await using api = new API();
+await using resolver = await api.createModuleResolver({
+	moduleResolution: ModuleResolutionKind.Bundler,
+	module: ModuleKind.ESNext,
 	allowJs: true,
-};
+});
 const inside = (path, directory) => path.startsWith(directory + sep);
 
 async function check(path, boundary) {
@@ -21,12 +23,7 @@ async function check(path, boundary) {
 	const key = `${boundary}:${path}`;
 	if (visited.has(key)) return;
 	visited.add(key);
-	const source = ts.createSourceFile(
-		path,
-		await readFile(path, "utf8"),
-		ts.ScriptTarget.Latest,
-		true
-	);
+	await using source = await api.createSourceFileFromFile(path);
 	const imports = [];
 	const visit = (node) => {
 		if (
@@ -43,9 +40,9 @@ async function check(path, boundary) {
 			ts.isStringLiteral(node.arguments[0])
 		)
 			imports.push(node.arguments[0].text);
-		ts.forEachChild(node, visit);
+		node.forEachChild(visit);
 	};
-	visit(source);
+	visit(source.sourceFile);
 	for (const value of imports) {
 		const forbidden = () => {
 			throw Error(`${path}: forbidden ${boundary} capability import ${value}`);
@@ -60,8 +57,8 @@ async function check(path, boundary) {
 			(boundary !== "backend" && (builtinModules.includes(value) || value.startsWith("node:")))
 		)
 			forbidden();
-		const resolved = ts.resolveModuleName(value, path, options, ts.sys).resolvedModule
-			?.resolvedFileName;
+		const { resolvedModule } = await resolver.resolveModuleName(value, dirname(path));
+		const resolved = resolvedModule?.resolvedFileName;
 		if (
 			boundary === "contracts" &&
 			!value.startsWith(".") &&

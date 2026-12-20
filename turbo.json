@@ -6,6 +6,7 @@
 		"devenv.yaml",
 		"devenv.lock",
 		"pnpm-workspace.yaml",
+		"tsconfig.base.json",
 		"scripts/**"
 	],
 	"globalEnv": ["TUXEDO_TASK_CONTEXT", "NODE_ENV", "NODE_OPTIONS"],
