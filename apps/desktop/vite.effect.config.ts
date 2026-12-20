@@ -19,7 +19,12 @@ export default defineConfig(async (): Promise<UserConfig> => ({
 		...(process.env.VITEST ? [] : await desktopElectron(desktop, join(output, "dist-electron"))),
 		tailwindcss(),
 	],
-	build: { outDir: join(output, "build"), emptyOutDir: true },
+	build: {
+		outDir: join(output, "build"),
+		emptyOutDir: true,
+		// The renderer CSP allows fonts and images only from 'self', so never inline assets.
+		assetsInlineLimit: 0,
+	},
 	clearScreen: false,
 	server: {
 		port: 1420,
