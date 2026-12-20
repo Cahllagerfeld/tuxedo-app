@@ -7,7 +7,7 @@ import { InlineEditor } from "../editor/Editor";
 import type { EditorOptions } from "../editor/state";
 import { Icon } from "../shell/icon";
 import type { ReaderProjection } from "./projection";
-import { RowNavigation } from "./rowNavigation";
+import { EDITOR_SLOT, RowNavigation } from "./rowNavigation";
 import { TodoRow, type RowActions } from "./TodoRow";
 
 const ROW_HEIGHT = 40;
@@ -91,12 +91,7 @@ export const TodoList = <M>(
 			measure: false,
 			initialCount: 40,
 			dataset,
-			...(editing < 0
-				? {}
-				: {
-						sizes: sizesWith(items.length, editing),
-						sticky: [editing],
-					}),
+			...(editing < 0 ? {} : { sizes: sizesWith(items.length, editing) }),
 		},
 		view: (list) =>
 			list
@@ -104,7 +99,7 @@ export const TodoList = <M>(
 					h.div
 						.key(dataset)
 						.class(
-							"min-h-0 min-w-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
+							"relative min-h-0 min-w-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
 							empty && "flex flex-col"
 						)
 						.onMount(RowNavigation({}))
@@ -117,8 +112,8 @@ export const TodoList = <M>(
 							const item = list.item({ element: h.li.key(keys[index]!), index });
 							if (index === editing)
 								return item
-									.class("flex w-full border-b border-border/50 bg-muted/40")
-									.children(InlineEditor(h, editor, todo.line_number));
+									.class("border-b border-border/50 bg-muted/40")
+									.attrs({ [EDITOR_SLOT]: "", "aria-hidden": "true" });
 							const row = actions(todo, index);
 							return item
 								.class(
@@ -130,6 +125,13 @@ export const TodoList = <M>(
 								.children(TodoRow(h, `${dataset}\n${keys[index]}`, todo, today, row));
 						})
 					),
+					// Outside the virtual rows, so scrolling never unmounts or duplicates the draft's field.
+					editing >= 0 &&
+						h.div
+							.key("inline-editor")
+							.class("absolute inset-x-0 flex")
+							.style({ top: `${editing * ROW_HEIGHT}px`, height: `${EDITOR_HEIGHT}px` })
+							.children(InlineEditor(h, editor, items[editing]!.line_number)),
 					empty
 				),
 	});

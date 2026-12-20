@@ -3,7 +3,7 @@ import { Mount } from "effect/ui";
 
 const ITEM = "[data-virtual-list-item]";
 const ROW_CONTROL = "input[type=checkbox]";
-const TARGET = `${ROW_CONTROL}, textarea`;
+export const EDITOR_SLOT = "data-editor-slot";
 
 const delta = ({ key }: KeyboardEvent) => (key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0);
 
@@ -36,11 +36,14 @@ function moveFocus(viewport: HTMLElement, event: KeyboardEvent) {
 		event.shiftKey
 	)
 		return;
-	const control = neighbour(viewport, event.target, step)?.querySelector<HTMLElement>(TARGET);
-	if (!control) return;
+	const item = neighbour(viewport, event.target, step);
+	const control = item?.hasAttribute(EDITOR_SLOT)
+		? viewport.querySelector<HTMLElement>("textarea")
+		: item?.querySelector<HTMLElement>(ROW_CONTROL);
+	if (!item || !control) return;
 	event.preventDefault();
 	control.focus({ preventScroll: true });
-	control.closest(ITEM)?.scrollIntoView({ block: "nearest" });
+	item.scrollIntoView({ block: "nearest" });
 }
 
 export const RowNavigation = Mount.make("RowNavigation", { args: {} }, (viewport: HTMLElement) =>
