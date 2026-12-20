@@ -6,6 +6,7 @@ import {
 	ipcMain,
 	nativeTheme,
 	net,
+	powerMonitor,
 	protocol,
 	session,
 } from "electron";
@@ -19,6 +20,7 @@ import { createSessionRuntime, desktopSessionBackend } from "./session-runtime";
 import { registerDesktopOperation } from "./ipc";
 import { createTodoFileObservation } from "./observation";
 import {
+	systemResumedEvent,
 	todoFileChangeEvent,
 	type DesktopOperation,
 	type DesktopRequest,
@@ -176,6 +178,17 @@ const startup = Effect.gen(function* () {
 			yield* owned(
 				() => nativeTheme.on("updated", updateBackground),
 				() => nativeTheme.removeListener("updated", updateBackground)
+			);
+			const resumed = () => {
+				if (!window.isDestroyed() && trusted(window.webContents.getURL()))
+					window.webContents.send(
+						systemResumedEvent.channel,
+						systemResumedEvent.payload.parse(null)
+					);
+			};
+			yield* owned(
+				() => powerMonitor.on("resume", resumed),
+				() => powerMonitor.removeListener("resume", resumed)
 			);
 			window.once("ready-to-show", () => {
 				if (process.env.TUXEDO_TEST_HIDDEN === "1") return;

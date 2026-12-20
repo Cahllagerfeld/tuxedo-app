@@ -1,10 +1,12 @@
 import { contextBridge, ipcRenderer } from "electron";
 import {
 	createDesktopClient,
+	systemResumedEvent,
 	todoFileChangeEvent,
+	type SystemResumeObservation,
 	type TodoFileObservation,
 } from "@tuxedo/contracts";
-const observation: TodoFileObservation = {
+const observation: TodoFileObservation & SystemResumeObservation = {
 	onTodoFileChanged(listener) {
 		const receive = (_event: Electron.IpcRendererEvent, payload: unknown) => {
 			const parsed = todoFileChangeEvent.payload.safeParse(payload);
@@ -13,6 +15,15 @@ const observation: TodoFileObservation = {
 		ipcRenderer.on(todoFileChangeEvent.channel, receive);
 		return () => {
 			ipcRenderer.removeListener(todoFileChangeEvent.channel, receive);
+		};
+	},
+	onSystemResumed(listener) {
+		const receive = (_event: Electron.IpcRendererEvent, payload: unknown) => {
+			if (systemResumedEvent.payload.safeParse(payload).success) listener();
+		};
+		ipcRenderer.on(systemResumedEvent.channel, receive);
+		return () => {
+			ipcRenderer.removeListener(systemResumedEvent.channel, receive);
 		};
 	},
 };

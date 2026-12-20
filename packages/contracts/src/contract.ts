@@ -502,6 +502,13 @@ export type TodoFileChange = ReturnType<typeof todoFileChangeEvent.payload.parse
 export type TodoFileObservation = {
 	onTodoFileChanged: (listener: (event: TodoFileChange) => void) => () => void;
 };
+export const systemResumedEvent = {
+	channel: "tuxedo:system-resumed",
+	payload: effectValidator(Schema.Null),
+} as const;
+export type SystemResumeObservation = {
+	onSystemResumed: (listener: () => void) => () => void;
+};
 export function createDesktopClient(
 	invoke: (channel: string, request: unknown) => Promise<unknown>
 ): DesktopAPI {
@@ -543,6 +550,6 @@ export function createDesktopClient(
 }
 declare global {
 	interface Window {
-		desktop: DesktopAPI & TodoFileObservation;
+		desktop: DesktopAPI & TodoFileObservation & SystemResumeObservation;
 	}
 }

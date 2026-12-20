@@ -5,6 +5,7 @@ import {
 	type ConfirmedSession,
 	type DesktopRequest,
 	type DesktopResponse,
+	type SystemResumeObservation,
 	type TodoFileChange,
 	type TodoFileObservation,
 } from "@tuxedo/contracts";
@@ -40,7 +41,7 @@ type Operations = {
 	) => Promise<DesktopResponse<K>>;
 };
 
-export type DesktopBridge = Operations & TodoFileObservation;
+export type DesktopBridge = Operations & TodoFileObservation & SystemResumeObservation;
 
 type Call<K extends Command | Picker> = (
 	request: DesktopRequest<K>
@@ -83,6 +84,23 @@ const call = <K extends Read | Command | Picker>(
 		)
 	);
 };
+
+/** Resumes from system sleep. Without a desktop host it never emits. */
+export const SystemResumes = Context.Reference<Stream.Stream<void>>(
+	"tuxedo/renderer/SystemResumes",
+	{ defaultValue: () => Stream.never }
+);
+
+const systemResumes = (bridge: SystemResumeObservation) =>
+	Layer.succeed(
+		SystemResumes,
+		Stream.callback<void>((queue) =>
+			Effect.acquireRelease(
+				Effect.sync(() => bridge.onSystemResumed(() => Queue.offerUnsafe(queue, undefined))),
+				(remove) => Effect.sync(remove)
+			)
+		)
+	);
 
 export class Desktop extends Context.Service<
 	Desktop,
@@ -155,7 +173,7 @@ export class Desktop extends Context.Service<
 					)
 				),
 			});
-		});
+		}).pipe(Layer.merge(systemResumes(bridge)));
 
 	static readonly layer = Layer.unwrap(Effect.sync(() => Desktop.fromBridge(window.desktop)));
 }

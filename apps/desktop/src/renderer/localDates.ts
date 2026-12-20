@@ -1,7 +1,7 @@
 import { Clock, Effect, Queue, Stream } from "effect";
 import { Query } from "effect/ui";
-import { HtmlSubscription } from "effect/ui/html";
 import { localToday } from "#lib/modules/todo/domain/todo-due.ts";
+import { SystemResumes } from "./Desktop";
 
 const today = Effect.map(Clock.currentTimeMillis, (millis) => localToday(new Date(millis)));
 
@@ -10,25 +10,21 @@ const untilMidnight = Effect.map(Clock.currentTimeMillis, (millis) => {
 	return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - millis;
 });
 
-// Timers stall while the computer sleeps, so the window regaining focus, visibility or the network
-// stands in for a resume event and restarts the midnight timer.
-const resumes = Stream.callback<void>((queue) =>
+// Timers stall during sleep and are throttled while hidden, so resume and showing recheck the date.
+const resumes = Stream.unwrap(
 	Effect.gen(function* () {
 		const visibility = yield* Query.Visibility;
-		const connectivity = yield* Query.Connectivity;
-		const events = yield* HtmlSubscription.GlobalEvents;
-		const resume = () => Queue.offerUnsafe(queue, undefined);
-		const returned = (value: boolean) => {
-			if (value) resume();
-		};
-		yield* Effect.acquireRelease(
-			Effect.sync(() => [
-				visibility.subscribe(returned),
-				connectivity.subscribe(returned),
-				events.listen("window", "focus", { capture: false }, resume),
-			]),
-			(release) => Effect.sync(() => release.forEach((remove) => remove()))
+		const shown = Stream.callback<void>((queue) =>
+			Effect.acquireRelease(
+				Effect.sync(() =>
+					visibility.subscribe((visible) => {
+						if (visible) Queue.offerUnsafe(queue, undefined);
+					})
+				),
+				(remove) => Effect.sync(remove)
+			)
 		);
+		return Stream.merge(yield* SystemResumes, shown);
 	})
 );
 
