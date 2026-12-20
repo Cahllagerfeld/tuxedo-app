@@ -1,29 +1,12 @@
 import type { TodoFile, TodoItem } from "@tuxedo/contracts/todo";
 
-export type TodoFileSummary = {
-	readonly items: readonly TodoItem[];
-	readonly skipped: readonly TodoFile["skipped"][number][];
-	readonly counts: {
-		readonly total: number;
-		readonly open: number;
-		readonly completed: number;
-		readonly skipped: number;
-	};
-};
-
-export function summarizeTodoFile(todoFile: TodoFile | null): TodoFileSummary {
-	const items = todoFile?.items ?? [];
-	const skipped = todoFile?.skipped ?? [];
+export function countTodoFile({ items, skipped }: TodoFile) {
 	const completed = items.filter((item) => item.completed).length;
 	return {
-		items,
-		skipped,
-		counts: {
-			total: items.length,
-			open: items.length - completed,
-			completed,
-			skipped: skipped.length,
-		},
+		total: items.length,
+		open: items.length - completed,
+		completed,
+		skipped: skipped.length,
 	};
 }
 

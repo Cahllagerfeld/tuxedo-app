@@ -54,7 +54,7 @@ function rowKeys(visible: readonly TodoItem[]) {
 }
 
 const emptyState = <M>(h: Html.H<M>, reader: ReaderProjection) => {
-	if (reader.summary.counts.total === 0)
+	if (reader.counts.total === 0)
 		return Empty(h, "No valid Todo items", "This Todo file did not contain any parsed Todo items.");
 	if (!reader.hasFilters && reader.filters.status === "all" && reader.hiddenDeferred > 0)
 		return Empty(

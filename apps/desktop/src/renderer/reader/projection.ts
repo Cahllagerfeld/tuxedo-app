@@ -1,6 +1,6 @@
 import type { ConfirmedSession, TodoSortOrder } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
-import { summarizeTodoFile, summarizeTodoFilterFacets, type TodoFileSummary } from "./summary";
+import { countTodoFile, summarizeTodoFilterFacets } from "./summary";
 import {
 	sameFilters,
 	sameTarget,
@@ -22,7 +22,7 @@ export type ReaderProjection = {
 	readonly workspace: Workspace;
 	readonly path: string;
 	readonly fileName: string;
-	readonly summary: TodoFileSummary;
+	readonly counts: ReturnType<typeof countTodoFile>;
 	readonly visible: readonly TodoItem[];
 	readonly hiddenDeferred: number;
 	readonly sortOrder: TodoSortOrder;
@@ -137,7 +137,7 @@ export function projectReader(
 		workspace,
 		path: session.todo_file.path,
 		fileName: session.todo_file.path.split(/[\\/]/).at(-1) ?? session.todo_file.path,
-		summary: summarizeTodoFile(session.todo_file),
+		counts: countTodoFile(session.todo_file),
 		visible,
 		hiddenDeferred: showDeferred ? 0 : deferredCount,
 		sortOrder,

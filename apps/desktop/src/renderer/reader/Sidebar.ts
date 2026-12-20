@@ -80,7 +80,7 @@ const Overview = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOpti
 							.children(
 								h.span.class("text-muted-foreground").children(Icon(h, view.icon)),
 								h.span.children(view.label),
-								Count(h, reader.summary.counts[view.count])
+								Count(h, reader.counts[view.count])
 							)
 					)
 				)

@@ -3,7 +3,7 @@ import type { ReaderProjection } from "../reader/projection";
 import { Activity } from "./ui";
 
 export const StatusBar = <M>(h: Html.H<M>, reader: ReaderProjection, activity: string | null) => {
-	const { counts } = reader.summary;
+	const { counts } = reader;
 	const parts = [
 		`Workspace: ${reader.workspace.name}`,
 		`Todo file: ${reader.fileName}`,
