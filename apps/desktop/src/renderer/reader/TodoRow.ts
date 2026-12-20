@@ -119,11 +119,13 @@ const RowDate = <M>(h: Html.H<M>, todo: TodoItem, today: string) => {
 		);
 };
 
-// A native checkbox drawn as the status circle. Space and click reach it the
-// same way, as one `click` after the key or press ends, so a held key or a
-// repeat can't send twice. `checked` is controlled and the default is always
-// cancelled: the box shows only what the confirmed file says. While writes are
-// blocked it stays focusable, since disabling it would drop the focus.
+// A native checkbox drawn as the status circle. A click or the first Space
+// keydown sends one toggle for the item shown at that moment. The browser
+// would act on Space at keyup, after a refresh may have given this element or
+// the focus to another item, so keyup's default is always cancelled; repeats
+// and composition send nothing. `checked` is controlled and the click default
+// is cancelled too: the box shows only what the confirmed file says. While
+// writes are blocked it stays focusable, since disabling it would drop focus.
 const Completion = <M>(h: Html.H<M>, todo: TodoItem, toggle: M | null) =>
 	h.label
 		.class(
@@ -140,7 +142,16 @@ const Completion = <M>(h: Html.H<M>, todo: TodoItem, toggle: M | null) =>
 					"aria-disabled": `${toggle === null}`,
 				})
 				.checked(todo.completed)
-				.on("click", () => toggle ?? undefined, { preventDefault: "always" }),
+				.on("click", () => toggle ?? undefined, { preventDefault: "always" })
+				.on(
+					"keydown",
+					({ key, repeat, composing, ctrl, alt, meta }) =>
+						key === " " && !repeat && !composing && !ctrl && !alt && !meta
+							? (toggle ?? undefined)
+							: undefined,
+					{ preventDefault: true }
+				)
+				.on("keyup", () => undefined, { preventDefault: "always" }),
 			todo.completed &&
 				Icon(h, Check, "pointer-events-none absolute size-3 text-primary-foreground")
 		);

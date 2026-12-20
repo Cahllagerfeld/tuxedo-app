@@ -30,28 +30,27 @@ const Empty = <M>(h: Html.H<M>, title: string, description: string) =>
 		);
 
 /**
- * Keys a row by its description and how many earlier items in the file share
- * it, not by line number or raw text. Completing, reopening and Undo change
- * the raw line but keep the row, so its checkbox keeps the focus. Lines
- * inserted or removed elsewhere move the row without rebuilding it, so the
- * focus stays with the same Todo item instead of whatever line now sits at
- * its position. When the focused item itself changes or leaves the List,
- * VirtualList moves the focus to the row now at its index or to the List.
+ * Keys a row by its raw line, so lines inserted or removed elsewhere move the
+ * row without rebuilding it and the focus stays with the same Todo item. Any
+ * change to the line itself, including our own completion, rebuilds the row,
+ * so a pointer press begun on it cannot end on another item's checkbox.
+ * VirtualList then moves the focus to the row now at its index, or to the
+ * List when none is left. Identical lines also carry their line number, since
+ * their text cannot tell them apart.
  */
-type RowIdentity = Pick<TodoItem, "line_number" | "description">;
-
-function rowKeys(items: readonly RowIdentity[], visible: readonly RowIdentity[]) {
-	const seen = new Map<string, number>();
-	const byLine = new Map<number, string>();
-	for (const item of items) {
-		const occurrence = seen.get(item.description) ?? 0;
-		seen.set(item.description, occurrence + 1);
-		byLine.set(item.line_number, `${occurrence}:${item.description}`);
-	}
-	return visible.map((item) => byLine.get(item.line_number)!);
+function rowKeys(items: readonly { readonly raw: string }[], visible: readonly TodoItem[]) {
+	const counts = new Map<string, number>();
+	for (const { raw } of items) counts.set(raw, (counts.get(raw) ?? 0) + 1);
+	return visible.map((item) =>
+		counts.get(item.raw)! > 1 ? `${item.line_number}:${item.raw}` : `=${item.raw}`
+	);
 }
 
-/** The dense List. `toggle` is `null` while writes are blocked. */
+/**
+ * The dense List. `toggle` is `null` while writes are blocked. It stays
+ * mounted when no row is left, so a focused row that leaves it hands the
+ * focus to the List and its empty state instead of the page.
+ */
 export const TodoList = <M>(
 	h: Html.H<M>,
 	reader: ReaderProjection,
@@ -59,14 +58,16 @@ export const TodoList = <M>(
 	toggle: ((item: TodoItem) => M) | null
 ) => {
 	const items = reader.visible;
-	if (items.length === 0)
-		return reader.summary.counts.total === 0
-			? Empty(h, "No valid Todo items", "This Todo file did not contain any parsed Todo items.")
-			: Empty(
-					h,
-					"No Todo items to show",
-					`${reader.hiddenDeferred} deferred Todo ${reader.hiddenDeferred === 1 ? "item is" : "items are"} hidden by this Workspace's Show deferred preference.`
-				);
+	const empty =
+		items.length > 0
+			? null
+			: reader.summary.counts.total === 0
+				? Empty(h, "No valid Todo items", "This Todo file did not contain any parsed Todo items.")
+				: Empty(
+						h,
+						"No Todo items to show",
+						`${reader.hiddenDeferred} deferred Todo ${reader.hiddenDeferred === 1 ? "item is" : "items are"} hidden by this Workspace's Show deferred preference.`
+					);
 	const keys = rowKeys(reader.summary.items, items);
 	return VirtualList(h, {
 		props: {
@@ -78,7 +79,12 @@ export const TodoList = <M>(
 		},
 		view: (list) =>
 			list
-				.viewport(h.div.class("min-h-0 min-w-0 flex-1 overflow-y-auto outline-none"))
+				.viewport(
+					h.div.class(
+						"min-h-0 min-w-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
+						empty !== null && "flex flex-col"
+					)
+				)
 				.attr("aria-label", "Todo items")
 				.children(
 					list.list(h.ul.class("w-full")).children(
@@ -93,7 +99,8 @@ export const TodoList = <M>(
 								)
 								.children(TodoRow(h, todo, today, toggle && toggle(todo)));
 						})
-					)
+					),
+					empty
 				),
 	});
 };
