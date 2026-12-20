@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import type { TodoItem } from "@tuxedo/contracts/todo";
+import { TodoItemSchema, type TodoItem } from "@tuxedo/contracts/todo";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
@@ -19,6 +19,7 @@ const clamp = (width: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.ro
 
 const DetailsPaneMessage = UiSchema.TaggedEnum({
 	ChangedViewport: { wide: Schema.Boolean },
+	ShowedItem: { item: TodoItemSchema },
 	PressedResizer: { x: Schema.Number },
 	MovedResizer: { x: Schema.Number },
 	ReleasedResizer: {},
@@ -26,19 +27,25 @@ const DetailsPaneMessage = UiSchema.TaggedEnum({
 });
 
 // Owns the viewport breakpoint and the pane width, so a drag re-renders only this instance.
+// It keeps the last item it showed, so the pane still has content while it slides closed.
 const DetailsPane = Html.component({
 	name: "DetailsPane",
+	props: Schema.Struct({ item: Schema.NullOr(TodoItemSchema) }),
 	model: Schema.Struct({
 		wide: Schema.Boolean,
 		width: Schema.Number,
 		drag: Schema.NullOr(Schema.Struct({ x: Schema.Number, width: Schema.Number })),
+		shown: Schema.NullOr(TodoItemSchema),
 	}),
 	message: DetailsPaneMessage,
 	restore: false,
 }).make({
-	init: () => ({ wide: true, width: 352, drag: null }),
+	init: ({ props }) => ({ wide: true, width: 352, drag: null, shown: props.item }),
+	onPropsChange: ({ item }) =>
+		item === null ? undefined : DetailsPaneMessage.ShowedItem({ item }),
 	update: {
 		ChangedViewport: ($, { wide }) => $.evolve({ wide, drag: null }),
+		ShowedItem: ($, { item }) => $.evolve({ shown: item }),
 		PressedResizer: ($, { x }) => $.evolve({ drag: { x, width: $.model.width } }),
 		MovedResizer: ($, { x }) => {
 			const { drag } = $.model;
@@ -50,41 +57,58 @@ const DetailsPane = Html.component({
 	subscriptions: () => [
 		HtmlSubscription.onMediaQuery(WIDE, (wide) => DetailsPaneMessage.ChangedViewport({ wide })),
 	],
-	parts: (p, model) => ({
-		wide: model.wide,
-		pane: p.part("aside", (b) => b.style({ width: `${model.width}px` })),
-		resizer: p.part("div", (b) =>
-			b
-				.attrs({
-					role: "separator",
-					tabindex: "0",
-					"aria-label": "Resize details",
-					"aria-orientation": "vertical",
-					"aria-valuemin": `${MIN_WIDTH}`,
-					"aria-valuemax": `${MAX_WIDTH}`,
-					"aria-valuenow": `${model.width}`,
-					"data-dragging": model.drag === null ? undefined : "",
-				})
-				.on(
-					"pointerdown",
-					({ button, x }) => (button === 0 ? DetailsPaneMessage.PressedResizer({ x }) : undefined),
-					{ capturePointer: true, preventDefault: true }
-				)
-				.on("pointermove", ({ x }) =>
-					model.drag === null ? undefined : DetailsPaneMessage.MovedResizer({ x })
-				)
-				.on("pointerup", DetailsPaneMessage.ReleasedResizer())
-				.on("pointercancel", DetailsPaneMessage.ReleasedResizer())
-				.on(
-					"keydown",
-					HtmlKeyboard.shortcuts([
-						{ key: "ArrowLeft", message: DetailsPaneMessage.SteppedResizer({ delta: STEP }) },
-						{ key: "ArrowRight", message: DetailsPaneMessage.SteppedResizer({ delta: -STEP }) },
-					]),
-					{ preventDefault: true }
-				)
-		),
-	}),
+	parts: (p, model) => {
+		const open = p.props.item !== null;
+		// Capped at half the row the pane shares with the List, which is its size container.
+		const width = `min(${model.width}px, 50cqw)`;
+		return {
+			wide: model.wide,
+			item: p.props.item ?? model.shown,
+			// A column whose width slides, with the pane at full width inside, so its content doesn't reflow.
+			frame: p.part("div", (b) =>
+				b
+					.class(
+						"flex shrink-0 justify-start overflow-hidden transition-[width,visibility] duration-200 ease-out",
+						model.drag !== null && "transition-none",
+						!open && "invisible [interactivity:inert]"
+					)
+					.style({ width: open ? `calc(${width} + 1px)` : "0px" })
+			),
+			pane: p.part("aside", (b) => b.style({ width })),
+			resizer: p.part("div", (b) =>
+				b
+					.attrs({
+						role: "separator",
+						tabindex: "0",
+						"aria-label": "Resize details",
+						"aria-orientation": "vertical",
+						"aria-valuemin": `${MIN_WIDTH}`,
+						"aria-valuemax": `${MAX_WIDTH}`,
+						"aria-valuenow": `${model.width}`,
+						"data-dragging": model.drag === null ? undefined : "",
+					})
+					.on(
+						"pointerdown",
+						({ button, x }) =>
+							button === 0 ? DetailsPaneMessage.PressedResizer({ x }) : undefined,
+						{ capturePointer: true, preventDefault: true }
+					)
+					.on("pointermove", ({ x }) =>
+						model.drag === null ? undefined : DetailsPaneMessage.MovedResizer({ x })
+					)
+					.on("pointerup", DetailsPaneMessage.ReleasedResizer())
+					.on("pointercancel", DetailsPaneMessage.ReleasedResizer())
+					.on(
+						"keydown",
+						HtmlKeyboard.shortcuts([
+							{ key: "ArrowLeft", message: DetailsPaneMessage.SteppedResizer({ delta: STEP }) },
+							{ key: "ArrowRight", message: DetailsPaneMessage.SteppedResizer({ delta: -STEP }) },
+						]),
+						{ preventDefault: true }
+					)
+			),
+		};
+	},
 });
 
 const projectClass = "text-(--priority-b)";
@@ -241,39 +265,41 @@ const DetailsBody = <M>(
 };
 
 export const Details = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) => {
-	const item = reader.details;
+	const open = reader.details !== null;
 	const close = options.change(ReaderAction.ClosedDetails());
 	return DetailsPane(h, {
-		view: (pane) =>
-			h.div.class("contents").children(
-				item !== null &&
-					pane.wide && [
-						pane.resizer(
-							h.div
-								.key("details-resizer")
-								.class(
+		props: { item: reader.details },
+		view: (pane) => {
+			const item = pane.item;
+			return h.div.class("contents").children(
+				// Mounted while wide even when empty, so the first open slides too.
+				pane.wide &&
+					pane.frame(h.div.key("details-frame")).children(
+						item !== null && [
+							pane.resizer(
+								h.div.class(
 									"relative w-px shrink-0 cursor-col-resize touch-none bg-border outline-none after:absolute after:inset-y-0 after:-left-1 after:w-2 hover:bg-ring focus-visible:bg-ring data-dragging:bg-ring"
 								)
-						),
-						pane
-							.pane(
-								h.aside
-									.key("details-pane")
-									.class("flex min-h-0 max-w-[50%] shrink-0 flex-col bg-background")
-									.attr("aria-label", "Todo item details")
-									.on("keydown", HtmlKeyboard.shortcuts([{ key: "Escape", message: close }]))
-							)
-							.children(
-								DetailsBody(h, item, {
-									today: options.today,
-									fileName: reader.fileName,
-									title: h.h2,
-									close: h.button.on("click", close),
-								})
 							),
-					],
+							pane
+								.pane(
+									h.aside
+										.class("flex min-h-0 shrink-0 flex-col bg-background")
+										.attr("aria-label", "Todo item details")
+										.on("keydown", HtmlKeyboard.shortcuts([{ key: "Escape", message: close }]))
+								)
+								.children(
+									DetailsBody(h, item, {
+										today: options.today,
+										fileName: reader.fileName,
+										title: h.h2,
+										close: h.button.on("click", close),
+									})
+								),
+						]
+					),
 				Dialog(h, {
-					props: { open: item !== null && !pane.wide },
+					props: { open: open && !pane.wide },
 					onEmit: {
 						RequestedOpen: () => undefined,
 						RequestedClose: () => close,
@@ -285,7 +311,7 @@ export const Details = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 								dialog.portal(h.div)?.children(
 									dialog.backdrop(
 										h.div.class(
-											"fixed inset-0 z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs"
+											"fixed inset-0 z-50 bg-black/10 transition-opacity duration-200 ease-out supports-backdrop-filter:backdrop-blur-xs data-ending-style:opacity-0 data-starting-style:opacity-0"
 										)
 									),
 									dialog
@@ -294,7 +320,7 @@ export const Details = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 											dialog
 												.popup(
 													h.div.class(
-														"flex min-h-0 w-full flex-col border-l border-border bg-background shadow-lg outline-none"
+														"flex min-h-0 w-full flex-col border-l border-border bg-background shadow-lg outline-none transition-transform duration-200 ease-out data-ending-style:translate-x-full data-starting-style:translate-x-full"
 													)
 												)
 												.children(
@@ -309,6 +335,7 @@ export const Details = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 								)
 						),
 				})
-			),
+			);
+		},
 	});
 };
