@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import type { Catalogue, ConfirmedSession } from "@tuxedo/contracts";
+import type { ConfirmedSession } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 import { Mount } from "effect/ui";
 import type { Html } from "effect/ui/html";
@@ -65,18 +65,6 @@ const ReturnFocus = Mount.make(
 		).pipe(Effect.andThen(Effect.never))
 );
 
-const switcherOf = <M>(
-	options: ShellOptions<M>,
-	catalogue: Catalogue,
-	active: SwitcherOptions<M>["active"]
-): SwitcherOptions<M> => ({
-	catalogue,
-	active,
-	state: options.workspace,
-	disabled: !options.canManage,
-	messages: options.messages,
-});
-
 const Undo = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 	const label = options.shown?.undoLabel;
 	return Button(h, {
@@ -100,7 +88,8 @@ const sidebarToggle = <M>(h: Html.H<M>, open: boolean, controls: M, sheet: boole
 			"aria-expanded": open ? "true" : "false",
 			...(sheet ? { id: SHEET_TOGGLE } : {}),
 		})
-		.on("click", controls);
+		.on("click", controls)
+		.children(Icon(h, PanelLeft));
 
 // The header switcher stays laid out but invisible beside an open sidebar, so a shortcut can still anchor the menu.
 const headerSwitcherClass = ({ sidebarOpen, sidebarSheetOpen }: ShellOptions<unknown>) =>
@@ -111,12 +100,8 @@ const headerSwitcherClass = ({ sidebarOpen, sidebarSheetOpen }: ShellOptions<unk
 			: "";
 
 const ReadyHeader = <M>(h: Html.H<M>, options: ShellOptions<M>, switcher: SwitcherOptions<M>) => [
-	sidebarToggle(h, options.sidebarOpen, options.messages.toggleSidebar, false).children(
-		Icon(h, PanelLeft)
-	),
-	sidebarToggle(h, options.sidebarSheetOpen, options.messages.toggleSidebarSheet, true).children(
-		Icon(h, PanelLeft)
-	),
+	sidebarToggle(h, options.sidebarOpen, options.messages.toggleSidebar, false),
+	sidebarToggle(h, options.sidebarSheetOpen, options.messages.toggleSidebarSheet, true),
 	h.button
 		.key("home")
 		.class(ghostIconButton)
@@ -274,16 +259,24 @@ const Notice = <M>(h: Html.H<M>, notice: string | null, ready: boolean, dismiss:
 					)
 		);
 
-const activeOf = (catalogue: Catalogue) =>
-	catalogue.workspaces.find(({ id }) => id === catalogue.active_workspace_id);
-
 export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 	const session = options.shown?.session;
 	const catalogue =
 		session !== undefined && session.status !== "unavailable" ? session.catalogue : null;
-	const active = session?.status === "ready" ? activeOf(session.catalogue) : undefined;
-	const switcher =
-		catalogue !== null && active !== undefined ? switcherOf(options, catalogue, active) : null;
+	const active =
+		session?.status === "ready"
+			? session.catalogue.workspaces.find(({ id }) => id === session.catalogue.active_workspace_id)
+			: undefined;
+	const switcher: SwitcherOptions<M> | null =
+		catalogue !== null && active !== undefined
+			? {
+					catalogue,
+					active,
+					state: options.workspace,
+					disabled: !options.canManage,
+					messages: options.messages,
+				}
+			: null;
 	const reader = switcher !== null && !options.home ? switcher : null;
 	const dialogs = catalogue !== null && {
 		catalogue,

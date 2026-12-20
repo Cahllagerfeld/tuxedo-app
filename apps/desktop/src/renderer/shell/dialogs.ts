@@ -78,14 +78,13 @@ const CreationForm = <M>(
 	const issues = form.submitted && !result.success ? result.error.issues : [];
 	const nameError = issueAt(issues, "name");
 	const pathError = issueAt(issues, "todoPath");
-	const edit = (action: WorkspaceAction) => messages.workspace(action);
 	return Form(h, {
 		onEmit: () =>
 			disabled
 				? undefined
 				: result.success
 					? messages.createWorkspace(result.data)
-					: edit(WorkspaceAction.SubmittedInvalid()),
+					: messages.workspace(WorkspaceAction.SubmittedInvalid()),
 		view: (parts) =>
 			parts.root(h.form.class("grid gap-5")).children(
 				h.div
@@ -109,7 +108,8 @@ const CreationForm = <M>(
 									.control(h.input.class(input))
 									.attrs({ autocomplete: "off", spellcheck: "false" }),
 								props: { value: form.name, disabled },
-								onUpdate: ({ value }) => edit(WorkspaceAction.EditedName({ name: value })),
+								onUpdate: ({ value }) =>
+									messages.workspace(WorkspaceAction.EditedName({ name: value })),
 							}),
 							field.error(h.p.class(fieldError))?.children(nameError)
 						),
@@ -173,7 +173,7 @@ const CreationForm = <M>(
 										"aria-pressed": form.color === color ? "true" : "false",
 									})
 									.disabled(disabled)
-									.on("click", edit(WorkspaceAction.PickedColor({ color })))
+									.on("click", messages.workspace(WorkspaceAction.PickedColor({ color })))
 							)
 						)
 					),
