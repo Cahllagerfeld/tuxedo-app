@@ -19,7 +19,7 @@ import {
 	type SessionState,
 	type SessionStep,
 } from "../session/state";
-import { applySuggestion, suggestions } from "./autocomplete";
+import { applySuggestion, suggestions, tokenStart } from "./autocomplete";
 import { EditorAction, type Completion, type Draft, type DraftSource } from "./state";
 import { isDeferred } from "../todoMetadata";
 
@@ -71,7 +71,16 @@ const newDraft = (
 	target: ItemTarget | null,
 	text: string,
 	error: string | null = null
-): Draft => ({ target, text, error, detached: false, source, submitted: null, completion: null });
+): Draft => ({
+	target,
+	text,
+	error,
+	detached: false,
+	source,
+	submitted: null,
+	completion: null,
+	scroll: 0,
+});
 
 export function draftStatus(draft: Draft | null): "clean" | "dirty" | "saving" {
 	if (saving(draft)) return "saving";
@@ -196,7 +205,8 @@ const withCompletion = <S extends EditorModel>(
 
 export function completionOf(state: EditorModel) {
 	const { draft } = state;
-	if (!completing(draft)) return { completing: false, suggestions: [], highlighted: 0 };
+	if (!completing(draft))
+		return { completing: false, suggestions: [], highlighted: 0, tokenStart: 0 };
 	const found = isReady(state.shown)
 		? suggestions(
 				state.shown.session.todo_file.items,
@@ -206,7 +216,8 @@ export function completionOf(state: EditorModel) {
 			)
 		: [];
 	const highlighted = Math.max(0, Math.min(draft.completion.highlighted, found.length - 1));
-	return { completing: true, suggestions: found, highlighted };
+	const start = tokenStart(draft.text, draft.completion.caret) ?? 0;
+	return { completing: true, suggestions: found, highlighted, tokenStart: start };
 }
 
 function acceptedSuggestion<S extends EditorModel>(state: S, suggestion: string): EditorStep<S> {
@@ -316,6 +327,10 @@ export function changedEditor<S extends EditorModel>(
 		MovedCaret: ({ caret }) =>
 			completing(draft) && caret !== draft.completion.caret
 				? withCompletion(state, draft, null)
+				: unchanged(state),
+		Scrolled: ({ left }) =>
+			draft !== null && draft.scroll !== left
+				? withDraft(state, { ...draft, scroll: left })
 				: unchanged(state),
 		HighlightedSuggestion: ({ index }) =>
 			completing(draft)

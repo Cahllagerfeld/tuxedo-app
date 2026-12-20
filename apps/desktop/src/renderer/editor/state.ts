@@ -6,6 +6,7 @@ import type { Suggestion } from "./autocomplete";
 export const EditorAction = UiSchema.TaggedEnum({
 	ChangedText: { text: Schema.String, caret: Schema.NullOr(Schema.Number) },
 	MovedCaret: { caret: Schema.NullOr(Schema.Number) },
+	Scrolled: { left: Schema.Number },
 	HighlightedSuggestion: { index: Schema.Number },
 	AcceptedSuggestion: { suggestion: Schema.String },
 	DismissedSuggestions: {},
@@ -39,6 +40,8 @@ export const Draft = Schema.Struct({
 	source: DraftSource,
 	submitted: Schema.NullOr(Schema.Number),
 	completion: Schema.NullOr(Completion),
+	/** The field's horizontal scroll, for aligning suggestions with the token. */
+	scroll: Schema.Number,
 });
 export type Draft = typeof Draft.Type;
 
@@ -48,9 +51,11 @@ export type EditorOptions<M> = {
 		readonly text: string;
 		readonly error: string | null;
 		readonly detached: boolean;
+		readonly scroll: number;
 	} | null;
 	readonly completing: boolean;
 	readonly suggestions: readonly Suggestion[];
+	readonly tokenStart: number;
 	readonly highlighted: number;
 	readonly saving: boolean;
 	readonly canSubmit: boolean;

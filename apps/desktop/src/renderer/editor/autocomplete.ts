@@ -37,6 +37,9 @@ function tokenAt(text: string, caret: number) {
 	return { start, end, key, prefix: text.slice(start + key.length, caret) };
 }
 
+/** Where the completed token starts, for aligning its suggestions. */
+export const tokenStart = (text: string, caret: number) => tokenAt(text, caret)?.start ?? null;
+
 export function suggestions(
 	items: readonly TodoItem[],
 	today: string,

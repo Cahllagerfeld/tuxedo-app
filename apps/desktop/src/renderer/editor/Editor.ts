@@ -18,6 +18,10 @@ type Slot = {
 	readonly listId: string;
 	readonly anchor: string;
 	readonly positionAnchor: string;
+	readonly tokenAnchor: string;
+	readonly tokenPosition: string;
+	/** The field's padding, border and line height, so the mirrored text lines up with it. */
+	readonly mirror: string;
 };
 
 const quickAddSlot: Slot = {
@@ -26,6 +30,9 @@ const quickAddSlot: Slot = {
 	listId: "quick-add-suggestions",
 	anchor: "[anchor-name:--quick-add]",
 	positionAnchor: "[position-anchor:--quick-add]",
+	tokenAnchor: "[anchor-name:--quick-add-token]",
+	tokenPosition: "[position-anchor:--quick-add-token]",
+	mirror: "leading-6",
 };
 
 const inlineSlot: Slot = {
@@ -34,6 +41,9 @@ const inlineSlot: Slot = {
 	listId: "inline-editor-suggestions",
 	anchor: "[anchor-name:--inline-editor]",
 	positionAnchor: "[position-anchor:--inline-editor]",
+	tokenAnchor: "[anchor-name:--inline-editor-token]",
+	tokenPosition: "[position-anchor:--inline-editor-token]",
+	mirror: "pl-[calc(0.5rem+1px)] leading-[1.625rem]",
 };
 
 const collapsedCaret = ({ selectionStart, selectionEnd }: Html.SelectionPayload) =>
@@ -99,6 +109,9 @@ const LineField = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot, label:
 			completing ? send(EditorAction.MovedCaret({ caret: collapsedCaret(selection) })) : undefined
 		)
 		.on("blur", () => (completing ? send(EditorAction.DismissedSuggestions()) : undefined))
+		.on("scroll", ({ left }) =>
+			draft !== null ? send(EditorAction.Scrolled({ left })) : undefined
+		)
 		.on(
 			"paste",
 			({ text }) =>
@@ -137,43 +150,101 @@ const SuggestionContent = <M>(h: Html.H<M>, suggestion: Suggestion) =>
 				h.span.class("shrink-0 text-muted-foreground").children(suggestion.date),
 			];
 
+const shortcut = <M>(h: Html.H<M>, text: string) => h.code.class("font-mono").children(text);
+
+/** Describes the date shortcuts outside the listbox, so it is never an option. Clicking it keeps focus in the field. */
+const DateHint = <M>(h: Html.H<M>, id: string) =>
+	h.p
+		.key("hint")
+		.class(
+			"mt-1 border-t border-border px-2 pt-1.5 pb-0.5 text-xs text-muted-foreground select-none"
+		)
+		.attr("id", id)
+		.on("mousedown", () => undefined, { preventDefault: "always" })
+		.children(
+			"Try ",
+			shortcut(h, "fri"),
+			", ",
+			shortcut(h, "3d"),
+			", ",
+			shortcut(h, "2w"),
+			" or ",
+			shortcut(h, "1m")
+		);
+
+/**
+ * An invisible copy of the text before the token, laid over the field and shifted by its scroll.
+ * Capped at the field's width, its trailing anchor spans the field's height at the token's start,
+ * clamped to the field when the token is scrolled out of view, so the suggestions open below it.
+ */
+const TokenAnchor = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot) => {
+	const { draft, suggestions, tokenStart } = editor;
+	if (draft === null || suggestions.length === 0) return null;
+	return h.div
+		.key("token-anchor")
+		.class(
+			slot.positionAnchor,
+			slot.mirror,
+			"pointer-events-none fixed m-0 w-max font-mono text-[0.8125rem] whitespace-pre opacity-0 [height:anchor-size(height)] [max-width:anchor-size(width)] [top:anchor(top)] [left:anchor(left)] [position-visibility:anchors-visible]"
+		)
+		.attr("aria-hidden", "true")
+		.children(
+			h.span.style({ marginLeft: `${-draft.scroll}px` }).children(draft.text.slice(0, tokenStart)),
+			h.span.class(slot.tokenAnchor, "absolute inset-y-0 left-full w-px")
+		);
+};
+
 const Suggestions = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot) => {
 	const { suggestions, highlighted, send } = editor;
 	if (suggestions.length === 0) return null;
+	const { kind } = suggestions[0]!;
+	const hintId = kind === "due:" || kind === "t:" ? `${slot.listId}-hint` : undefined;
 	return h.div
 		.key("suggestions")
 		.popover("manual", true)
 		.class(
-			slot.positionAnchor,
+			slot.tokenPosition,
 			"inset-auto mx-0 my-1 max-w-80 min-w-40 overflow-y-auto rounded-lg border border-border bg-card p-1 text-card-foreground shadow-md [position-area:block-end_span-inline-end] [position-try-fallbacks:flip-block] [position-visibility:anchors-visible]"
 		)
-		.attrs({ id: slot.listId, role: "listbox", "aria-label": listLabel[suggestions[0]!.kind] })
 		.children(
-			suggestions.map((suggestion, index) =>
-				h.div
-					.key(suggestion.value)
-					.class(
-						"h-7 cursor-default truncate rounded-md px-2 font-mono text-[0.8125rem] leading-7 select-none hover:bg-muted/60 aria-selected:bg-accent",
-						suggestion.kind === "+" && "text-(--priority-b)",
-						suggestion.date !== undefined && "flex items-center justify-between gap-4"
+			h.div
+				.key("list")
+				.attrs({
+					id: slot.listId,
+					role: "listbox",
+					"aria-label": listLabel[kind],
+					"aria-describedby": hintId,
+				})
+				.children(
+					suggestions.map((suggestion, index) =>
+						h.div
+							.key(suggestion.value)
+							.class(
+								"h-7 cursor-default truncate rounded-md px-2 font-mono text-[0.8125rem] leading-7 select-none hover:bg-muted/60 aria-selected:bg-accent",
+								suggestion.kind === "+" && "text-(--priority-b)",
+								suggestion.date !== undefined && "flex items-center justify-between gap-4"
+							)
+							.attrs({
+								id: `${slot.listId}-${index}`,
+								role: "option",
+								"aria-selected": `${index === highlighted}`,
+								"aria-label":
+									suggestion.date === undefined
+										? undefined
+										: `${suggestion.label} ${suggestion.date}`,
+							})
+							.on(
+								"mousedown",
+								({ button }) =>
+									button === 0
+										? send(EditorAction.AcceptedSuggestion({ suggestion: suggestion.value }))
+										: undefined,
+								{ preventDefault: true }
+							)
+							.children(SuggestionContent(h, suggestion))
 					)
-					.attrs({
-						id: `${slot.listId}-${index}`,
-						role: "option",
-						"aria-selected": `${index === highlighted}`,
-						"aria-label":
-							suggestion.date === undefined ? undefined : `${suggestion.label} ${suggestion.date}`,
-					})
-					.on(
-						"mousedown",
-						({ button }) =>
-							button === 0
-								? send(EditorAction.AcceptedSuggestion({ suggestion: suggestion.value }))
-								: undefined,
-						{ preventDefault: true }
-					)
-					.children(SuggestionContent(h, suggestion))
-			)
+				),
+			hintId !== undefined && DateHint(h, hintId)
 		);
 };
 
@@ -225,6 +296,7 @@ export const QuickAdd = <M>(h: Html.H<M>, editor: EditorOptions<M>) => {
 					LineField(h, editor, quickAddSlot, "Add a Todo item")
 						.class(field, "h-6 leading-6")
 						.attr("placeholder", "Add a Todo item…"),
+					TokenAnchor(h, editor, quickAddSlot),
 					Suggestions(h, editor, quickAddSlot),
 					dirty
 						? Actions(h, editor, "Add")
@@ -255,6 +327,7 @@ export const InlineEditor = <M>(h: Html.H<M>, editor: EditorOptions<M>, line: nu
 							"h-7 rounded-md border border-input bg-background px-2 leading-[1.625rem] shadow-xs focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30"
 						)
 						.attr("data-inline-editor", ""),
+					TokenAnchor(h, editor, inlineSlot),
 					Suggestions(h, editor, inlineSlot),
 					Actions(h, editor, "Save")
 				),
