@@ -1,21 +1,22 @@
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Stream } from "effect";
 import type { ConfirmedSession } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 import { Component, Subscription } from "effect/ui";
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
-import { issue, ReadSavedViews, ReadSession, RunOperation } from "./commands";
+import { HtmlCommand, HtmlSubscription } from "effect/ui/html";
+import { ReadSavedViews, ReadSession, RunOperation } from "./commands";
 import { Desktop } from "./Desktop";
-import { localDates } from "./localDates";
+import { draftGuard } from "./draftGuard";
+import type { EditorAction } from "./editor/state";
 import {
-	answeredUi,
-	AppMessage,
-	AppModel,
-	inlineNotice,
-	itemsOf,
-	leftLifecycleUi,
-	readerFor,
-	showsList,
-} from "./model";
+	canSubmit,
+	changedEditor,
+	draftStatus,
+	editing,
+	pressedQuickAdd,
+	settleDraft,
+} from "./editor/transitions";
+import { localDates } from "./localDates";
+import { answeredUi, AppMessage, GuardedIntent, inlineNotice, itemsOf, showsList } from "./model";
 import { changeReader } from "./reader/projection";
 import { searchRef } from "./reader/Reader";
 import { initialReader, ReaderAction } from "./reader/state";
@@ -42,7 +43,6 @@ import {
 	requestedSaveView,
 	requestedShowDeferred,
 	requestedSortOrder,
-	requestedSwitch,
 	requestedUndo,
 	retried,
 	retriedViews,
@@ -50,17 +50,20 @@ import {
 	viewsRead,
 	viewsReadFailed,
 	viewsWritable,
-	wentHome,
-	type SessionState,
-	type SessionStep,
 } from "./session";
 import { Shell } from "./shell/Shell";
+import { initialWorkspace, WorkspaceAction, workspaceModal } from "./shell/workspace";
 import {
-	initialWorkspace,
-	updateWorkspace,
-	WorkspaceAction,
-	workspaceModal,
-} from "./shell/workspace";
+	AppDef,
+	draftFocus,
+	focusOn,
+	guarded,
+	guardedWorkspaceAction,
+	proceed,
+	session,
+	switchTo,
+	write,
+} from "./updates";
 
 const todoFileChanges = Stream.unwrap(
 	Effect.gen(function* () {
@@ -77,25 +80,6 @@ const todoFileChanges = Stream.unwrap(
 	)
 );
 
-const AppDef = Html.component({
-	name: "App",
-	props: Schema.Struct({ today: Schema.String }),
-	model: AppModel,
-	message: AppMessage,
-});
-
-const session = (
-	transition: (state: SessionState) => SessionStep,
-	ui: (previous: AppModel, next: AppModel) => AppModel = (_, next) => next
-) =>
-	AppDef.update(($) => {
-		const { state, commands } = transition($.model);
-		const next = { ...$.model, ...state };
-		return $.set(ui($.model, { ...next, reader: readerFor($.model, next) })).run(
-			...commands.map(issue)
-		);
-	});
-
 const completionMessage = (shown: ConfirmedSession | null) => {
 	const identity = identityOf(shown);
 	return (item: TodoItem) =>
@@ -109,12 +93,15 @@ const completionMessage = (shown: ConfirmedSession | null) => {
 
 const workspaceAction = (action: WorkspaceAction) => AppMessage.ChangedWorkspace({ action });
 const readerAction = (action: ReaderAction) => AppMessage.ChangedReader({ action });
+const editorAction = (action: EditorAction) => AppMessage.ChangedEditor({ action });
 
 export const AppNoDeps = AppDef.make({
 	init: ($) => ({
 		...initialSession,
 		workspace: initialWorkspace,
 		reader: initialReader,
+		draft: null,
+		guard: null,
 		today: $.props.today,
 		sidebarOpen: true,
 		sidebarSheetOpen: false,
@@ -130,21 +117,18 @@ export const AppNoDeps = AppDef.make({
 		ClickedRetry: session(retried),
 		ClickedRefresh: session(refreshed),
 		RequestedCompletion: ($, { identity, ...target }) =>
-			$.combine(session((state) => requestedCompletion(state, identity, target))),
-		RequestedUndo: ($, { identity }) =>
-			$.combine(session((state) => requestedUndo(state, identity))),
+			$.combine(write((state) => requestedCompletion(state, identity, target))),
+		RequestedUndo: ($, { identity }) => $.combine(write((state) => requestedUndo(state, identity))),
 		RequestedSortOrder: ($, { identity, sortOrder }) =>
-			$.combine(session((state) => requestedSortOrder(state, identity, sortOrder))),
+			$.combine(write((state) => requestedSortOrder(state, identity, sortOrder))),
 		RequestedShowDeferred: ($, { identity, showDeferred }) =>
-			$.combine(session((state) => requestedShowDeferred(state, identity, showDeferred))),
-		ClickedHome: session(wentHome, (_, next) => leftLifecycleUi(next)),
+			$.combine(write((state) => requestedShowDeferred(state, identity, showDeferred))),
+		ClickedHome: guarded(GuardedIntent.Home()),
 		RequestedSwitch: ($, { workspaceId }) =>
 			$.combine(
-				session(
-					(state) => requestedSwitch(state, workspaceId),
-					(_, next) =>
-						activeWorkspaceId(next.shown) === workspaceId ? leftLifecycleUi(next) : next
-				)
+				activeWorkspaceId($.model.shown) === workspaceId
+					? switchTo(workspaceId)
+					: guarded(GuardedIntent.Switch({ workspaceId }))
 			),
 		RequestedCreate: ($, { request }) =>
 			$.combine(session((state) => requestedCreate(state, request))),
@@ -160,7 +144,13 @@ export const AppNoDeps = AppDef.make({
 			$.combine(
 				session(
 					(state) => answered(state, answer),
-					(previous, next) => (isPending(previous, answer) ? answeredUi(next, answer) : next)
+					(previous, next) => {
+						if (!isPending(previous, answer)) return next;
+						const ui = answeredUi(next, answer);
+						return answer.kind === "appendTodoLine" || answer.kind === "editTodoLine"
+							? settleDraft(ui, answer.id, answer.reply)
+							: ui;
+					}
 				)
 			),
 		FailedOperation: ($, { operation, reason }) =>
@@ -168,20 +158,32 @@ export const AppNoDeps = AppDef.make({
 				session(
 					(state) => failed(state, operation, reason),
 					(previous, next) =>
-						isPending(previous, operation) ? inlineNotice(next, operation) : next
+						isPending(previous, operation)
+							? settleDraft(inlineNotice(next, operation), operation.id, undefined)
+							: next
 				)
 			),
 		SucceededReadSavedViews: ($, { key, reply }) =>
 			$.combine(session((state) => viewsRead(state, key, reply))),
 		FailedReadSavedViews: ($, { key, reason }) =>
 			$.combine(session((state) => viewsReadFailed(state, key, reason))),
-		ChangedWorkspace: ($, { action }) =>
-			$.evolve({ workspace: (workspace) => updateWorkspace(workspace, action) }),
+		ChangedWorkspace: ($, { action }) => $.combine(guardedWorkspaceAction($.model, action)),
 		ChangedReader: ($, { action }) =>
 			$.evolve({
 				reader: (reader) => changeReader(reader, action, itemsOf($.model.shown), $.model.today),
 				sidebarSheetOpen: (open) => open && action._tag !== "OpenedViewForm",
 			}),
+		ChangedEditor: ($, { action }) => $.combine(session((model) => changedEditor(model, action))),
+		PressedQuickAdd: session(pressedQuickAdd),
+		ReturnedToDraft: ($) => {
+			const focus = draftFocus($.model);
+			const next = $.set({ ...$.model, guard: null });
+			return focus === undefined ? next : next.run(focusOn(focus));
+		},
+		DiscardedDraft: ($) =>
+			$.model.guard === null || draftStatus($.model.draft) === "saving"
+				? $.model
+				: $.combine(($) => ({ ...$.model, draft: null, guard: null }), proceed($.model.guard)),
 		PressedSearchShortcut: ($) => $.run(HtmlCommand.focus(searchRef, () => Component.noop)),
 		DismissedNotice: session(dismissedNotice),
 		ToggledSidebar: ($) => $.evolve({ sidebarOpen: (open) => !open }),
@@ -194,7 +196,7 @@ export const AppNoDeps = AppDef.make({
 	view: (h, model) => {
 		const identity = identityOf(model.shown);
 		const workspaceId = activeWorkspaceId(model.shown);
-		const writable = canWrite(model);
+		const writable = canWrite(model) && !editing(model.draft);
 		const toggleCompletion = completionMessage(model.shown);
 		return Shell(h, {
 			shown: model.shown,
@@ -209,6 +211,14 @@ export const AppNoDeps = AppDef.make({
 			sidebarOpen: model.sidebarOpen,
 			sidebarSheetOpen: model.sidebarSheetOpen,
 			workspace: model.workspace,
+			guard:
+				model.guard === null || model.draft === null
+					? null
+					: {
+							text: model.draft.text,
+							returnToDraft: AppMessage.ReturnedToDraft(),
+							discard: AppMessage.DiscardedDraft(),
+						},
 			reader: {
 				state: model.reader,
 				today: model.today,
@@ -226,6 +236,12 @@ export const AppNoDeps = AppDef.make({
 				saveView: (name, filters) => AppMessage.RequestedSaveView({ workspaceId, name, filters }),
 				deleteView: (viewId) => AppMessage.RequestedDeleteView({ workspaceId, viewId }),
 				dismissSidebarSheet: AppMessage.DismissedSidebarSheet(),
+				editor: {
+					draft: model.draft,
+					saving: draftStatus(model.draft) === "saving",
+					canSubmit: canSubmit(model),
+					send: editorAction,
+				},
 			},
 			messages: {
 				retry: AppMessage.ClickedRetry(),
@@ -256,6 +272,10 @@ export const AppNoDeps = AppDef.make({
 				? [
 						...(identity === null ? [] : shortcut("z", AppMessage.RequestedUndo({ identity }))),
 						...shortcut("f", AppMessage.PressedSearchShortcut()),
+						...shortcut("n", AppMessage.PressedQuickAdd()).map((row) => ({
+							...row,
+							whileTyping: true,
+						})),
 						...shortcut("p", workspaceAction(WorkspaceAction.OpenedMenu({ place: "header" }))),
 						...(viewsWritable(model, activeWorkspaceId(model.shown))
 							? shortcut("s", readerAction(ReaderAction.OpenedViewForm()), true)
@@ -268,6 +288,7 @@ export const AppNoDeps = AppDef.make({
 			...(canManage(model) &&
 			!workspaceModal(model.workspace) &&
 			model.reader.viewForm === null &&
+			model.guard === null &&
 			!model.sidebarSheetOpen
 				? shortcut("n", workspaceAction(WorkspaceAction.StartedCreation()), true)
 				: []),
@@ -282,6 +303,7 @@ export const AppNoDeps = AppDef.make({
 				AppMessage.ChangedWindowWidth({ wide })
 			),
 			rows.length > 0 && HtmlSubscription.shortcuts(rows),
+			draftGuard(draftStatus(model.draft)),
 		];
 	},
 });

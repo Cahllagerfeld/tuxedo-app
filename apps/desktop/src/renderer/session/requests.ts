@@ -13,7 +13,7 @@ import {
 	type SessionStep,
 } from "./state";
 
-function currentReady(state: SessionState, rendered: Identity | null) {
+export function currentReady(state: SessionState, rendered: Identity | null) {
 	const identity = identityOf(state.shown);
 	return canWrite(state) && identity !== null && sameIdentity(identity, rendered)
 		? { shown: state.shown as ReadySession, identity }

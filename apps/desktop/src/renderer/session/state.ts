@@ -8,7 +8,15 @@ import type {
 
 export type ObservedRevision = Pick<TodoFileChange, "scope" | "revision">;
 
-export type TodoWrite = "setTodoCompletion" | "undoTodo";
+export type LineWrite = "appendTodoLine" | "editTodoLine";
+export type TodoWrite =
+	| LineWrite
+	| "setTodoCompletion"
+	| "bulkSetTodoCompletion"
+	| "deleteTodo"
+	| "bulkDeleteTodos"
+	| "reorderTodo"
+	| "undoTodo";
 export type SessionWrite =
 	| "switchWorkspace"
 	| "createWorkspace"
@@ -109,7 +117,13 @@ export function canManage(state: SessionState): boolean {
 }
 
 const activities: Record<OperationKind, string> = {
+	appendTodoLine: "Adding…",
+	editTodoLine: "Saving…",
 	setTodoCompletion: "Saving…",
+	bulkSetTodoCompletion: "Saving…",
+	deleteTodo: "Deleting…",
+	bulkDeleteTodos: "Deleting…",
+	reorderTodo: "Moving…",
 	undoTodo: "Undoing…",
 	switchWorkspace: "Opening Workspace…",
 	createWorkspace: "Creating Workspace…",

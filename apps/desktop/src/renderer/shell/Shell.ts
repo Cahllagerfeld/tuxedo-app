@@ -7,7 +7,9 @@ import { Button, Dismissal } from "effect/ui/kit";
 import { ChevronDown, House, PanelLeft, Undo2, X } from "lucide";
 import { projectReader } from "../reader/projection";
 import { ReaderContent, type ReaderOptions } from "../reader/Reader";
+import { DetachedDraft } from "../editor/Editor";
 import { CreationDialog, RemovalDialog } from "./dialogs";
+import { DraftGuardDialog, type DraftGuardOptions } from "./DraftGuardDialog";
 import { Icon } from "./icon";
 import { Home, Loading, Unavailable } from "./screens";
 import { Sidebar } from "./Sidebar";
@@ -44,6 +46,7 @@ export type ShellOptions<M> = {
 	readonly activity: string | null;
 	readonly notice: string | null;
 	readonly workspace: WorkspaceState;
+	readonly guard: DraftGuardOptions<NoInfer<M>> | null;
 	readonly reader: ReaderOptions<NoInfer<M>>;
 	readonly messages: ShellMessages<NoInfer<M>>;
 };
@@ -287,6 +290,8 @@ export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 				}
 			: null;
 	const reader = switcher !== null && !options.home ? switcher : null;
+	const failure = options.shown !== null && reader === null ? options.readFailure : null;
+	const detached = reader === null ? DetachedDraft(h, options.reader.editor) : null;
 	const dialogs = catalogue !== null && {
 		catalogue,
 		state: options.workspace,
@@ -307,22 +312,22 @@ export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 				)
 				.attr("data-slot", "app-inset")
 				.children(
-					options.shown !== null && reader === null && options.readFailure !== null
+					failure !== null || detached !== null
 						? h.div
 								.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")
 								.children(
-									RefreshFailure(
-										h,
-										options.readFailure,
-										options.reading,
-										options.messages.retry
-									).class("border-b"),
+									failure !== null &&
+										RefreshFailure(h, failure, options.reading, options.messages.retry).class(
+											"border-b"
+										),
+									detached,
 									Content(h, options, switcher, canNavigate)
 								)
 						: Content(h, options, switcher, canNavigate),
 					Notice(h, options.notice, reader !== null, options.messages.dismissNotice)
 				),
 			reader !== null && WorkspaceSwitcher(h, reader),
-			dialogs && [CreationDialog(h, dialogs), RemovalDialog(h, dialogs)]
+			dialogs && [CreationDialog(h, dialogs), RemovalDialog(h, dialogs)],
+			DraftGuardDialog(h, options.guard)
 		);
 };

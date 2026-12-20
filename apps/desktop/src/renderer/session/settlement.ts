@@ -117,7 +117,13 @@ function answeredViews(state: SessionState, answer: Answer<ViewWrite>): SessionS
 export function answered(state: SessionState, answer: Answer): SessionStep {
 	if (!isPending(state, answer)) return stay(state);
 	switch (answer.kind) {
+		case "appendTodoLine":
+		case "editTodoLine":
 		case "setTodoCompletion":
+		case "bulkSetTodoCompletion":
+		case "deleteTodo":
+		case "bulkDeleteTodos":
+		case "reorderTodo":
 		case "undoTodo":
 			return answeredTodo(state, answer.request, answer.reply);
 		case "switchWorkspace":

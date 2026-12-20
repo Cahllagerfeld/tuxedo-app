@@ -6,6 +6,8 @@ import {
 	type DesktopResponse,
 } from "@tuxedo/contracts";
 import { UiSchema } from "effect/ui";
+import { Draft, EditorAction } from "./editor/state";
+import { reconcileDraft } from "./editor/transitions";
 import { reconcileReader } from "./reader/projection";
 import {
 	clearTargets,
@@ -38,6 +40,15 @@ const Identity = Schema.Struct({
 	workspaceId: Schema.String,
 });
 export const ViewsKey = Schema.Struct({ workspaceId: Schema.String, request: Schema.Number });
+
+/** A navigation held back until the user returns to or discards unsaved text. */
+export const GuardedIntent = UiSchema.TaggedEnum({
+	Home: {},
+	Switch: { workspaceId: Schema.String },
+	Create: {},
+	Remove: { workspaceId: Schema.String },
+});
+export type GuardedIntent = typeof GuardedIntent.Type;
 
 export const AppMessage = UiSchema.TaggedEnum({
 	StartedListening: {},
@@ -76,6 +87,10 @@ export const AppMessage = UiSchema.TaggedEnum({
 	FailedReadSavedViews: { key: ViewsKey, reason: Schema.String },
 	ChangedWorkspace: { action: WorkspaceAction },
 	ChangedReader: { action: ReaderAction },
+	ChangedEditor: { action: EditorAction },
+	PressedQuickAdd: {},
+	ReturnedToDraft: {},
+	DiscardedDraft: {},
 	PressedSearchShortcut: {},
 	DismissedNotice: {},
 	ToggledSidebar: {},
@@ -100,6 +115,8 @@ export const AppModel = Schema.Struct({
 	views: opaque<SavedViews>(),
 	workspace: WorkspaceState,
 	reader: ReaderState,
+	draft: Schema.NullOr(Draft),
+	guard: Schema.NullOr(GuardedIntent),
 	today: Schema.String,
 	sidebarOpen: Schema.Boolean,
 	sidebarSheetOpen: Schema.Boolean,
@@ -122,6 +139,12 @@ export function readerFor(previous: AppModel, next: AppModel): ReaderState {
 		? next.reader
 		: reconcileReader(clearTargets(next.reader), itemsOf(next.shown), next.today);
 }
+
+export const settledUi = (previous: AppModel, next: AppModel): AppModel => ({
+	...next,
+	reader: readerFor(previous, next),
+	draft: reconcileDraft(next.draft, next.shown),
+});
 
 export const leftLifecycleUi = (model: AppModel): AppModel => ({
 	...model,
@@ -182,4 +205,5 @@ export const showsList = (model: AppModel) =>
 	model.shown?.session.status === "ready" &&
 	!model.home &&
 	!workspaceModal(model.workspace) &&
-	model.reader.viewForm === null;
+	model.reader.viewForm === null &&
+	model.guard === null;
