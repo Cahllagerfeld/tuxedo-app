@@ -119,8 +119,37 @@ const RowDate = <M>(h: Html.H<M>, todo: TodoItem, today: string) => {
 		);
 };
 
-/** One dense List row. Read-only: completion is shown, not offered. */
-export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string) => {
+// A native checkbox drawn as the status circle. Space and click reach it the
+// same way, as one `click` after the key or press ends, so a held key or a
+// repeat can't send twice. `checked` is controlled and the default is always
+// cancelled: the box shows only what the confirmed file says. While writes are
+// blocked it stays focusable, since disabling it would drop the focus.
+const Completion = <M>(h: Html.H<M>, todo: TodoItem, toggle: M | null) =>
+	h.label.class("relative -m-1 flex size-6 shrink-0 items-center justify-center").children(
+		h.input
+			.class(
+				"peer size-4 shrink-0 cursor-pointer appearance-none rounded-full border border-input shadow-xs outline-none transition-opacity checked:border-(--completed) checked:bg-(--completed) focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:delay-150 dark:bg-input/30 dark:checked:bg-(--completed)"
+			)
+			.attrs({
+				type: "checkbox",
+				"aria-label": todo.description,
+				"aria-disabled": `${toggle === null}`,
+			})
+			.checked(todo.completed)
+			.on("click", () => toggle ?? undefined, { preventDefault: "always" }),
+		todo.completed &&
+			Icon(
+				h,
+				Check,
+				"pointer-events-none absolute size-3 text-primary-foreground peer-aria-disabled:opacity-60"
+			)
+	);
+
+/**
+ * One dense List row. `toggle` requests the other completion state, or is
+ * `null` while writes are blocked.
+ */
+export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, toggle: M | null) => {
 	const recurrence = recurrenceLabel(todo.metadata.rec);
 	return h.div
 		.class(
@@ -128,15 +157,7 @@ export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string) => {
 			todo.completed && "text-muted-foreground"
 		)
 		.children(
-			h.span
-				.class(
-					"flex size-4 shrink-0 items-center justify-center rounded-full border shadow-xs",
-					todo.completed
-						? "border-(--completed) bg-(--completed) text-primary-foreground"
-						: "border-input"
-				)
-				.attr("aria-hidden", "true")
-				.children(todo.completed && Icon(h, Check, "size-3")),
+			Completion(h, todo, toggle),
 			h.span
 				.class(
 					"w-6 shrink-0 text-center font-mono text-xs",

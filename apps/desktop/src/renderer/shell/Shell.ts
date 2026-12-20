@@ -1,6 +1,7 @@
 import type { ConfirmedSession } from "@tuxedo/contracts";
+import type { TodoItem } from "@tuxedo/contracts/todo";
 import type { Html } from "effect/ui/html";
-import { PanelLeft } from "lucide";
+import { PanelLeft, Undo2, X } from "lucide";
 import { projectReader, type ReaderProjection } from "../reader/projection";
 import { TodoList } from "../reader/TodoList";
 import { Icon } from "./icon";
@@ -13,7 +14,13 @@ export type ShellMessages<M> = {
 	readonly toggleSidebar: M;
 	readonly toggleSidebarSheet: M;
 	readonly dismissSidebarSheet: M;
+	readonly undo: M;
+	readonly dismissNotice: M;
+	readonly toggleCompletion: (item: TodoItem) => M;
 };
+
+/** The write in flight, if any. The List keeps showing the last confirmed contents meanwhile. */
+export type Pending = "completion" | "undo" | null;
 
 export type ShellOptions<M> = {
 	readonly shown: ConfirmedSession | null;
@@ -22,13 +29,36 @@ export type ShellOptions<M> = {
 	readonly today: string;
 	readonly sidebarOpen: boolean;
 	readonly sidebarSheetOpen: boolean;
+	/** Whether a write may start now: false while one is pending or the session needs recovery. */
+	readonly canWrite: boolean;
+	readonly pending: Pending;
+	readonly notice: string | null;
 	readonly messages: ShellMessages<NoInfer<M>>;
 };
 
 const ghostIconButton =
 	"size-8 shrink-0 items-center justify-center rounded-[min(var(--radius-md),10px)] text-sm outline-none transition-all select-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50 [app-region:no-drag]";
+const ghostButton =
+	"inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[min(var(--radius-md),10px)] px-2.5 text-sm outline-none transition-all select-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-inherit dark:hover:bg-muted/50 [app-region:no-drag]";
 const outlineButton =
 	"inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-sm font-medium whitespace-nowrap shadow-xs outline-none transition-all hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50";
+
+// Disabled through `aria-disabled` so a focused button keeps the focus while
+// its Undo runs; a click then sends nothing.
+const Undo = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
+	const label = options.shown?.undoLabel;
+	const enabled = label !== undefined && options.canWrite;
+	return h.button
+		.key("undo")
+		.class(ghostButton)
+		.attrs({
+			type: "button",
+			"aria-disabled": `${!enabled}`,
+			title: label ?? "Nothing to undo",
+		})
+		.on("click", () => (enabled ? options.messages.undo : undefined))
+		.children(Icon(h, Undo2), h.span.children(label ?? "Undo"));
+};
 
 // The traffic lights sit over the left of this header, hence its fixed inset.
 const Header = <M>(h: Html.H<M>, options: ShellOptions<M>, ready: boolean) =>
@@ -61,6 +91,7 @@ const Header = <M>(h: Html.H<M>, options: ShellOptions<M>, ready: boolean) =>
 							})
 							.on("click", options.messages.toggleSidebarSheet)
 							.children(Icon(h, PanelLeft)),
+						Undo(h, options),
 					]
 				: h.span.class("pl-2 text-xs font-semibold tracking-wide").children("Tuxedo")
 		);
@@ -123,13 +154,22 @@ const Reader = <M>(h: Html.H<M>, options: ShellOptions<M>, reader: ReaderProject
 		],
 		h.main
 			.key("content")
-			.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")
+			.class(
+				"flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+				// The narrow sheet covers the List; keep keyboard focus out of it too.
+				options.sidebarSheetOpen && "max-md:[interactivity:inert]"
+			)
 			.children(
 				options.readFailure !== null &&
 					RefreshFailure(h, options.readFailure, options.reading, options.messages.retry),
 				Toolbar(h, reader),
-				TodoList(h, reader, options.today),
-				StatusBar(h, reader, options.reading)
+				TodoList(
+					h,
+					reader,
+					options.today,
+					options.canWrite ? options.messages.toggleCompletion : null
+				),
+				StatusBar(h, reader, options.reading, options.pending)
 			)
 	);
 
@@ -155,6 +195,32 @@ const Content = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 	}
 };
 
+// Floats over the bottom of the surface, so showing or dismissing it never
+// moves the List. The live region stays mounted so each new text is announced.
+const Notice = <M>(h: Html.H<M>, notice: string | null, ready: boolean, dismiss: M) =>
+	h.div
+		.key("notice")
+		.class(
+			"pointer-events-none absolute inset-x-0 z-30 flex justify-center px-4",
+			ready ? "bottom-10" : "bottom-4"
+		)
+		.attr("role", "status")
+		.children(
+			notice !== null &&
+				h.div
+					.class(
+						"pointer-events-auto flex max-w-lg min-w-0 items-start gap-2 rounded-lg border border-border bg-card py-2 pr-1.5 pl-3 text-sm text-card-foreground shadow-md"
+					)
+					.children(
+						h.p.class("min-w-0 flex-1 py-1 break-words").children(notice),
+						h.button
+							.class(ghostIconButton, "inline-flex size-7")
+							.attrs({ type: "button", "aria-label": "Dismiss" })
+							.on("click", dismiss)
+							.children(Icon(h, X))
+					)
+		);
+
 /** The window: draggable header and the inset rounded surface holding the current screen. */
 export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 	const ready = options.shown?.session.status === "ready";
@@ -177,7 +243,8 @@ export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 									RefreshFailure(h, options.readFailure, options.reading, options.messages.retry),
 									Content(h, options)
 								)
-						: Content(h, options)
+						: Content(h, options),
+					Notice(h, options.notice, ready, options.messages.dismissNotice)
 				)
 		);
 };

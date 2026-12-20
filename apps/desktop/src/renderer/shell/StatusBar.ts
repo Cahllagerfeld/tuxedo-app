@@ -2,9 +2,23 @@ import type { Html } from "effect/ui/html";
 import { LoaderCircle } from "lucide";
 import type { ReaderProjection } from "../reader/projection";
 import { Icon } from "./icon";
+import type { Pending } from "./Shell";
 
 /** File identity and whole-file counts; filtered counts belong to the List toolbar. */
-export const StatusBar = <M>(h: Html.H<M>, reader: ReaderProjection, reading: boolean) => {
+export const StatusBar = <M>(
+	h: Html.H<M>,
+	reader: ReaderProjection,
+	reading: boolean,
+	pending: Pending
+) => {
+	const activity =
+		pending === "completion"
+			? "Saving…"
+			: pending === "undo"
+				? "Undoing…"
+				: reading
+					? "Refreshing…"
+					: null;
 	const { counts } = reader.summary;
 	const parts = [
 		`Workspace: ${reader.workspace.name}`,
@@ -30,10 +44,9 @@ export const StatusBar = <M>(h: Html.H<M>, reader: ReaderProjection, reading: bo
 						h.span.key(`part-${index}`).children(part),
 					])
 				),
-			reading &&
-				h.span
-					.class("flex shrink-0 items-center gap-2 whitespace-nowrap")
-					.attr("role", "status")
-					.children(Icon(h, LoaderCircle, "size-3 animate-spin"), "Refreshing…")
+			h.span
+				.class("flex shrink-0 items-center gap-2 whitespace-nowrap")
+				.attr("role", "status")
+				.children(activity !== null && [Icon(h, LoaderCircle, "size-3 animate-spin"), activity])
 		);
 };

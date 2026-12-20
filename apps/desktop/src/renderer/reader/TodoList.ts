@@ -1,3 +1,4 @@
+import type { TodoItem } from "@tuxedo/contracts/todo";
 import type { Html } from "effect/ui/html";
 import { VirtualList } from "effect/ui/kit";
 import { FileText } from "lucide";
@@ -29,10 +30,34 @@ const Empty = <M>(h: Html.H<M>, title: string, description: string) =>
 		);
 
 /**
- * The dense List. Rows are keyed by position and raw text, so a changed line
- * is a new row and an unchanged one keeps its element across refreshes.
+ * Keys a row by its description and how many earlier items in the file share
+ * it, not by line number or raw text. Completing, reopening and Undo change
+ * the raw line but keep the row, so its checkbox keeps the focus. Lines
+ * inserted or removed elsewhere move the row without rebuilding it, so the
+ * focus stays with the same Todo item instead of whatever line now sits at
+ * its position. When the focused item itself changes or leaves the List,
+ * VirtualList moves the focus to the row now at its index or to the List.
  */
-export const TodoList = <M>(h: Html.H<M>, reader: ReaderProjection, today: string) => {
+type RowIdentity = Pick<TodoItem, "line_number" | "description">;
+
+function rowKeys(items: readonly RowIdentity[], visible: readonly RowIdentity[]) {
+	const seen = new Map<string, number>();
+	const byLine = new Map<number, string>();
+	for (const item of items) {
+		const occurrence = seen.get(item.description) ?? 0;
+		seen.set(item.description, occurrence + 1);
+		byLine.set(item.line_number, `${occurrence}:${item.description}`);
+	}
+	return visible.map((item) => byLine.get(item.line_number)!);
+}
+
+/** The dense List. `toggle` is `null` while writes are blocked. */
+export const TodoList = <M>(
+	h: Html.H<M>,
+	reader: ReaderProjection,
+	today: string,
+	toggle: ((item: TodoItem) => M) | null
+) => {
 	const items = reader.visible;
 	if (items.length === 0)
 		return reader.summary.counts.total === 0
@@ -42,7 +67,7 @@ export const TodoList = <M>(h: Html.H<M>, reader: ReaderProjection, today: strin
 					"No Todo items to show",
 					`${reader.hiddenDeferred} deferred Todo ${reader.hiddenDeferred === 1 ? "item is" : "items are"} hidden by this Workspace's Show deferred preference.`
 				);
-	const keys = items.map((item) => `${item.line_number}:${item.raw}`);
+	const keys = rowKeys(reader.summary.items, items);
 	return VirtualList(h, {
 		props: {
 			keys,
@@ -62,11 +87,11 @@ export const TodoList = <M>(h: Html.H<M>, reader: ReaderProjection, today: strin
 							return list
 								.item({ element: h.li.key(keys[index]!), index })
 								.class(
-									"flex w-full items-center border-b border-border/50 transition-colors hover:bg-muted/50",
+									"flex w-full items-center border-b border-border/50 transition-colors hover:bg-muted/50 has-[:focus-visible]:bg-muted/50",
 									isDeferred(todo, today) &&
 										"bg-amber-500/5 inset-shadow-[3px_0_0_var(--color-amber-500)]"
 								)
-								.children(TodoRow(h, todo, today));
+								.children(TodoRow(h, todo, today, toggle && toggle(todo)));
 						})
 					)
 				),
