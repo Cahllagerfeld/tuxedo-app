@@ -1,6 +1,6 @@
 import { readConfirmation } from "./testing/read-confirmation";
 import { expect, layer } from "@effect/vitest";
-import { Context, Effect, Fiber, Layer } from "effect";
+import { Context, Effect, Layer } from "effect";
 import { FileSystem } from "effect/FileSystem";
 import * as PlatformError from "effect/PlatformError";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
@@ -36,36 +36,7 @@ const setup = (dependencies: SessionDependencies = {}) =>
 			revision: created.confirmed.revision,
 			workspaceId: created.confirmed.session.catalogue.active_workspace_id!,
 		};
-		const createRequest = {
-			...target,
-			description: "Added",
-			projects: [],
-			contexts: [],
-			creationDate: null,
-		};
-		const editRequest = {
-			...createRequest,
-			lineNumber: 1,
-			expectedRaw: "First",
-			completed: false,
-			completionDate: null,
-		};
-		const save = (operation: "createTodo" | "editTodo") =>
-			operation === "createTodo"
-				? session.createTodo(createRequest)
-				: session.editTodo(editRequest);
-		return {
-			fs,
-			directory,
-			todoPath,
-			session,
-			services,
-			confirmed: created.confirmed,
-			target,
-			createRequest,
-			editRequest,
-			save,
-		};
+		return { fs, directory, todoPath, session, confirmed: created.confirmed, target };
 	});
 
 const fixedDate = {
@@ -78,7 +49,7 @@ const readBytes = (fs: FileSystem, path: string) =>
 		.pipe(Effect.map((bytes) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
 
 layer(NodeFileSystem.layer, { excludeTestServices: true })("Effect Todo-item editor", (it) => {
-	it.effect("creation uses the injected local date only when Creation date is omitted", () =>
+	it.effect("Quick add inserts the injected local date only when Creation date is omitted", () =>
 		Effect.gen(function* () {
 			const { fs, todoPath, session, target } = yield* setup({
 				identity: {
@@ -86,146 +57,67 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Effect Todo-item edi
 					now: () => new Date(2020, 4, 24, 12).toISOString(),
 				},
 			});
-			const first = yield* session.createTodo({
-				...target,
-				description: "Added",
-				projects: [],
-				contexts: [],
-			});
-			expect(first.status).toBe("applied");
-			expect(yield* fs.readFileString(todoPath)).toBe("First\r\nLast\r\n2020-05-24 Added");
-			if (first.status !== "applied") throw Error("creation failed");
-			const second = yield* session.createTodo({
+			const first = yield* session.appendTodoLine({ ...target, raw: "(B) Added" });
+			if (first.status !== "applied") throw Error(JSON.stringify(first));
+			const second = yield* session.appendTodoLine({
 				...target,
 				revision: first.confirmed.revision,
-				description: "Undated",
-				projects: [],
-				contexts: [],
-				creationDate: null,
+				raw: "2019-01-01 Dated",
 			});
 			expect(second.status).toBe("applied");
 			expect(yield* fs.readFileString(todoPath)).toBe(
-				"First\r\nLast\r\n2020-05-24 Added\r\nUndated"
+				"First\r\nLast\r\n(B) 2020-05-24 Added\r\n2019-01-01 Dated"
 			);
 		})
 	);
 
-	for (const operation of ["createTodo", "editTodo"] as const) {
-		for (const method of ["sync", "rename"] as const) {
-			it.effect(
-				`${operation}: failed ${method} preserves disk and confirmed data, cleans resources, and permits retry`,
-				() =>
-					Effect.gen(function* () {
-						const fs = yield* FileSystem;
-						let fail = false;
-						const failure = Effect.fail(
-							PlatformError.systemError({
-								_tag: "PermissionDenied",
-								module: "FileSystem",
-								method,
-								description: `${method} denied`,
-							})
-						);
-						const fixture = yield* setup({
-							filesystem: {
-								...fs,
-								rename: (from, to) => (fail && method === "rename" ? failure : fs.rename(from, to)),
-								open: (path, options) =>
-									fs.open(path, options).pipe(
-										Effect.map((handle) => {
-											const sync = handle.sync;
-											return Object.defineProperty(handle, "sync", {
-												value: Effect.suspend(() => (fail && method === "sync" ? failure : sync)),
-											});
-										})
+	it.effect("a failed sync preserves disk and confirmed data, cleans up, and permits retry", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem;
+			let fail = false;
+			const fixture = yield* setup({
+				filesystem: {
+					...fs,
+					open: (path, options) =>
+						fs.open(path, options).pipe(
+							Effect.map((handle) => {
+								const sync = handle.sync;
+								return Object.defineProperty(handle, "sync", {
+									value: Effect.suspend(() =>
+										fail
+											? Effect.fail(
+													PlatformError.systemError({
+														_tag: "PermissionDenied",
+														module: "FileSystem",
+														method: "sync",
+														description: "sync denied",
+													})
+												)
+											: sync
 									),
-							},
-						});
-						fail = true;
-						expect(yield* fixture.save(operation)).toMatchObject({
-							status: "rejected",
-							message: expect.stringContaining(`${method} denied`),
-						});
-						expect(yield* fs.readFileString(fixture.todoPath)).toBe("First\r\nLast");
-						expect(yield* readConfirmation(fixture.session)).toEqual(fixture.confirmed);
-						expect((yield* fs.readDirectory(fixture.directory)).sort()).toEqual([
-							"todo.txt",
-							"workspaces.json",
-						]);
-						fail = false;
-						const outcome = yield* fixture.save(operation);
-						expect(outcome.status).toBe("applied");
-						if (outcome.status !== "applied") throw Error(outcome.message);
-						expect(yield* fs.readFileString(fixture.todoPath)).toBe(
-							operation === "createTodo" ? "First\r\nLast\r\nAdded" : "Added\r\nLast"
-						);
-						expect((yield* readConfirmation(fixture.session)).revision).toBe(
-							outcome.confirmed.revision
-						);
-					})
-			);
-		}
+								});
+							})
+						),
+				},
+			});
+			const append = fixture.session.appendTodoLine({ ...fixture.target, raw: "2030-01-02 Added" });
+			fail = true;
+			expect(yield* append).toMatchObject({
+				status: "rejected",
+				message: expect.stringContaining("sync denied"),
+			});
+			expect(yield* fs.readFileString(fixture.todoPath)).toBe("First\r\nLast");
+			expect(yield* readConfirmation(fixture.session)).toEqual(fixture.confirmed);
+			expect((yield* fs.readDirectory(fixture.directory)).sort()).toEqual([
+				"todo.txt",
+				"workspaces.json",
+			]);
+			fail = false;
+			expect(yield* append).toMatchObject({ status: "applied" });
+			expect(yield* fs.readFileString(fixture.todoPath)).toBe("First\r\nLast\r\n2030-01-02 Added");
+		})
+	);
 
-		it.effect(
-			`${operation}: interruption during replacement cannot split disk commit and confirmation`,
-			() =>
-				Effect.gen(function* () {
-					const fs = yield* FileSystem;
-					let entered!: () => void;
-					const replacing = new Promise<void>((resolve) => {
-						entered = resolve;
-					});
-					let release!: () => void;
-					const gate = new Promise<void>((resolve) => {
-						release = resolve;
-					});
-					const fixture = yield* setup({
-						filesystem: {
-							...fs,
-							rename: (from, to) =>
-								to.endsWith("todo.txt")
-									? Effect.promise(async () => {
-											entered();
-											await gate;
-										}).pipe(Effect.andThen(fs.rename(from, to)))
-									: fs.rename(from, to),
-						},
-					});
-					const saving = yield* Effect.forkScoped(
-						WorkspaceSession.use((session) =>
-							operation === "createTodo"
-								? session.createTodo(fixture.createRequest)
-								: session.editTodo(fixture.editRequest)
-						).pipe(Effect.provideContext(fixture.services)),
-						{ startImmediately: true }
-					);
-					yield* Effect.promise(() => replacing);
-					const interrupted = yield* Effect.forkChild(Fiber.interrupt(saving), {
-						startImmediately: true,
-					});
-					release();
-					yield* Fiber.join(interrupted);
-					const confirmed = yield* readConfirmation(fixture.session);
-					expect(confirmed.revision).toBeGreaterThan(fixture.confirmed.revision);
-					expect(confirmed.session).toMatchObject({
-						status: "ready",
-						todo_file: {
-							items:
-								operation === "createTodo"
-									? [{ raw: "First" }, { raw: "Last" }, { raw: "Added" }]
-									: [{ raw: "Added" }, { raw: "Last" }],
-						},
-					});
-					expect(yield* fs.readFileString(fixture.todoPath)).toBe(
-						operation === "createTodo" ? "First\r\nLast\r\nAdded" : "Added\r\nLast"
-					);
-					expect((yield* fs.readDirectory(fixture.directory)).sort()).toEqual([
-						"todo.txt",
-						"workspaces.json",
-					]);
-				})
-		);
-	}
 	it.effect("raw edit conflicts when an identical line is inserted above its target", () =>
 		Effect.gen(function* () {
 			const { fs, todoPath, session, target } = yield* setup();

@@ -8,23 +8,30 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as PlatformError from "effect/PlatformError";
 import { WorkspaceSession, workspaceSessionLayer, Identity } from "@tuxedo/backend";
 import type { DesktopRequest } from "@tuxedo/contracts";
-import { boardPlacement, sortBoardColumn } from "@tuxedo/contracts/board";
 
 const cases = [
 	{
-		operation: "move",
-		initial: "First board:unknown\r\n\n2026-13-01 Invalid\nx Hidden\r\nLast",
-		expected: "First board:to-do\r\n\n2026-13-01 Invalid\nx Hidden\r\nLast",
+		operation: "append",
+		initial: "First\r\n\n2026-13-01 Invalid\nLast",
+		expected: "First\r\n\n2026-13-01 Invalid\nLast\r\n2030-01-02 Added",
+	},
+	{
+		operation: "edit-line",
+		initial: "First\r\n\n2026-13-01 Invalid\nLast",
+		expected: "Edited  +Work board:\r\n\n2026-13-01 Invalid\nLast",
 	},
 	{
 		operation: "complete",
-		initial: "(A) 2026-01-01 First  \r\n\n2026-13-01 Invalid\nLast",
-		expected: "x 2030-01-02 2026-01-01 First pri:A  \r\n\n2026-13-01 Invalid\nLast",
+		initial: "(A) 2026-01-01 First board:to-do/2 board:to-do/2  \r\n\n2026-13-01 Invalid\nLast",
+		expected:
+			"x 2030-01-02 2026-01-01 First board:to-do/2 board:to-do/2 pri:A  \r\n\n2026-13-01 Invalid\nLast",
 	},
 	{
 		operation: "uncomplete",
-		initial: "x 2026-01-02 2026-01-01 First pri:A  \r\n\n2026-13-01 Invalid\nLast",
-		expected: "(A) 2026-01-01 First  \r\n\n2026-13-01 Invalid\nLast",
+		initial:
+			"x 2026-01-02 2026-01-01 First pri:A board:future:x\uFEFF board-done:1 board-done:1  \r\n\n2026-13-01 Invalid\nLast",
+		expected:
+			"(A) 2026-01-01 First board:future:x\uFEFF board-done:1 board-done:1  \r\n\n2026-13-01 Invalid\nLast",
 	},
 	{
 		operation: "delete",
@@ -40,12 +47,6 @@ const cases = [
 		operation: "reorder",
 		initial: "First\r\n\n2026-13-01 Invalid\nx Hidden\r\nLast",
 		expected: "Last\r\n\n2026-13-01 Invalid\nx Hidden\r\nFirst",
-	},
-	{
-		operation: "board-reorder",
-		initial: "First\r\n\n2026-13-01 Invalid\nx Hidden\r\nLast",
-		expected:
-			"First board:unassigned/1\r\n\n2026-13-01 Invalid\nx Hidden\r\nLast board:unassigned/0",
 	},
 ] as const;
 type MutationCase = (typeof cases)[number];
@@ -98,8 +99,15 @@ function mutation(
 ) {
 	return WorkspaceSession.use((session) => {
 		switch (operation) {
-			case "move":
-				return session.moveTodoOnBoard({ ...target, column: "to-do" });
+			case "append":
+				return session.appendTodoLine({
+					scope: target.scope,
+					revision: target.revision,
+					workspaceId: target.workspaceId,
+					raw: "Added",
+				});
+			case "edit-line":
+				return session.editTodoLine({ ...target, raw: "Edited  +Work board:" });
 			case "complete":
 			case "uncomplete":
 				return session.setTodoCompletion({ ...target, completed: operation === "complete" });
@@ -122,212 +130,11 @@ function mutation(
 					workspaceId: target.workspaceId,
 					lineNumbers: [lastLine, 1],
 				});
-			case "board-reorder":
-				return session.reorderTodosOnBoard({
-					scope: target.scope,
-					revision: target.revision,
-					workspaceId: target.workspaceId,
-					column: "unassigned",
-					targets: [
-						{ lineNumber: lastLine, expectedRaw: "Last" },
-						{ lineNumber: target.lineNumber, expectedRaw: target.expectedRaw },
-					],
-				});
 		}
 	});
 }
 
 layer(NodeFileSystem.layer, { excludeTestServices: true })("Todo-item Effect mutations", (it) => {
-	it.effect("board moves report external conflicts and reject stale targets", () =>
-		Effect.gen(function* () {
-			const fs = yield* FileSystem;
-			const { todoPath, session, target } = yield* setup("First board:to-do\nx Finished\n", fs);
-			yield* fs.writeFileString(todoPath, "Externally changed board:to-do\nx Finished\n");
-			const conflict = yield* session.moveTodoOnBoard({ ...target, column: "in-progress" });
-			expect(conflict.status).toBe("conflict");
-			expect(yield* fs.readFileString(todoPath)).toBe(
-				"Externally changed board:to-do\nx Finished\n"
-			);
-			expect(yield* session.moveTodoOnBoard({ ...target, column: "in-progress" })).toMatchObject({
-				status: "rejected",
-			});
-			if (conflict.status !== "conflict") throw Error("expected conflict");
-			expect(conflict.confirmed.todo_file.items[0].raw).toBe("Externally changed board:to-do");
-			expect(yield* fs.readFileString(todoPath)).toBe(
-				"Externally changed board:to-do\nx Finished\n"
-			);
-		})
-	);
-	it.effect(
-		"board reordering moves displayed cards among their slots and Undo restores the file",
-		() =>
-			Effect.gen(function* () {
-				const fs = yield* FileSystem;
-				// Hidden stays filtered out; D sits after the last changed slot without a position.
-				const initial =
-					"A board:to-do/0 custom:keep\r\nHidden board:to-do/1\n\nB board:to-do\nC board:to-do\nD board:to-do\nOther board:in-progress/0\n";
-				const { todoPath, session, target } = yield* setup(initial, fs);
-				const reordered = yield* session.reorderTodosOnBoard({
-					scope: target.scope,
-					revision: target.revision,
-					workspaceId: target.workspaceId,
-					column: "to-do",
-					targets: [
-						{ lineNumber: 5, expectedRaw: "C board:to-do" },
-						{ lineNumber: 1, expectedRaw: "A board:to-do/0 custom:keep" },
-						{ lineNumber: 4, expectedRaw: "B board:to-do" },
-						{ lineNumber: 6, expectedRaw: "D board:to-do" },
-					],
-				});
-				if (reordered.status !== "applied") throw Error("Reordering failed");
-				expect(reordered.confirmed.undoLabel).toBe("Undo reordering");
-				expect(yield* fs.readFileString(todoPath)).toBe(
-					"A board:to-do/2 custom:keep\r\nHidden board:to-do/1\n\nB board:to-do/3\nC board:to-do/0\nD board:to-do\nOther board:in-progress/0\n"
-				);
-				expect(
-					sortBoardColumn(
-						reordered.confirmed.todo_file.items.filter(
-							(item) => boardPlacement(item).column === "to-do"
-						)
-					).map((item) => item.description)
-				).toEqual(["C", "Hidden", "A", "B", "D"]);
-				const undone = yield* session.undoTodo({
-					scope: reordered.confirmed.scope,
-					revision: reordered.confirmed.revision,
-					workspaceId: target.workspaceId,
-				});
-				expect(undone.status).toBe("applied");
-				expect(yield* fs.readFileString(todoPath)).toBe(initial);
-			})
-	);
-	it.effect("board reordering retains a hidden card's unsupported board value", () =>
-		Effect.gen(function* () {
-			const fs = yield* FileSystem;
-			const { todoPath, session, target } = yield* setup("A\nHidden board:future/7\nB\n", fs);
-			const reordered = yield* session.reorderTodosOnBoard({
-				scope: target.scope,
-				revision: target.revision,
-				workspaceId: target.workspaceId,
-				column: "unassigned",
-				targets: [
-					{ lineNumber: 3, expectedRaw: "B" },
-					{ lineNumber: 1, expectedRaw: "A" },
-				],
-			});
-			expect(reordered.status).toBe("applied");
-			expect(yield* fs.readFileString(todoPath)).toBe(
-				"A board:unassigned/2\nHidden board:future/7\nB board:unassigned/0\n"
-			);
-		})
-	);
-	it.effect("Done reordering keeps the open position that uncompletion restores", () =>
-		Effect.gen(function* () {
-			const fs = yield* FileSystem;
-			const initial =
-				"x 2030-01-01 First board:in-progress/1\nx 2030-01-01 Second board:to-do\nOpen board:to-do/0\n";
-			const { todoPath, session, target } = yield* setup(initial, fs);
-			const reordered = yield* session.reorderTodosOnBoard({
-				scope: target.scope,
-				revision: target.revision,
-				workspaceId: target.workspaceId,
-				column: "done",
-				targets: [
-					{ lineNumber: 2, expectedRaw: "x 2030-01-01 Second board:to-do" },
-					{ lineNumber: 1, expectedRaw: "x 2030-01-01 First board:in-progress/1" },
-				],
-			});
-			if (reordered.status !== "applied") throw Error("Reordering failed");
-			expect(yield* fs.readFileString(todoPath)).toBe(
-				"x 2030-01-01 First board:in-progress/1 board-done:1\nx 2030-01-01 Second board:to-do board-done:0\nOpen board:to-do/0\n"
-			);
-			const reopened = yield* session.setTodoCompletion({
-				...target,
-				revision: reordered.confirmed.revision,
-				expectedRaw: "x 2030-01-01 First board:in-progress/1 board-done:1",
-				completed: false,
-			});
-			expect(reopened.status).toBe("applied");
-			expect(yield* fs.readFileString(todoPath)).toBe(
-				"First board:in-progress/1\nx 2030-01-01 Second board:to-do board-done:0\nOpen board:to-do/0\n"
-			);
-		})
-	);
-	it.effect("board reordering rejects cards outside the column and reports stale targets", () =>
-		Effect.gen(function* () {
-			const fs = yield* FileSystem;
-			const initial = "First board:to-do\nSecond board:to-do\nx 2030-01-01 Done board:to-do\n";
-			const { todoPath, session, target } = yield* setup(initial, fs);
-			const request = {
-				scope: target.scope,
-				revision: target.revision,
-				workspaceId: target.workspaceId,
-				column: "to-do" as const,
-				targets: [
-					{ lineNumber: 2, expectedRaw: "Second board:to-do" },
-					{ lineNumber: 1, expectedRaw: "First board:to-do" },
-				],
-			};
-			expect(
-				yield* session.reorderTodosOnBoard({
-					...request,
-					targets: [
-						...request.targets,
-						{ lineNumber: 3, expectedRaw: "x 2030-01-01 Done board:to-do" },
-					],
-				})
-			).toMatchObject({ status: "rejected" });
-			yield* fs.writeFileString(todoPath, "First board:to-do\nChanged board:to-do\n");
-			expect(yield* session.reorderTodosOnBoard(request)).toMatchObject({ status: "conflict" });
-			expect(yield* fs.readFileString(todoPath)).toBe("First board:to-do\nChanged board:to-do\n");
-		})
-	);
-	it.effect(
-		"Done completes with recurrence as one undoable change and reopening restores or chooses a column",
-		() =>
-			Effect.gen(function* () {
-				const fs = yield* FileSystem;
-				const initial =
-					"(B) Chore rec:1w board:to-do/2 custom:keep\r\nx 2029-12-01 Legacy\nx 2029-12-02 Plan board:in-progress\n";
-				const { todoPath, session, target } = yield* setup(initial, fs);
-				const done = yield* session.moveTodoOnBoard({ ...target, column: "done" });
-				if (done.status !== "applied") throw Error("Completion failed");
-				expect(done.confirmed.undoLabel).toBe("Undo completion");
-				const [source, successor] = done.confirmed.todo_file.items;
-				expect(source.raw).toBe(
-					"x 2030-01-02 Chore rec:1w board:to-do/2 custom:keep pri:B tuxedo-generated:1"
-				);
-				expect(successor.raw).not.toContain("board:");
-				expect(successor.metadata).toMatchObject({ rec: "1w", custom: "keep" });
-				const next = { ...target, scope: done.confirmed.scope };
-				const undone = yield* session.undoTodo({
-					scope: done.confirmed.scope,
-					revision: done.confirmed.revision,
-					workspaceId: target.workspaceId,
-				});
-				if (undone.status !== "applied") throw Error("Undo failed");
-				expect(yield* fs.readFileString(todoPath)).toBe(initial);
-				const reopened = yield* session.moveTodoOnBoard({
-					...next,
-					revision: undone.confirmed.revision,
-					lineNumber: 2,
-					expectedRaw: "x 2029-12-01 Legacy",
-					column: "in-progress",
-				});
-				if (reopened.status !== "applied") throw Error("Reopening failed");
-				expect(reopened.confirmed.undoLabel).toBe("Undo move");
-				const restored = yield* session.setTodoCompletion({
-					...next,
-					revision: reopened.confirmed.revision,
-					lineNumber: 3,
-					expectedRaw: "x 2029-12-02 Plan board:in-progress",
-					completed: false,
-				});
-				expect(restored.status).toBe("applied");
-				expect(yield* fs.readFileString(todoPath)).toBe(
-					"(B) Chore rec:1w board:to-do/2 custom:keep\r\nLegacy board:in-progress\nPlan board:in-progress\n"
-				);
-			})
-	);
 	it.effect(
 		"failed Undo retains confirmed data and its slot, cleans temporary files, and can be retried",
 		() =>

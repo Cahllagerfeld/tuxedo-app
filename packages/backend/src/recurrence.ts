@@ -1,9 +1,6 @@
 import { CalendarDate, parseDate } from "@internationalized/date";
-import { todoDateSchema } from "@tuxedo/contracts";
-import { todoRepeatRuleSchema } from "@tuxedo/contracts/todo-creation";
+import { todoDateSchema, todoRepeatRuleSchema } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
-import { boardDoneKey } from "@tuxedo/contracts/board";
-import { createTodoLine } from "./create-todo";
 import { localTodoDate } from "./complete-todo";
 import { parseTodoLine } from "./todo-file";
 import { replaceTodoLines } from "./replace-todo-lines";
@@ -101,7 +98,7 @@ export function planRecurringCompletion(
 		(token) =>
 			!token.startsWith("due:") &&
 			!token.startsWith("board:") &&
-			!token.startsWith(`${boardDoneKey}:`) &&
+			!token.startsWith("board-done:") &&
 			!token.startsWith(`${generationMarker}:`) &&
 			!(priority && token === `pri:${priority}`) &&
 			!(show && !showFrom && absoluteThreshold(token))
@@ -111,16 +108,16 @@ export function planRecurringCompletion(
 		if (last >= 0) metadata[last] = `t:${showFrom}`;
 	}
 	metadata.push(`due:${due}`);
-	const successor = createTodoLine(
-		{
-			description: completed.edit.description,
-			projects: [...completed.projects],
-			contexts: [...completed.contexts],
-			priority,
-			metadata,
-		},
-		today
-	);
+	const successor = [
+		priority && `(${priority})`,
+		localTodoDate(today),
+		completed.edit.description,
+		...completed.projects.map((tag) => `+${tag}`),
+		...completed.contexts.map((tag) => `@${tag}`),
+		...metadata,
+	]
+		.filter(Boolean)
+		.join(" ");
 	const lines = contents.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 	const line = lines[source.line_number - 1];
 	const ending = line.endsWith("\r\n") ? "\r\n" : line.endsWith("\n") ? "\n" : "";

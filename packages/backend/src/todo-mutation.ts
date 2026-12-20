@@ -17,9 +17,9 @@ import {
 } from "@tuxedo/contracts";
 
 type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
-type TodoOutcome = DesktopResponse<"createTodo">;
+type TodoOutcome = DesktopResponse<"appendTodoLine">;
 type TodoTransformResult = string | { contents: string; notice?: string };
-type TodoIdentity = Pick<DesktopRequest<"createTodo">, "scope" | "revision" | "workspaceId">;
+type TodoIdentity = Pick<DesktopRequest<"appendTodoLine">, "scope" | "revision" | "workspaceId">;
 type TodoEffect = Effect.Effect<
 	TodoOutcome,
 	OperationError,
@@ -178,10 +178,7 @@ export function createTodoMutations(state: SessionState) {
 		});
 	const mutateTodoFile = (
 		input:
-			| TodoIdentity
-			| DesktopRequest<"bulkSetTodoCompletion">
-			| DesktopRequest<"bulkDeleteTodos">
-			| DesktopRequest<"reorderTodosOnBoard">,
+			TodoIdentity | DesktopRequest<"bulkSetTodoCompletion"> | DesktopRequest<"bulkDeleteTodos">,
 		label: UndoLabel,
 		transform: (contents: string, todoFile: TodoFile) => TodoTransformResult
 	): TodoEffect =>

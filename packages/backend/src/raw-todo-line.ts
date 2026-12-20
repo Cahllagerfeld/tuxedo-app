@@ -23,6 +23,13 @@ export function newTodoLine(raw: string, today: Date): string {
 	return `${raw.slice(0, at)}${localTodoDate(today)} ${raw.slice(at)}`;
 }
 
+/** Append one physical line while retaining every existing byte and line-ending convention. */
+export function appendTodoLine(contents: string, line: string): string {
+	if (!contents) return line;
+	const newline = contents.match(/\r\n|\n/u)?.[0] ?? "\n";
+	return contents.endsWith("\n") ? `${contents}${line}${newline}` : `${contents}${newline}${line}`;
+}
+
 // Editing completed history never generates a successor.
 export function replaceRawTodoLine(
 	contents: string,

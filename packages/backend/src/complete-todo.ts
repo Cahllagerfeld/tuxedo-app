@@ -1,6 +1,4 @@
 import type { TodoItem } from "@tuxedo/contracts/todo";
-import { boardDoneKey } from "@tuxedo/contracts/board";
-import { removeMetadataToken } from "./board-order";
 
 export function localTodoDate(date: Date): string {
 	return `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -53,8 +51,7 @@ export function restoredPriorityLine(item: TodoItem, open: string): string {
 export function setTodoCompletionLine(item: TodoItem, completed: boolean, date: Date): string {
 	if (item.completed === completed)
 		throw Error("Todo item already has the requested completion state.");
-	// A Done position is meaningless once open; the Board assignment keeps the open position.
 	return completed
 		? completedTodoLine(item, localTodoDate(date))
-		: restoredPriorityLine(item, removeMetadataToken(openText(item), boardDoneKey));
+		: restoredPriorityLine(item, openText(item));
 }
