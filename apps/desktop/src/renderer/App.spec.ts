@@ -1,0 +1,123 @@
+import { expect, layer } from "@effect/vitest";
+import { Deferred, Effect, Layer, Queue, Stream } from "effect";
+import type { ConfirmedSession, DesktopRequest } from "@tuxedo/contracts";
+import type { TodoItem } from "@tuxedo/contracts/todo";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
+import { App } from "./App";
+import { Desktop, DesktopError, type ObservationSignal } from "./Desktop";
+
+const scope = "6f1c2c1e-3a4b-4c5d-8e6f-7a8b9c0d1e2f";
+const workspaceId = "0b9c8d7e-6f5a-4b3c-9d2e-1f0a9b8c7d6e";
+const path = "/tmp/work.txt";
+
+const item = (line_number: number, raw: string, completed: boolean): TodoItem => {
+	const description = raw.replace(/^x \d{4}-\d{2}-\d{2} /, "");
+	return {
+		line_number,
+		raw,
+		completed,
+		priority: null,
+		creation_date: null,
+		completion_date: completed ? "2026-12-20" : null,
+		description,
+		edit: { description, metadata: [] },
+		projects: [],
+		contexts: [],
+		metadata: {},
+	};
+};
+
+const confirmed = (revision: number, items: Array<TodoItem>): ConfirmedSession => ({
+	scope,
+	revision,
+	session: {
+		status: "ready",
+		catalogue: {
+			version: 1,
+			active_workspace_id: workspaceId,
+			workspaces: [
+				{
+					id: workspaceId,
+					name: "Work",
+					color: "blue",
+					todo_path: path,
+					created_at: "2026-12-01T09:00:00Z",
+				},
+			],
+		},
+		todo_file: { path, items, skipped: [] },
+	},
+});
+
+const callSam = HtmlLocator.role("checkbox", { name: "Call Sam" });
+
+layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
+	// The backend commits a completion, an external save lands and is notified
+	// while the reply is outstanding, then the reply is lost. A missed update
+	// or a resubmitted write here would duplicate a recurring successor or
+	// write over the external save.
+	it.effect("recovers a lost completion reply by refreshing once, never rewriting", () =>
+		Effect.gen(function* () {
+			const changes = yield* Queue.unbounded<ObservationSignal>();
+			const reply = yield* Deferred.make<void>();
+			const writes: Array<DesktopRequest<"setTodoCompletion">> = [];
+			const reads = { read: 0, refresh: 0 };
+			let disk = confirmed(0, [item(1, "Call Sam", false)]);
+			const desktop = Desktop.of({
+				readSession: Effect.sync(() => (reads.read++, disk)),
+				refreshSession: Effect.sync(() => (reads.refresh++, disk)),
+				setTodoCompletion: (request) =>
+					Effect.gen(function* () {
+						writes.push(request);
+						yield* Deferred.await(reply);
+						return yield* new DesktopError({
+							operation: "setTodoCompletion",
+							message: "The reply was lost",
+						});
+					}),
+				undoTodo: () => Effect.die("Undo is not part of this test"),
+				observeTodoFiles: Stream.concat(
+					Stream.succeed<ObservationSignal>({ _tag: "Listening" }),
+					Stream.fromQueue(changes)
+				),
+			});
+
+			yield* Effect.gen(function* () {
+				const play = yield* HtmlPlay.make(App, { today: "2026-12-20" });
+				yield* play.expect(callSam).toBeChecked(false);
+
+				yield* play.click(callSam);
+				expect(writes).toEqual([
+					{
+						scope,
+						revision: 0,
+						workspaceId,
+						lineNumber: 1,
+						expectedRaw: "Call Sam",
+						completed: true,
+					},
+				]);
+
+				// Committed, then changed externally before the reply arrives.
+				disk = confirmed(2, [
+					item(1, "x 2026-12-20 Call Sam", true),
+					item(2, "Water plants", false),
+				]);
+				yield* Queue.offer(changes, {
+					_tag: "Changed",
+					change: { scope, revision: 2, workspaceId, todoPath: path },
+				});
+				// One owner: no read overlaps the write, and nothing is shown early.
+				yield* play.expect(callSam).toBeChecked(false);
+				expect(reads).toEqual({ read: 1, refresh: 0 });
+
+				yield* Deferred.succeed(reply, undefined);
+				yield* play.expect(callSam).toBeChecked();
+				yield* play.expect(Locator.text("Water plants")).toExist();
+				expect(reads).toEqual({ read: 1, refresh: 1 });
+				expect(writes).toHaveLength(1);
+			}).pipe(Effect.provideService(Desktop, desktop));
+		})
+	);
+});
