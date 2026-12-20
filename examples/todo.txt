@@ -115,3 +115,19 @@ Apply Launch calls from the sidebar to replace the current search and filters +L
 Apply a view saved with +Launch in a Workspace without it to see its absent filter match nothing +Launch @desk
 Search for invoice and turn on Show deferred to find this deferred invoice before its Show from date +Launch @desk t:2099-01-01
 Leave the window open past midnight or wake from sleep to see this move from Today to Overdue +Launch @desk due:2026-12-21
+
+(A) Press ⌘N, type a line without a date and press Enter to see today's Creation date added +RawEdit @review
+(B) 2026-12-20 Press Enter or E to edit this full line in place, then Escape to discard the draft +RawEdit @desk due:2027-01-20
+Keep  double  spaces and   unknown tokens in order when editing this line +RawEdit ticket:4821 ticket:4822
+Edit only the words here and keep both Due dates exactly as written +RawEdit due:2027-01-20 due:2027-01-22
+Keep the repeated Project and Context when editing this line +RawEdit +RawEdit @desk @desk
+Keep repeated board metadata unchanged when editing this line +RawEdit board:in-progress board:in-progress
+Type x and a space at the start of this line to complete it and get one next occurrence +RawEdit rec:1w due:2027-01-04
+x 2026-12-18 Edit this completed line without generating another occurrence +RawEdit rec:1w tuxedo-generated:1
+x 2026-12-18 Remove the x and its date to reopen this line with Priority C +RawEdit pri:C
+Edit this line while another app inserts the same line above it to see the save refused +RawEdit @review
+Start editing this line, then switch Workspace or close the window to be asked about the unsaved text +RawEdit @review
+Sort by file order and press ⌥↑ or ⌥↓ to move this line among its neighbors +RawEdit
+Press Delete, confirm, then press ⌘Z to bring this line back with its exact bytes +RawEdit
+Select this and the next line, then Complete them together and undo both in one step +RawEdit
+Complete this with the line above from selection mode, then Reopen both together +RawEdit
