@@ -27,22 +27,28 @@ type Transition = (model: AppModel) => {
 	readonly state: SessionState;
 	readonly commands: readonly SessionCommand[];
 	readonly focus?: Focus;
+	readonly caret?: number;
 };
 
-export const focusOn = (focus: Focus) =>
-	HtmlCommand.focus(focus === "quickAdd" ? quickAddRef : inlineRef, () => Component.noop);
+const refOf = (focus: Focus) => (focus === "quickAdd" ? quickAddRef : inlineRef);
+
+export const focusOn = (focus: Focus) => HtmlCommand.focus(refOf(focus), () => Component.noop);
+
+const placeCaret = (focus: Focus, start: number) =>
+	HtmlCommand.select(refOf(focus), () => Component.noop, { start });
 
 export const session = (
 	transition: Transition,
 	ui: (previous: AppModel, next: AppModel) => AppModel = (_, next) => next
 ) =>
 	AppDef.update(($) => {
-		const { state, commands, focus } = transition($.model);
+		const { state, commands, focus, caret } = transition($.model);
 		const next = settledUi($.model, ui($.model, { ...$.model, ...state }));
 		const refocus = focus ?? focusAfterSettle($.model, next);
 		return $.set(next).run(
 			...commands.map(issue),
-			...(refocus === undefined ? [] : [focusOn(refocus)])
+			...(refocus === undefined ? [] : [focusOn(refocus)]),
+			...(refocus === undefined || caret === undefined ? [] : [placeCaret(refocus, caret)])
 		);
 	});
 

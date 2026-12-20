@@ -9,9 +9,34 @@ export const inlineRef = Html.ref("InlineEditor", "textarea");
 
 export const INLINE_FIELD = "textarea[data-inline-editor]";
 export const DETACHED_FIELD = "textarea[data-detached-draft]";
-const QUICK_ADD_ERROR = "quick-add-error";
-const INLINE_ERROR = "inline-editor-error";
 const LINE_BREAK = /[\r\n]/;
+
+type Slot = {
+	readonly ref: typeof quickAddRef;
+	readonly errorId: string;
+	readonly listId: string;
+	readonly anchor: string;
+	readonly positionAnchor: string;
+};
+
+const quickAddSlot: Slot = {
+	ref: quickAddRef,
+	errorId: "quick-add-error",
+	listId: "quick-add-suggestions",
+	anchor: "[anchor-name:--quick-add]",
+	positionAnchor: "[position-anchor:--quick-add]",
+};
+
+const inlineSlot: Slot = {
+	ref: inlineRef,
+	errorId: "inline-editor-error",
+	listId: "inline-editor-suggestions",
+	anchor: "[anchor-name:--inline-editor]",
+	positionAnchor: "[position-anchor:--inline-editor]",
+};
+
+const collapsedCaret = ({ selectionStart, selectionEnd }: Html.SelectionPayload) =>
+	selectionStart !== null && selectionStart === selectionEnd ? selectionStart : null;
 
 export const modKey = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "") ? "⌘" : "Ctrl+";
 
@@ -25,17 +50,24 @@ const lineBreakMessage = (text: string) => {
 const field =
 	"min-w-0 flex-1 resize-none overflow-x-auto overflow-y-hidden bg-transparent font-mono text-[0.8125rem] whitespace-pre outline-none [scrollbar-width:none] placeholder:font-sans placeholder:text-sm placeholder:text-muted-foreground read-only:text-muted-foreground";
 
-const LineField = <M>(
-	h: Html.H<M>,
-	editor: EditorOptions<M>,
-	ref: typeof quickAddRef,
-	label: string,
-	errorId: string
-) => {
-	const { draft, send } = editor;
+const LineField = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot, label: string) => {
+	const { draft, send, completing, suggestions, highlighted } = editor;
 	const invalid = draft?.error != null;
+	const open = suggestions.length > 0;
+	const suggestionKey = (key: string, shift: boolean) => {
+		if (!open) return undefined;
+		const step = key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0;
+		if (step !== 0)
+			return EditorAction.HighlightedSuggestion({
+				index: (highlighted + step + suggestions.length) % suggestions.length,
+			});
+		return key === "Tab" && !shift
+			? EditorAction.AcceptedSuggestion({ suggestion: suggestions[highlighted]! })
+			: undefined;
+	};
 	return h.textarea
-		.ref(ref)
+		.ref(slot.ref)
+		.class(slot.anchor)
 		.attrs({
 			rows: "1",
 			wrap: "off",
@@ -44,18 +76,28 @@ const LineField = <M>(
 			autocapitalize: "off",
 			"aria-label": label,
 			"aria-invalid": `${invalid}`,
-			"aria-describedby": invalid ? errorId : undefined,
+			"aria-describedby": invalid ? slot.errorId : undefined,
+			"aria-autocomplete": "list",
+			"aria-controls": open ? slot.listId : undefined,
+			"aria-activedescendant": open ? `${slot.listId}-${highlighted}` : undefined,
 			"aria-busy": `${editor.saving}`,
 			readonly: editor.saving ? "" : undefined,
 		})
 		.value(draft?.text ?? "")
-		.on("input", ({ value }) =>
+		.on("input", (input) =>
 			send(
-				LINE_BREAK.test(value)
-					? EditorAction.InvalidInput({ message: lineBreakMessage(value) })
-					: EditorAction.ChangedText({ text: value })
+				LINE_BREAK.test(input.value)
+					? EditorAction.InvalidInput({ message: lineBreakMessage(input.value) })
+					: EditorAction.ChangedText({
+							text: input.value,
+							caret: input.composing ? null : collapsedCaret(input),
+						})
 			)
 		)
+		.on("selectionchange", (selection) =>
+			completing ? send(EditorAction.MovedCaret({ caret: collapsedCaret(selection) })) : undefined
+		)
+		.on("blur", () => (completing ? send(EditorAction.DismissedSuggestions()) : undefined))
 		.on(
 			"paste",
 			({ text }) =>
@@ -66,15 +108,54 @@ const LineField = <M>(
 		)
 		.on(
 			"keydown",
-			({ key, composing }) =>
-				composing
-					? undefined
-					: key === "Enter"
-						? send(EditorAction.Submitted())
-						: key === "Escape" && draft !== null
-							? send(EditorAction.Discarded())
-							: undefined,
+			({ key, composing, shift, alt, ctrl, meta }) => {
+				if (composing) return undefined;
+				if (open && key === "Escape") return send(EditorAction.DismissedSuggestions());
+				const suggestion = alt || ctrl || meta ? undefined : suggestionKey(key, shift);
+				if (suggestion !== undefined) return send(suggestion);
+				if (key === "Enter") return send(EditorAction.Submitted());
+				return key === "Escape" && draft !== null ? send(EditorAction.Discarded()) : undefined;
+			},
 			{ preventDefault: true }
+		);
+};
+
+const Suggestions = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot) => {
+	const { suggestions, highlighted, send } = editor;
+	if (suggestions.length === 0) return null;
+	return h.div
+		.key("suggestions")
+		.popover("manual", true)
+		.class(
+			slot.positionAnchor,
+			"inset-auto mx-0 my-1 max-w-80 min-w-40 overflow-y-auto rounded-lg border border-border bg-card p-1 text-card-foreground shadow-md [position-area:block-end_span-inline-end] [position-try-fallbacks:flip-block] [position-visibility:anchors-visible]"
+		)
+		.attrs({
+			id: slot.listId,
+			role: "listbox",
+			"aria-label": suggestions[0]!.startsWith("+") ? "Project suggestions" : "Context suggestions",
+		})
+		.children(
+			suggestions.map((suggestion, index) =>
+				h.div
+					.key(suggestion)
+					.class(
+						"h-7 cursor-default truncate rounded-md px-2 font-mono text-[0.8125rem] leading-7 select-none hover:bg-muted/60 aria-selected:bg-accent",
+						suggestion.startsWith("+") && "text-(--priority-b)"
+					)
+					.attrs({
+						id: `${slot.listId}-${index}`,
+						role: "option",
+						"aria-selected": `${index === highlighted}`,
+					})
+					.on(
+						"mousedown",
+						({ button }) =>
+							button === 0 ? send(EditorAction.AcceptedSuggestion({ suggestion })) : undefined,
+						{ preventDefault: true }
+					)
+					.children(suggestion)
+			)
 		);
 };
 
@@ -123,9 +204,10 @@ export const QuickAdd = <M>(h: Html.H<M>, editor: EditorOptions<M>) => {
 						.children(
 							editor.saving ? Icon(h, LoaderCircle, "size-4 animate-spin") : Icon(h, Plus, "size-4")
 						),
-					LineField(h, editor, quickAddRef, "Add a Todo item", QUICK_ADD_ERROR)
+					LineField(h, editor, quickAddSlot, "Add a Todo item")
 						.class(field, "h-6 leading-6")
 						.attr("placeholder", "Add a Todo item…"),
+					Suggestions(h, editor, quickAddSlot),
 					dirty
 						? Actions(h, editor, "Add")
 						: h.kbd
@@ -137,7 +219,7 @@ export const QuickAdd = <M>(h: Html.H<M>, editor: EditorOptions<M>) => {
 			draft?.error != null &&
 				h.div
 					.class("-mt-1 pr-3 pb-2 pl-11")
-					.children(Feedback(h, draft.error, QUICK_ADD_ERROR, null))
+					.children(Feedback(h, draft.error, quickAddSlot.errorId, null))
 		);
 };
 
@@ -149,12 +231,13 @@ export const InlineEditor = <M>(h: Html.H<M>, editor: EditorOptions<M>, line: nu
 				.class("flex min-w-0 items-center gap-2")
 				.children(
 					h.span.class(marker).children(Icon(h, Pencil, "size-3.5")),
-					LineField(h, editor, inlineRef, `Edit line ${line}`, INLINE_ERROR)
+					LineField(h, editor, inlineSlot, `Edit line ${line}`)
 						.class(
 							field,
 							"h-7 rounded-md border border-input bg-background px-2 leading-[1.625rem] shadow-xs focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30"
 						)
 						.attr("data-inline-editor", ""),
+					Suggestions(h, editor, inlineSlot),
 					Actions(h, editor, "Save")
 				),
 			h.div
@@ -163,7 +246,7 @@ export const InlineEditor = <M>(h: Html.H<M>, editor: EditorOptions<M>, line: nu
 					Feedback(
 						h,
 						editor.draft?.error ?? null,
-						INLINE_ERROR,
+						inlineSlot.errorId,
 						`Line ${line} · Enter saves · Esc discards`
 					)
 				)
