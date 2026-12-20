@@ -24,7 +24,7 @@ const decimal = /^(?:0|[1-9]\d*)$/u;
 /** Decode the effective board metadata value, retaining unsupported values as invalid. */
 export function boardAssignment(value: string | undefined): {
 	column: BoardColumn;
-	position?: number;
+	position?: number | undefined;
 	invalid: boolean;
 } {
 	if (value === undefined) return { column: "unassigned", invalid: false };
