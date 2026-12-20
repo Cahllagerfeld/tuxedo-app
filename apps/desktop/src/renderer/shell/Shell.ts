@@ -106,7 +106,7 @@ const ReadyHeader = <M>(h: Html.H<M>, options: ShellOptions<M>, switcher: Switch
 		.key("home")
 		.class(ghostIconButton)
 		.attrs({ type: "button", "aria-label": "Home", title: "All workspaces" })
-		.disabled(!options.canManage)
+		.disabled(!switcher.canNavigate)
 		.on("click", options.messages.home)
 		.children(Icon(h, House)),
 	SwitcherTrigger(
@@ -206,7 +206,8 @@ const WorkspaceView = <M>(
 const Content = <M>(
 	h: Html.H<M>,
 	options: ShellOptions<M>,
-	switcher: SwitcherOptions<M> | null
+	switcher: SwitcherOptions<M> | null,
+	canNavigate: boolean
 ) => {
 	const { shown, messages } = options;
 	if (shown === null)
@@ -220,7 +221,12 @@ const Content = <M>(
 				});
 	const session = shown.session;
 	if (session.status === "unavailable")
-		return Unavailable(h, { title: "Workspaces unavailable", message: session.error });
+		return Unavailable(h, {
+			title: "Workspaces unavailable",
+			message: session.error,
+			retry: messages.refresh,
+			reading: options.activity !== null,
+		});
 	if (session.status === "ready" && switcher !== null && !options.home)
 		return WorkspaceView(h, options, session, switcher);
 	return Home(h, {
@@ -229,6 +235,7 @@ const Content = <M>(
 		back: switcher?.active ?? null,
 		state: options.workspace,
 		canManage: options.canManage,
+		canNavigate,
 		activity: options.activity,
 		messages,
 	});
@@ -261,6 +268,7 @@ const Notice = <M>(h: Html.H<M>, notice: string | null, ready: boolean, dismiss:
 
 export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 	const session = options.shown?.session;
+	const canNavigate = options.canManage || options.activity === null;
 	const catalogue =
 		session !== undefined && session.status !== "unavailable" ? session.catalogue : null;
 	const active =
@@ -274,6 +282,7 @@ export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 					active,
 					state: options.workspace,
 					disabled: !options.canManage,
+					canNavigate,
 					messages: options.messages,
 				}
 			: null;
@@ -282,6 +291,7 @@ export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 		catalogue,
 		state: options.workspace,
 		canManage: options.canManage,
+		canNavigate,
 		activity: options.activity,
 		messages: options.messages,
 	};
@@ -307,9 +317,9 @@ export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 										options.reading,
 										options.messages.retry
 									).class("border-b"),
-									Content(h, options, switcher)
+									Content(h, options, switcher, canNavigate)
 								)
-						: Content(h, options, switcher),
+						: Content(h, options, switcher, canNavigate),
 					Notice(h, options.notice, reader !== null, options.messages.dismissNotice)
 				),
 			reader !== null && WorkspaceSwitcher(h, reader),

@@ -28,6 +28,7 @@ export type SwitcherOptions<M> = {
 	readonly active: Workspace;
 	readonly state: WorkspaceState;
 	readonly disabled: boolean;
+	readonly canNavigate: boolean;
 	readonly messages: WorkspaceMessages<M>;
 };
 
@@ -36,13 +37,13 @@ const triggerId = (place: SwitcherPlace) => `${SWITCHER}-${place}`;
 
 export const SwitcherTrigger = <M>(
 	h: Html.H<M>,
-	{ state, disabled, messages }: SwitcherOptions<M>,
+	{ state, canNavigate, messages }: SwitcherOptions<M>,
 	place: SwitcherPlace,
 	className: string
 ) =>
 	MenuTrigger(h, {
 		element: h.button.id(triggerId(place)).class(className).attr("type", "button"),
-		props: { open: state.menu === place, popupId: SWITCHER, disabled },
+		props: { open: state.menu === place, popupId: SWITCHER, disabled: !canNavigate },
 		onPress: messages.workspace(
 			state.menu === place ? WorkspaceAction.ClosedMenu() : WorkspaceAction.OpenedMenu({ place })
 		),
@@ -154,7 +155,7 @@ export const WorkspaceSwitcher = <M>(h: Html.H<M>, options: SwitcherOptions<M>) 
 					{ value: `options:${workspace.id}`, label: `Options for ${workspace.name}`, disabled },
 				]),
 				{ value: "create", label: "New workspace…", disabled },
-				{ value: "home", label: "All workspaces", disabled },
+				{ value: "home", label: "All workspaces", disabled: !options.canNavigate },
 			],
 			side: "bottom",
 			align: "start",

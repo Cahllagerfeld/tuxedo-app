@@ -26,6 +26,7 @@ export type DialogOptions<M> = {
 	readonly catalogue: Catalogue;
 	readonly state: WorkspaceState;
 	readonly canManage: boolean;
+	readonly canNavigate: boolean;
 	readonly activity: string | null;
 	readonly messages: WorkspaceMessages<M>;
 };
@@ -71,7 +72,7 @@ const CreationForm = <M>(
 	h: Html.H<M>,
 	dialog: DialogParts<M>,
 	form: WorkspaceForm,
-	{ canManage, activity, messages }: DialogOptions<M>
+	{ canManage, canNavigate, activity, messages }: DialogOptions<M>
 ) => {
 	const disabled = !canManage;
 	const result = requestOf(form);
@@ -179,7 +180,7 @@ const CreationForm = <M>(
 					),
 				form.error !== null && h.p.class(fieldError).attr("role", "alert").children(form.error),
 				Footer(h, activity, [
-					Button(h, { element: dialog.close(h.button), props: { disabled } })
+					Button(h, { element: dialog.close(h.button), props: { disabled: !canNavigate } })
 						.class(outlineButton)
 						.children("Cancel"),
 					Button(h, { props: { type: "submit", disabled } })
@@ -196,7 +197,7 @@ export const CreationDialog = <M>(h: Html.H<M>, options: DialogOptions<M>) => {
 		key: "create-workspace",
 		props: { open: form !== null, disablePointerDismissal: true },
 		onEmit: (event) =>
-			event._tag === "RequestedClose" && options.canManage
+			event._tag === "RequestedClose" && options.canNavigate
 				? options.messages.workspace(WorkspaceAction.ClosedCreation())
 				: undefined,
 		view: (dialog) =>
@@ -230,7 +231,7 @@ export const RemovalDialog = <M>(h: Html.H<M>, options: DialogOptions<M>) => {
 		key: "remove-workspace",
 		props: { open: removal !== null },
 		onEmit: (event) =>
-			event._tag === "RequestedClose" && options.canManage
+			event._tag === "RequestedClose" && options.canNavigate
 				? options.messages.workspace(WorkspaceAction.ClosedRemoval())
 				: undefined,
 		view: (dialog) =>
@@ -263,7 +264,7 @@ export const RemovalDialog = <M>(h: Html.H<M>, options: DialogOptions<M>) => {
 								Footer(h, options.activity, [
 									dialog
 										.initialFocus(dialog.close(h.button.class(outlineButton)))
-										.disabled(disabled)
+										.disabled(!options.canNavigate)
 										.children("Cancel"),
 									h.button
 										.class(destructiveButton)

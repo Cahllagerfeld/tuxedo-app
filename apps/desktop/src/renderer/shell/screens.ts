@@ -72,6 +72,7 @@ export type HomeOptions<M> = {
 	readonly back: Workspace | null;
 	readonly state: WorkspaceState;
 	readonly canManage: boolean;
+	readonly canNavigate: boolean;
 	readonly activity: string | null;
 	readonly messages: WorkspaceMessages<M>;
 };
@@ -88,6 +89,7 @@ const rowBadge = (workspace: Workspace, { catalogue, back, warning }: HomeOption
 const WorkspaceRow = <M>(h: Html.H<M>, workspace: Workspace, options: HomeOptions<M>) => {
 	const badge = rowBadge(workspace, options);
 	const disabled = !options.canManage;
+	const current = workspace.id === options.back?.id;
 	return h.li
 		.key(workspace.id)
 		.class(
@@ -100,9 +102,9 @@ const WorkspaceRow = <M>(h: Html.H<M>, workspace: Workspace, options: HomeOption
 				)
 				.attrs({
 					type: "button",
-					"aria-label": `${workspace.id === options.back?.id ? "Back to" : "Open"} ${workspace.name}`,
+					"aria-label": `${current ? "Back to" : "Open"} ${workspace.name}`,
 				})
-				.disabled(disabled)
+				.disabled(current ? !options.canNavigate : disabled)
 				.on("click", options.messages.switchWorkspace(workspace.id))
 				.children(
 					WorkspaceDot(h, workspace, "size-4"),
@@ -150,7 +152,7 @@ export const Home = <M>(h: Html.H<M>, options: HomeOptions<M>) => {
 					h.button
 						.class(outlineButton, "mb-8 self-start")
 						.attr("type", "button")
-						.disabled(disabled)
+						.disabled(!options.canNavigate)
 						.on("click", messages.switchWorkspace(back.id))
 						.children(Icon(h, ArrowLeft), `Back to ${back.name}`),
 				h.header
@@ -195,7 +197,7 @@ export const Home = <M>(h: Html.H<M>, options: HomeOptions<M>) => {
 								h.button
 									.class(outlineButton)
 									.attr("type", "button")
-									.disabled(disabled)
+									.disabled(!options.canNavigate)
 									.on("click", messages.refresh)
 									.children("Try again")
 						),
