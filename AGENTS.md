@@ -1,12 +1,13 @@
 # AGENTS.md
 
-Electron + SvelteKit SPA; the TypeScript backend owns filesystem, persistence, and todo.txt parsing. SvelteKit loaders own displayed backend data; typed RPC commands and external-change notifications invalidate the affected loader dependencies. The desktop host and renderer live in `apps/desktop`; Effect-native domain services live in `packages/backend` (`@tuxedo/backend`); browser-safe schemas and DTOs live in `packages/contracts` (`@tuxedo/contracts`).
+Electron app with an Effect UI renderer. The TypeScript backend owns filesystem access, persistence and todo.txt parsing. The renderer's root component owns the displayed session, issues typed `window.desktop` commands and rereads after external-change notifications. The Electron host lives in `apps/desktop/electron` and the renderer in `apps/desktop/src/renderer`. Effect-native domain services live in `packages/backend` (`@tuxedo/backend`), and browser-safe schemas and DTOs in `packages/contracts` (`@tuxedo/contracts`).
 
-Run tools via devenv: `devenv shell -- pnpm|gh|node ...`.
+Run tools via devenv: `devenv shell -- pnpm|gh|node ...`. Run native commands (`dev`, `test:electron`, `test:package`, `package:macos`) as `devenv shell -- env -u ELECTRON_RUN_AS_NODE pnpm ...`.
 
 ## Context pointers
 
-- Before writing or reviewing code (Svelte, TypeScript, UI, forms, desktop IPC, backend operations, wire types): [CODING_STANDARDS.md](CODING_STANDARDS.md).
+- Before writing or reviewing code (TypeScript, Effect UI, desktop IPC, backend operations, wire types): [CODING_STANDARDS.md](CODING_STANDARDS.md).
+- Before writing Effect code, including Effect UI: [.agents/skills/effect-patterns/SKILL.md](.agents/skills/effect-patterns/SKILL.md), which uses the read-only `.repos/effect` snapshot.
 
 ## Agent skills
 
