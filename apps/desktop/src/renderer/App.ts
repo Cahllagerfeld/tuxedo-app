@@ -250,6 +250,11 @@ export const AppNoDeps = AppDef.make({
 	subscriptions: ({ model }) => [
 		Subscription.make("todo-file-changes", todoFileChanges),
 		Subscription.make("local-date", localDates),
+		// The sheet exists only below `md`; close it once the window is wide.
+		model.sidebarSheetOpen &&
+			HtmlSubscription.onMediaQuery("(min-width: 48rem)", (wide) =>
+				wide ? AppMessage.DismissedSidebarSheet() : undefined
+			),
 		// Mod+Z is the Undo button's operation. The rows skip text fields, IME
 		// composition, auto-repeat, Shift+Mod+Z and open modals; the narrow
 		// sidebar sheet holds focus like one. "Z" covers Caps Lock, as keys match
