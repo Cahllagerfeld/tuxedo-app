@@ -38,6 +38,15 @@ const launch = async () => {
 	return page;
 };
 const exit = () => once(application.process(), "exit", { signal: AbortSignal.timeout(15000) });
+// After a failure the isolated instance may hold a native prompt, so cleanup kills it instead of closing.
+const stop = async () => {
+	const child = application?.process();
+	application = undefined;
+	if (!child || child.exitCode !== null || child.signalCode !== null) return;
+	const exited = once(child, "exit", { signal: AbortSignal.timeout(5000) });
+	child.kill("SIGKILL");
+	await exited;
+};
 const surface = [
 	"appendTodoLine",
 	"bulkDeleteTodos",
@@ -217,15 +226,19 @@ try {
 	// Quick add, inline editing, Space and Undo cross the real preload, IPC and backend to disk.
 	await page.keyboard.press("ControlOrMeta+n");
 	await focused("Add a Todo item");
-	await page.keyboard.type("(B) Call Sam +Launch @phone due:2027-01-18");
-	await page.keyboard.press("Enter");
+	await quickAdd.fill("(B) Call Sam +Launch @phone due:2027-01-18");
+	await page
+		.getByRole("button", { name: "Add", exact: true })
+		.and(page.locator(":enabled"))
+		.waitFor();
+	await quickAdd.press("Enter");
 	await row("Call Sam").waitFor();
 	assert.equal(await quickAdd.inputValue(), "");
 	const added = await readFile(todoPath, "utf8");
 	assert(added.startsWith(initial));
 	assert.match(
 		added.slice(initial.length),
-		/^\(B\) \d{4}-\d{2}-\d{2} Call Sam \+Launch @phone due:2027-01-18\n?$/
+		/^\(B\) \d{4}-\d{2}-\d{2} Call Sam \+Launch @phone due:2027-01-18\r\n$/
 	);
 	await undo("Undo creation").click();
 	await undo().waitFor();
@@ -235,12 +248,12 @@ try {
 	await page.keyboard.press("Enter");
 	await focused("Edit line 1");
 	const editor = page.getByRole("textbox", { name: "Edit line 1", exact: true });
-	assert.equal(await editor.inputValue(), "(A) Call Mom +Family @phone board:todo");
-	await page.keyboard.press("End");
-	await page.keyboard.type(" @desk");
-	await page.keyboard.press("Enter");
+	const original = "(A) Call Mom +Family @phone board:todo";
+	assert.equal(await editor.inputValue(), original);
+	await editor.fill(`${original} @desk`);
+	await editor.press("Enter");
 	await editor.waitFor({ state: "detached" });
-	const edited = initial.replace("board:todo", "board:todo @desk");
+	const edited = initial.replace(original, `${original} @desk`);
 	assert.equal(await readFile(todoPath, "utf8"), edited);
 
 	await row("Plan sprint").focus();
@@ -274,9 +287,7 @@ try {
 			ipcMain.on("tuxedo:draft-status", listener);
 		});
 	});
-	await page.keyboard.press("ControlOrMeta+n");
-	await focused("Add a Todo item");
-	await page.keyboard.type("Unsaved draft");
+	await quickAdd.fill("Unsaved draft");
 	await application.evaluate(() => globalThis.draftDirty);
 	const quitAnswering = (response) =>
 		application.evaluate(({ app, dialog }, response) => {
@@ -345,7 +356,7 @@ try {
 	console.log("Renderer startup failure cleaned up and exited with a diagnostic.");
 } finally {
 	try {
-		await application?.close();
+		await stop();
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}

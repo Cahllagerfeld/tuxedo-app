@@ -5,6 +5,7 @@ import { cp, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import assert from "node:assert/strict";
+import { once } from "node:events";
 
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const directory = await realpath(await mkdtemp(join(tmpdir(), "tuxedo-packaged-")));
@@ -19,6 +20,15 @@ const environment = {
 };
 for (const name of ["ELECTRON_RUN_AS_NODE", "NODE_OPTIONS", "NODE_PATH"]) delete environment[name];
 let application;
+// After a failure the isolated instance may hold a native prompt, so cleanup kills it instead of closing.
+const stop = async () => {
+	const child = application?.process();
+	application = undefined;
+	if (!child || child.exitCode !== null || child.signalCode !== null) return;
+	const exited = once(child, "exit", { signal: AbortSignal.timeout(5000) });
+	child.kill("SIGKILL");
+	await exited;
+};
 try {
 	await cp(resolve(`out/Tuxedo-darwin-${process.arch}/Tuxedo.app`), bundle, {
 		recursive: true,
@@ -111,10 +121,14 @@ try {
 	await setup.waitFor({ state: "detached" });
 	const quickAdd = page.getByRole("textbox", { name: "Add a Todo item", exact: true });
 	await quickAdd.fill("Packaged item");
+	await page
+		.getByRole("button", { name: "Add", exact: true })
+		.and(page.locator(":enabled"))
+		.waitFor();
 	await quickAdd.press("Enter");
 	const item = page.getByRole("checkbox", { name: "Packaged item", exact: true });
 	await item.waitFor();
-	assert.match(await readFile(todoPath, "utf8"), /^\d{4}-\d{2}-\d{2} Packaged item\n?$/);
+	assert.match(await readFile(todoPath, "utf8"), /^\d{4}-\d{2}-\d{2} Packaged item$/);
 	await page.reload();
 	await item.waitFor();
 	await page.getByRole("button", { name: "Undo creation", exact: true }).click();
@@ -123,7 +137,7 @@ try {
 	console.log("Packaged Workspace creation, Quick add, reload and Undo passed.");
 } finally {
 	try {
-		await application?.close();
+		await stop();
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
