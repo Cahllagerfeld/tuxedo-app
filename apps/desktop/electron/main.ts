@@ -265,6 +265,8 @@ const startup = Effect.gen(function* () {
 	yield* register("moveTodoOnBoard", backend.moveTodoOnBoard);
 	yield* register("reorderTodosOnBoard", backend.reorderTodosOnBoard);
 	yield* register("createTodo", backend.createTodo);
+	yield* register("appendTodoLine", backend.appendTodoLine);
+	yield* register("editTodoLine", backend.editTodoLine);
 	yield* register("switchWorkspace", backend.switchWorkspace);
 	yield* register("createWorkspace", backend.createWorkspace);
 	yield* register("deleteWorkspace", backend.deleteWorkspace);
