@@ -1,5 +1,5 @@
 import type { TodoItem } from "@tuxedo/contracts/todo";
-import type { Html } from "effect/ui/html";
+import { HtmlKeyboard, type Html } from "effect/ui/html";
 import { CalendarDays, Check, Clock, Repeat, TriangleAlert } from "lucide";
 import { dueCategory, validDueDate } from "#lib/modules/todo/domain/todo-due.ts";
 import { recurrenceLabel } from "#lib/modules/todo/domain/todo-recurrence.ts";
@@ -119,13 +119,12 @@ const RowDate = <M>(h: Html.H<M>, todo: TodoItem, today: string) => {
 		);
 };
 
-// A native checkbox drawn as the status circle. A click or the first Space
-// keydown sends one toggle for the item shown at that moment. The browser
-// would act on Space at keyup, after a refresh may have given this element or
-// the focus to another item, so keyup's default is always cancelled; repeats
-// and composition send nothing. `checked` is controlled and the click default
-// is cancelled too: the box shows only what the confirmed file says. While
-// writes are blocked it stays focusable, since disabling it would drop focus.
+// The browser activates a checkbox on Space's keyup, after a refresh may have
+// moved the focus to another row, so keyup is always cancelled and the first
+// Space keydown sends the toggle instead. `checked` is controlled, so the box
+// shows only the confirmed file; while writes are blocked it stays focusable.
+const ignore = () => undefined;
+
 const Completion = <M>(h: Html.H<M>, todo: TodoItem, toggle: M | null) =>
 	h.label
 		.class(
@@ -145,13 +144,10 @@ const Completion = <M>(h: Html.H<M>, todo: TodoItem, toggle: M | null) =>
 				.on("click", () => toggle ?? undefined, { preventDefault: "always" })
 				.on(
 					"keydown",
-					({ key, repeat, composing, ctrl, alt, meta }) =>
-						key === " " && !repeat && !composing && !ctrl && !alt && !meta
-							? (toggle ?? undefined)
-							: undefined,
+					HtmlKeyboard.shortcuts(toggle === null ? [] : [{ key: " ", message: toggle }]),
 					{ preventDefault: true }
 				)
-				.on("keyup", () => undefined, { preventDefault: "always" }),
+				.on("keyup", ignore, { preventDefault: "always" }),
 			todo.completed &&
 				Icon(h, Check, "pointer-events-none absolute size-3 text-primary-foreground")
 		);
