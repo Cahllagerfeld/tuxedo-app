@@ -62,7 +62,6 @@ export {
 	editTodoLineRequestSchema,
 	editTodoRequestSchema,
 	moveTodoOnBoardRequestSchema,
-	rawTodoLineSchema,
 	reorderTodoRequestSchema,
 	reorderTodosOnBoardRequestSchema,
 	setTodoCompletionRequestSchema,

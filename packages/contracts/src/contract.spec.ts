@@ -194,6 +194,11 @@ test("desktop transport rejects unsupported request fields before invoking IPC",
 		throw Error("should not invoke");
 	});
 	await expect(desktop.readSession({ path: "/etc/passwd" } as never)).rejects.toThrow();
+	const target = { scope, revision: 0, workspaceId };
+	await expect(desktop.appendTodoLine({ ...target, raw: "Buy milk\nCall Sam" })).rejects.toThrow();
+	await expect(
+		desktop.editTodoLine({ ...target, lineNumber: 1, expectedRaw: "Buy milk", raw: "Buy\rmilk" })
+	).rejects.toThrow();
 	expect(invoked).toBe(false);
 });
 

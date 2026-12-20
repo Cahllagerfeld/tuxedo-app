@@ -22,7 +22,6 @@ const RawTodoLine = Schema.String.check(
 				: undefined
 	)
 );
-export const rawTodoLineSchema = effectValidator(RawTodoLine);
 export const appendTodoLineRequestSchema = effectValidator(
 	Schema.Struct({ scope: UUID, revision: Revision, workspaceId: UUID, raw: RawTodoLine })
 );
