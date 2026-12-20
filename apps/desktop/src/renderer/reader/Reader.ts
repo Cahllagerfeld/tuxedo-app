@@ -77,7 +77,7 @@ export const ReaderContent = <M>(
 			ActiveFilters(h, reader, options),
 			SelectionBar(h, reader, options),
 			h.div
-				.class("flex min-h-0 min-w-0 flex-1 overflow-hidden")
+				.class("@container flex min-h-0 min-w-0 flex-1 overflow-hidden")
 				.children(
 					h.div
 						.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")

@@ -4,6 +4,7 @@ import type { Html } from "effect/ui/html";
 import { Input } from "effect/ui/kit";
 import { Check, ChevronDown, Circle, CircleCheck, List, Plus, Search, Trash2, X } from "lucide";
 import { Icon } from "../shell/icon";
+import { Scrollable } from "../shell/scroll";
 import type { ReaderProjection } from "./projection";
 import { ViewsError } from "./SaveViewDialog";
 import {
@@ -307,16 +308,14 @@ export const ReaderSidebar = <M>(
 	reader: ReaderProjection,
 	options: ReaderOptions<M>
 ) =>
-	h.div
-		.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-2 pt-1 pb-3")
-		.children(
-			Overview(h, reader, options),
-			h.div.class("mx-2 my-1 shrink-0 border-t border-sidebar-border"),
-			SavedViews(h, reader, options),
-			h.div.class("mx-2 my-1 shrink-0 border-t border-sidebar-border"),
-			FilterSearch(h, options),
-			DueSection(h, reader, options),
-			FacetSection(h, reader, options, "projects"),
-			FacetSection(h, reader, options, "contexts"),
-			PrioritySection(h, reader, options)
-		);
+	Scrollable(h, { content: "flex flex-col px-2 pt-1 pb-3", tabStop: false }, [
+		Overview(h, reader, options),
+		h.div.class("mx-2 my-1 shrink-0 border-t border-sidebar-border"),
+		SavedViews(h, reader, options),
+		h.div.class("mx-2 my-1 shrink-0 border-t border-sidebar-border"),
+		FilterSearch(h, options),
+		DueSection(h, reader, options),
+		FacetSection(h, reader, options, "projects"),
+		FacetSection(h, reader, options, "contexts"),
+		PrioritySection(h, reader, options),
+	]);

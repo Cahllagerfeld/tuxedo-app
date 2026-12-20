@@ -2,6 +2,7 @@ import type { Catalogue } from "@tuxedo/contracts";
 import type { Html } from "effect/ui/html";
 import { ArrowLeft, FolderOpen, LoaderCircle, Plus, TriangleAlert } from "lucide";
 import { Icon } from "./icon";
+import { Scrollable } from "./scroll";
 import { WorkspaceOptions, type WorkspaceMessages } from "./switcher";
 import {
 	Activity,
@@ -143,7 +144,7 @@ export const Home = <M>(h: Html.H<M>, options: HomeOptions<M>) => {
 		.disabled(disabled)
 		.on("click", messages.workspace(WorkspaceAction.StartedCreation()))
 		.children(Icon(h, Plus), "New workspace");
-	return h.div.class("min-h-0 min-w-0 flex-1 overflow-auto").children(
+	return Scrollable(h, { content: "", tabStop: false }, [
 		h.section
 			.class("mx-auto flex w-full max-w-4xl flex-col px-6 py-12 sm:px-12 sm:py-20")
 			.attr("aria-label", "Workspace home")
@@ -232,6 +233,6 @@ export const Home = <M>(h: Html.H<M>, options: HomeOptions<M>) => {
 									),
 								h.div.class("mt-7").children(create)
 							)
-			)
-	);
+			),
+	]);
 };

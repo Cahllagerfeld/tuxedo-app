@@ -3,11 +3,14 @@ import type { Html } from "effect/ui/html";
 import { Menu, MenuTrigger, type MenuEvents } from "effect/ui/kit";
 import { Check, ChevronsUpDown, Ellipsis, House, Plus, Trash2 } from "lucide";
 import { Icon } from "./icon";
+import { Scrollable } from "./scroll";
 import {
 	byCreation,
 	menuItem,
 	menuPopup,
 	menuPositioner,
+	scrollingMenuPopup,
+	scrollingMenuViewport,
 	WorkspaceDot,
 	type Workspace,
 } from "./ui";
@@ -172,69 +175,83 @@ export const WorkspaceSwitcher = <M>(h: Html.H<M>, options: SwitcherOptions<M>) 
 		},
 		view: (menu) =>
 			menu.positioner(h.div.class(menuPositioner)).children(
-				menu.popup(h.div.class(menuPopup, "w-64 max-w-[calc(100vw-2rem)]")).children(
-					h.div
-						.class("px-2 py-1.5 text-xs font-medium text-muted-foreground")
-						.attr("aria-hidden", "true")
-						.children("Workspaces"),
-					workspaces.map((workspace) => {
-						const current = workspace.id === active.id;
-						return h.div
-							.key(workspace.id)
-							.class("flex min-w-0 items-center gap-0.5")
-							.attr("role", "none")
-							.children(
-								menu
-									.item({ element: h.div.class(menuItem, "flex-1"), value: `open:${workspace.id}` })
-									.attr("aria-current", current ? "true" : "false")
+				menu.popup(h.div.class(scrollingMenuPopup, "w-64 max-w-[calc(100vw-2rem)]")).children(
+					Scrollable(
+						h,
+						{
+							root: "flex min-w-0 flex-col",
+							viewport: scrollingMenuViewport,
+							content: "p-1",
+							tabStop: false,
+						},
+						[
+							h.div
+								.class("px-2 py-1.5 text-xs font-medium text-muted-foreground")
+								.attr("aria-hidden", "true")
+								.children("Workspaces"),
+							...workspaces.map((workspace) => {
+								const current = workspace.id === active.id;
+								return h.div
+									.key(workspace.id)
+									.class("flex min-w-0 items-center gap-0.5")
+									.attr("role", "none")
 									.children(
-										WorkspaceDot(h, workspace, "size-2"),
-										h.span.class("min-w-0 flex-1 truncate").children(workspace.name),
-										current && [
-											h.span.class("sr-only").children(", active"),
-											Icon(h, Check, "size-4 text-muted-foreground"),
-										]
-									),
-								Menu(h, {
-									key: workspace.id,
-									props: {
-										...optionsProps(workspace, options),
-										parentItem: `options:${workspace.id}`,
-									},
-									onEmit: optionsEvents(workspace, options),
-									view: (submenu) =>
-										h.div.class("contents").children(
-											menu
-												.item({
-													element: submenu
-														.submenuTrigger(
-															h.div.class(menuItem, "shrink-0 px-1.5 text-muted-foreground")
-														)
-														.attr("aria-label", `Options for ${workspace.name}`),
-													value: `options:${workspace.id}`,
-												})
-												.children(Icon(h, Ellipsis)),
-											submenu.positioner(h.div.class(menuPositioner)).children(
-												submenu.popup(h.div.class(menuPopup, "min-w-0")).children(
-													submenu
+										menu
+											.item({
+												element: h.div.class(menuItem, "flex-1"),
+												value: `open:${workspace.id}`,
+											})
+											.attr("aria-current", current ? "true" : "false")
+											.children(
+												WorkspaceDot(h, workspace, "size-2"),
+												h.span.class("min-w-0 flex-1 truncate").children(workspace.name),
+												current && [
+													h.span.class("sr-only").children(", active"),
+													Icon(h, Check, "size-4 text-muted-foreground"),
+												]
+											),
+										Menu(h, {
+											key: workspace.id,
+											props: {
+												...optionsProps(workspace, options),
+												parentItem: `options:${workspace.id}`,
+											},
+											onEmit: optionsEvents(workspace, options),
+											view: (submenu) =>
+												h.div.class("contents").children(
+													menu
 														.item({
-															element: h.div.class(removeClass),
-															value: removeItem.value,
+															element: submenu
+																.submenuTrigger(
+																	h.div.class(menuItem, "shrink-0 px-1.5 text-muted-foreground")
+																)
+																.attr("aria-label", `Options for ${workspace.name}`),
+															value: `options:${workspace.id}`,
 														})
-														.children(removeLabel(h))
-												)
-											)
-										),
-								})
-							);
-					}),
-					menu.separator(h.div.class("-mx-1 my-1 h-px bg-border")),
-					menu
-						.item({ element: h.div.class(menuItem), value: "create" })
-						.children(Icon(h, Plus), "New workspace…"),
-					menu
-						.item({ element: h.div.class(menuItem), value: "home" })
-						.children(Icon(h, House), "All workspaces")
+														.children(Icon(h, Ellipsis)),
+													submenu.positioner(h.div.class(menuPositioner)).children(
+														submenu.popup(h.div.class(menuPopup, "min-w-0")).children(
+															submenu
+																.item({
+																	element: h.div.class(removeClass),
+																	value: removeItem.value,
+																})
+																.children(removeLabel(h))
+														)
+													)
+												),
+										})
+									);
+							}),
+							menu.separator(h.div.class("-mx-1 my-1 h-px bg-border")),
+							menu
+								.item({ element: h.div.class(menuItem), value: "create" })
+								.children(Icon(h, Plus), "New workspace…"),
+							menu
+								.item({ element: h.div.class(menuItem), value: "home" })
+								.children(Icon(h, House), "All workspaces"),
+						]
+					)
 				)
 			),
 	});

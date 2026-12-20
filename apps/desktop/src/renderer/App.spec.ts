@@ -54,6 +54,35 @@ const callSam = HtmlLocator.role("checkbox", { name: "Call Sam" });
 
 const unused = (operation: string) => () => Effect.die(`${operation} is not part of this test`);
 
+const stubDesktop = (overrides: Partial<Desktop["Service"]>) =>
+	Desktop.of({
+		readSession: Effect.die("readSession is not part of this test"),
+		refreshSession: Effect.die("refreshSession is not part of this test"),
+		setTodoCompletion: unused("setTodoCompletion"),
+		appendTodoLine: unused("appendTodoLine"),
+		editTodoLine: unused("editTodoLine"),
+		bulkSetTodoCompletion: unused("bulkSetTodoCompletion"),
+		deleteTodo: unused("deleteTodo"),
+		bulkDeleteTodos: unused("bulkDeleteTodos"),
+		reorderTodo: unused("reorderTodo"),
+		undoTodo: unused("undoTodo"),
+		switchWorkspace: unused("switchWorkspace"),
+		createWorkspace: unused("createWorkspace"),
+		deleteWorkspace: unused("deleteWorkspace"),
+		setWorkspaceSortOrder: unused("setWorkspaceSortOrder"),
+		setWorkspaceShowDeferred: unused("setWorkspaceShowDeferred"),
+		readSavedViews: (request) =>
+			request.workspaceId === workspaceId
+				? Effect.succeed({ status: "applied", workspaceId, views: [] })
+				: Effect.die(`No saved views for ${request.workspaceId}`),
+		saveView: unused("saveView"),
+		deleteView: unused("deleteView"),
+		selectTodoFile: unused("selectTodoFile"),
+		selectNewTodoFile: unused("selectNewTodoFile"),
+		observeTodoFiles: Stream.succeed<ObservationSignal>({ _tag: "Listening" }),
+		...overrides,
+	});
+
 layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 	it.effect("recovers a lost completion reply by refreshing once, never rewriting", () =>
 		Effect.gen(function* () {
@@ -62,7 +91,7 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 			const writes: Array<DesktopRequest<"setTodoCompletion">> = [];
 			const reads = { read: 0, refresh: 0 };
 			let disk = confirmed(0, [item(1, "Call Sam", false)]);
-			const desktop = Desktop.of({
+			const desktop = stubDesktop({
 				readSession: Effect.sync(() => (reads.read++, disk)),
 				refreshSession: Effect.sync(() => (reads.refresh++, disk)),
 				setTodoCompletion: (request) =>
@@ -74,26 +103,6 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 							message: "The reply was lost",
 						});
 					}),
-				appendTodoLine: unused("appendTodoLine"),
-				editTodoLine: unused("editTodoLine"),
-				bulkSetTodoCompletion: unused("bulkSetTodoCompletion"),
-				deleteTodo: unused("deleteTodo"),
-				bulkDeleteTodos: unused("bulkDeleteTodos"),
-				reorderTodo: unused("reorderTodo"),
-				undoTodo: unused("undoTodo"),
-				switchWorkspace: unused("switchWorkspace"),
-				createWorkspace: unused("createWorkspace"),
-				deleteWorkspace: unused("deleteWorkspace"),
-				setWorkspaceSortOrder: unused("setWorkspaceSortOrder"),
-				setWorkspaceShowDeferred: unused("setWorkspaceShowDeferred"),
-				readSavedViews: (request) =>
-					request.workspaceId === workspaceId
-						? Effect.succeed({ status: "applied", workspaceId, views: [] })
-						: Effect.die(`No saved views for ${request.workspaceId}`),
-				saveView: unused("saveView"),
-				deleteView: unused("deleteView"),
-				selectTodoFile: unused("selectTodoFile"),
-				selectNewTodoFile: unused("selectNewTodoFile"),
 				observeTodoFiles: Stream.concat(
 					Stream.succeed<ObservationSignal>({ _tag: "Listening" }),
 					Stream.fromQueue(changes)
@@ -132,6 +141,28 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 				yield* play.expect(Locator.text("Water plants")).toExist();
 				expect(reads).toEqual({ read: 1, refresh: 1 });
 				expect(writes).toHaveLength(1);
+			}).pipe(Effect.provideService(Desktop, desktop));
+		})
+	);
+
+	it.effect("opens a Todo item's details from a click on its row, without toggling it", () =>
+		Effect.gen(function* () {
+			const disk = confirmed(0, [item(1, "Call Sam", false)]);
+			const toggles: Array<DesktopRequest<"setTodoCompletion">> = [];
+			const desktop = stubDesktop({
+				readSession: Effect.succeed(disk),
+				refreshSession: Effect.succeed(disk),
+				setTodoCompletion: (request) => (toggles.push(request), unused("setTodoCompletion")()),
+			});
+			yield* Effect.gen(function* () {
+				const play = yield* HtmlPlay.make(App, { today: "2026-12-20" });
+				const details = HtmlLocator.role("heading", { name: "Call Sam" });
+				yield* play.expect(details).toBeAbsent();
+
+				yield* play.click(Locator.text("Call Sam"));
+				yield* play.expect(details).toExist();
+				yield* play.expect(callSam).toBeChecked(false);
+				expect(toggles).toEqual([]);
 			}).pipe(Effect.provideService(Desktop, desktop));
 		})
 	);

@@ -10,6 +10,7 @@ import {
 	dialogViewport,
 	outlineButton,
 } from "../shell/ui";
+import { Scrollable } from "../shell/scroll";
 import type { ReaderProjection } from "./projection";
 import { ReaderAction, sameTarget, targetOf, type ReaderOptions } from "./state";
 
@@ -65,25 +66,32 @@ export const DeleteDialog = <M>(
 											`${count === 1 ? "Its line is" : "Their lines are"} removed from ${reader.fileName}. Undo (${modKey}Z) restores ${count === 1 ? "it" : "them"} until the next change.`
 										)
 								),
-							h.ul
-								.class(
-									"grid max-h-40 gap-1 overflow-y-auto rounded-md border border-border bg-muted/40 p-2 font-mono text-xs"
-								)
-								.children(
-									items
-										.slice(0, LISTED)
-										.map((item) =>
+							Scrollable(
+								h,
+								{
+									root: "flex min-w-0 flex-col rounded-md border border-border bg-muted/40",
+									viewport: "max-h-40 min-w-0",
+									content: "",
+									tabStop: true,
+								},
+								[
+									h.ul.class("grid gap-1 p-2 font-mono text-xs").children(
+										items
+											.slice(0, LISTED)
+											.map((item) =>
+												h.li
+													.key(`${item.line_number}`)
+													.class("truncate")
+													.attr("title", item.raw)
+													.children(item.raw)
+											),
+										count > LISTED &&
 											h.li
-												.key(`${item.line_number}`)
-												.class("truncate")
-												.attr("title", item.raw)
-												.children(item.raw)
-										),
-									count > LISTED &&
-										h.li
-											.class("font-sans text-muted-foreground")
-											.children(`and ${count - LISTED} more`)
-								),
+												.class("font-sans text-muted-foreground")
+												.children(`and ${count - LISTED} more`)
+									),
+								]
+							),
 							h.div.class("flex justify-end gap-2").children(
 								dialog.initialFocus(dialog.close(h.button.class(outlineButton))).children("Cancel"),
 								h.button
