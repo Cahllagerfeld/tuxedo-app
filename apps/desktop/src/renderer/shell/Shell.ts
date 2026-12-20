@@ -80,7 +80,7 @@ const Undo = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 const sidebarToggle = <M>(h: Html.H<M>, open: boolean, controls: M, sheet: boolean) =>
 	h.button
 		.key(sheet ? "sidebar-sheet" : "sidebar")
-		.class(ghostIconButton, sheet ? "md:hidden" : "hidden md:inline-flex")
+		.class(ghostIconButton, sheet ? "md:hidden" : "max-md:hidden")
 		.attrs({
 			type: "button",
 			"aria-label": "Toggle Sidebar",
