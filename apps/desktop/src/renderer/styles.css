@@ -2,7 +2,6 @@
 @import "@fontsource-variable/figtree";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* The shared Workspace palette lives with the pure UI helpers. */
 @source "../lib/modules/workspace/ui/workspace-colors.ts";
 
 /* Electron follows the system appearance through prefers-color-scheme. */

@@ -53,10 +53,6 @@ const confirmed = (revision: number, items: Array<TodoItem>): ConfirmedSession =
 const callSam = HtmlLocator.role("checkbox", { name: "Call Sam" });
 
 layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
-	// The backend commits a completion, an external save lands and is notified
-	// while the reply is outstanding, then the reply is lost. A missed update
-	// or a resubmitted write here would duplicate a recurring successor or
-	// write over the external save.
 	it.effect("recovers a lost completion reply by refreshing once, never rewriting", () =>
 		Effect.gen(function* () {
 			const changes = yield* Queue.unbounded<ObservationSignal>();
@@ -108,7 +104,7 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 					_tag: "Changed",
 					change: { scope, revision: 2, workspaceId, todoPath: path },
 				});
-				// One owner: no read overlaps the write, and nothing is shown early.
+				// No read overlaps the pending write.
 				yield* play.expect(callSam).toBeChecked(false);
 				expect(reads).toEqual({ read: 1, refresh: 0 });
 

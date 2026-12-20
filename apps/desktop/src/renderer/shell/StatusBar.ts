@@ -3,10 +3,6 @@ import { LoaderCircle } from "lucide";
 import type { ReaderProjection } from "../reader/projection";
 import { Icon } from "./icon";
 
-/**
- * File identity and whole-file counts; filtered counts belong to the List
- * toolbar. `activity` names the read or write in flight.
- */
 export const StatusBar = <M>(h: Html.H<M>, reader: ReaderProjection, activity: string | null) => {
 	const { counts } = reader.summary;
 	const parts = [

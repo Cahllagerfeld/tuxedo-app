@@ -17,7 +17,7 @@ const badge =
 const overflowBadge =
 	"inline-flex h-4 shrink-0 items-center rounded-4xl border border-current/20 bg-current/5 px-1.5 text-xs font-normal text-inherit tabular-nums";
 
-// A warning that only explains itself: no tooltip trigger, so nothing focusable pretends to act.
+// Not a focusable tooltip trigger: a warning has no action.
 const Warning = <M>(h: Html.H<M>, label: string) =>
 	h.span
 		.class("shrink-0 rounded text-destructive")
@@ -119,12 +119,10 @@ const RowDate = <M>(h: Html.H<M>, todo: TodoItem, today: string) => {
 		);
 };
 
-// The browser activates a checkbox on Space's keyup, after a refresh may have
-// moved the focus to another row, so keyup is always cancelled and the first
-// Space keydown sends the toggle instead. `checked` is controlled, so the box
-// shows only the confirmed file; while writes are blocked it stays focusable.
 const ignore = () => undefined;
 
+// The browser activates a checkbox on Space's keyup, after a refresh may have moved focus to
+// another row, so keyup is cancelled and keydown toggles. `checked` shows only the confirmed file.
 const Completion = <M>(h: Html.H<M>, todo: TodoItem, toggle: M | null) =>
 	h.label
 		.class(
@@ -152,10 +150,6 @@ const Completion = <M>(h: Html.H<M>, todo: TodoItem, toggle: M | null) =>
 				Icon(h, Check, "pointer-events-none absolute size-3 text-primary-foreground")
 		);
 
-/**
- * One dense List row. `toggle` requests the other completion state, or is
- * `null` while writes are blocked.
- */
 export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, toggle: M | null) => {
 	const recurrence = recurrenceLabel(todo.metadata.rec);
 	return h.div

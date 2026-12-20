@@ -6,13 +6,11 @@ import type {
 	TodoFileChange,
 } from "@tuxedo/contracts";
 
-/** The newest revision a change notification reported, within one backend scope. */
 export type ObservedRevision = Pick<TodoFileChange, "scope" | "revision">;
 
 export type CompletionRequest = DesktopRequest<"setTodoCompletion">;
 export type UndoRequest = DesktopRequest<"undoTodo">;
 
-/** The one session-changing request in flight, as it was sent. */
 export type PendingWrite =
 	| { readonly kind: "completion"; readonly request: CompletionRequest }
 	| { readonly kind: "undo"; readonly request: UndoRequest };
@@ -20,11 +18,6 @@ export type PendingWrite =
 /** `setTodoCompletion` and `undoTodo` share the Todo outcome. */
 export type TodoOutcome = DesktopResponse<"setTodoCompletion">;
 
-/**
- * What the root knows about the backend session: the displayed confirmed
- * snapshot, the newest revision any change notification reported, and the one
- * read or write in flight. Reads and writes never overlap.
- */
 export type SessionState = {
 	readonly shown: ConfirmedSession | null;
 	readonly observed: ObservedRevision | null;
@@ -32,16 +25,11 @@ export type SessionState = {
 	readonly reading: boolean;
 	readonly readFailure: string | null;
 	readonly pending: PendingWrite | null;
-	/**
-	 * The displayed snapshot owes a `refreshSession` before it may be written
-	 * from again: a write's outcome is unknown, or it was rejected, perhaps
-	 * because the persisted Active workspace changed behind a cached session.
-	 */
+	/** Owes a `refreshSession` before writes: a write was rejected or its outcome is unknown. */
 	readonly recovering: boolean;
 	readonly notice: string | null;
 };
 
-/** The Command a transition asks the root to issue. `refresh` reads with `refreshSession`. */
 export type SessionCommand =
 	| { readonly _tag: "Read"; readonly refresh: boolean }
 	| { readonly _tag: "Write"; readonly write: PendingWrite };
@@ -61,8 +49,6 @@ export const initialSession: SessionState = {
 
 const stay = (state: SessionState): SessionStep => ({ state, command: null });
 
-// A notification is a wake-up signal: it never selects a file or populates the
-// screen. It only says the displayed snapshot may be behind.
 function isBehind({ shown, observed }: SessionState): boolean {
 	if (observed === null) return false;
 	if (shown === null) return true;
@@ -76,7 +62,6 @@ function readCommand(state: SessionState): SessionStep {
 	};
 }
 
-// Once idle, reads if the snapshot is missing, behind or owes a recovery read.
 function next(state: SessionState): SessionStep {
 	const due =
 		state.listening &&
@@ -86,7 +71,6 @@ function next(state: SessionState): SessionStep {
 	return due ? readCommand(state) : stay(state);
 }
 
-/** Only an idle, current, confirmed ready snapshot may be written from. */
 export function canWrite(state: SessionState): boolean {
 	return (
 		state.listening &&
@@ -99,12 +83,10 @@ export function canWrite(state: SessionState): boolean {
 	);
 }
 
-/** The change listener is installed, so the first read can no longer miss a change. */
 export function startedListening(state: SessionState): SessionStep {
 	return next({ ...state, listening: true });
 }
 
-/** Records a newer revision even during a read or write; reads again once idle if behind. */
 export function observedChange(state: SessionState, change: ObservedRevision): SessionStep {
 	const { observed } = state;
 	const newer =
@@ -113,14 +95,10 @@ export function observedChange(state: SessionState, change: ObservedRevision): S
 	return newer ? next({ ...state, observed: change }) : stay(state);
 }
 
-/**
- * Accepts a read unless it would install a lower revision of the same scope.
- * A recovery that finds the catalogue unreadable keeps the last display
- * read-only and offers Retry; a switch or Home is authoritative and installed.
- */
 export function readSucceeded(state: SessionState, confirmed: ConfirmedSession): SessionStep {
 	const { shown } = state;
-	// Both refusals keep any owed recovery and offer Retry rather than read in a loop.
+	// A recovery finding the catalogue unavailable keeps the last display read-only. Both refusals
+	// keep any owed recovery and offer Retry rather than rereading in a loop.
 	if (
 		state.recovering &&
 		shown?.session.status === "ready" &&
@@ -130,8 +108,7 @@ export function readSucceeded(state: SessionState, confirmed: ConfirmedSession):
 	const accepted =
 		shown === null || shown.scope !== confirmed.scope || confirmed.revision >= shown.revision;
 	if (!accepted) return readFailed(state, "The Workspace session answered with an older revision.");
-	// Scope is fixed for the life of the backend, so a notification from another
-	// scope is obsolete once a read has answered from the current one.
+	// Scope is fixed per backend, so another scope's notification is obsolete once this one answers.
 	const observed = state.observed?.scope === confirmed.scope ? state.observed : null;
 	return next({
 		...state,
@@ -143,12 +120,10 @@ export function readSucceeded(state: SessionState, confirmed: ConfirmedSession):
 	});
 }
 
-/** Keeps the displayed snapshot and any owed recovery; nothing is reread until a notification or Retry. */
 export function readFailed(state: SessionState, reason: string): SessionStep {
 	return stay({ ...state, reading: false, readFailure: reason });
 }
 
-/** Repeats the owed read, so a failed recovery retries `refreshSession` and never the write. */
 export function retried(state: SessionState): SessionStep {
 	return state.listening && !state.reading && state.pending === null
 		? readCommand(state)
@@ -159,10 +134,8 @@ export function dismissedNotice(state: SessionState): SessionStep {
 	return stay({ ...state, notice: null });
 }
 
-/** The displayed snapshot a write is bound to: scope, revision and Workspace. */
 export type Identity = UndoRequest;
 
-/** The identity of a ready snapshot, or `null` when nothing can be written. */
 export function identityOf(shown: ConfirmedSession | null): Identity | null {
 	return shown?.session.status === "ready" && shown.session.catalogue.active_workspace_id !== null
 		? {
@@ -184,7 +157,6 @@ type ReadySession = ConfirmedSession & {
 	readonly session: Extract<ConfirmedSession["session"], { status: "ready" }>;
 };
 
-// The writable snapshot and its identity, if a request rendered from `rendered` still targets it.
 function currentReady(
 	state: SessionState,
 	rendered: Identity | null
@@ -199,14 +171,9 @@ function submit(state: SessionState, write: PendingWrite): SessionStep {
 	return { state: { ...state, pending: write, notice: null }, command: { _tag: "Write", write } };
 }
 
-/** The Todo item a completion request targets and the state it asks for. */
 export type CompletionTarget = Pick<CompletionRequest, "lineNumber" | "expectedRaw" | "completed">;
 
-/**
- * Requests a completion state for a Todo item rendered from `identity`. Refused
- * synchronously when busy, stale, or when the target no longer matches the
- * confirmed snapshot. The request is rebuilt from the snapshot, never the row.
- */
+// Rebuilds the request from the confirmed snapshot, never from the rendered row.
 export function requestedCompletion(
 	state: SessionState,
 	identity: Identity | null,
@@ -229,7 +196,6 @@ export function requestedCompletion(
 	});
 }
 
-/** Requests the confirmed snapshot's Undo, under the same refusal rules. */
 export function requestedUndo(state: SessionState, identity: Identity | null): SessionStep {
 	const current = currentReady(state, identity);
 	if (!current?.shown.undoLabel) return stay(state);
@@ -239,11 +205,8 @@ export function requestedUndo(state: SessionState, identity: Identity | null): S
 const isPending = ({ pending }: SessionState, write: PendingWrite) =>
 	pending?.kind === write.kind && sameIdentity(pending.request, write.request);
 
-// Merges a confirmed Todo file into the snapshot the write was requested from.
-// The displayed scope, revision and active Workspace must still be the
-// request's, so a late result cannot land on another Workspace that shares the
-// path. Anything else is unrelated: another scope, Workspace or file, or no
-// newer revision.
+// The shown identity must still be the request's, so a late result cannot land on another
+// Workspace that shares the path.
 function merge(
 	shown: ConfirmedSession | null,
 	request: PendingWrite["request"],
@@ -268,7 +231,6 @@ function merge(
 	};
 }
 
-// The write may have committed: read with `refreshSession` and never resubmit.
 function uncertain(state: SessionState, reason: string): SessionStep {
 	return next({
 		...state,
@@ -278,7 +240,6 @@ function uncertain(state: SessionState, reason: string): SessionStep {
 	});
 }
 
-/** Settles the pending write with its outcome. Ignores a reply to any other request. */
 export function writeAnswered(
 	state: SessionState,
 	write: PendingWrite,
@@ -293,7 +254,6 @@ export function writeAnswered(
 	return next({ ...state, shown, pending: null, notice });
 }
 
-/** A lost, failed or malformed reply leaves the outcome unknown. */
 export function writeFailed(state: SessionState, write: PendingWrite, reason: string): SessionStep {
 	return isPending(state, write) ? uncertain(state, reason) : stay(state);
 }

@@ -10,7 +10,6 @@ import { isDeferred } from "#lib/modules/todo/domain/todo-threshold.ts";
 type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
 export type Workspace = ReadySession["catalogue"]["workspaces"][number];
 
-/** The List as the Active workspace's saved preferences show it, with whole-file counts. */
 export type ReaderProjection = {
 	readonly workspace: Workspace;
 	readonly path: string;
@@ -20,8 +19,6 @@ export type ReaderProjection = {
 	readonly hiddenDeferred: number;
 };
 
-// Same ordering as the shipping List: valid Due dates first, ties and the
-// undated in file order.
 function byDueDate(left: TodoItem, right: TodoItem) {
 	const a = validDueDate(left.metadata.due);
 	const b = validDueDate(right.metadata.due);

@@ -7,7 +7,6 @@ import { createRequire } from "node:module";
 
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 if (process.platform !== "darwin") throw Error("Local packaging currently requires macOS");
-// The opt-in Effect UI build packages its own outputs into effect-out/out.
 const outputs = process.argv.includes("--effect") ? "effect-out" : ".";
 const stage = await mkdtemp(join(tmpdir(), "tuxedo-package-"));
 try {

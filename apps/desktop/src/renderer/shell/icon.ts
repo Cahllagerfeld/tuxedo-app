@@ -10,7 +10,6 @@ const strings = (attributes: Attributes) =>
 		)
 	);
 
-// Lucide draws with these six shapes; an unknown one is a version mismatch.
 function shape<M>(h: Html.H<M>, tag: string, attributes: Attributes) {
 	const values = strings(attributes);
 	switch (tag) {
@@ -33,7 +32,6 @@ function shape<M>(h: Html.H<M>, tag: string, attributes: Attributes) {
 	}
 }
 
-/** A decorative Lucide icon in the current text color; labels belong to the surrounding control. */
 export const Icon = <M>(h: Html.H<M>, node: IconNode, className = "size-4") =>
 	h.svg
 		.class("shrink-0", className)

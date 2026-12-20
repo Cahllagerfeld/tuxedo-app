@@ -29,11 +29,7 @@ const Empty = <M>(h: Html.H<M>, title: string, description: string) =>
 				)
 		);
 
-/**
- * Keys a row by its raw line, so a row moves with its Todo item when lines
- * change elsewhere and is rebuilt when its own line changes, which ends any
- * pointer press begun on it. Identical lines add their line number.
- */
+// Keyed by raw line, so a changed line rebuilds its row and ends any press begun on it.
 function rowKeys(visible: readonly TodoItem[]) {
 	const counts = new Map<string, number>();
 	for (const { raw } of visible) counts.set(raw, (counts.get(raw) ?? 0) + 1);
@@ -42,11 +38,7 @@ function rowKeys(visible: readonly TodoItem[]) {
 	);
 }
 
-/**
- * The dense List. `toggle` is `null` while writes are blocked. It stays
- * mounted when no row is left, so a focused row that leaves it hands the
- * focus to the List and its empty state instead of the page.
- */
+// Stays mounted when empty, so focus leaving with the last row lands on the List, not the page.
 export const TodoList = <M>(
 	h: Html.H<M>,
 	reader: ReaderProjection,

@@ -4,7 +4,7 @@
 @import "@fontsource-variable/figtree";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* The opt-in Effect UI renderer has its own entry and stylesheet. */
+/* The Effect UI renderer builds its own stylesheet. */
 @source not "../renderer";
 
 @custom-variant dark (&:is(.dark *));

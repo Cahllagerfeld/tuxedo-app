@@ -4,9 +4,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { desktopElectron } from "./vite.electron.ts";
 
-// Opt-in Effect UI renderer: a plain HTML entry without the SvelteKit plugin or adapter.
-// Outputs mirror the default `build` and `dist-electron` pair under `effect-out`, so main
-// finds its renderer at `../build` and the default outputs stay intact.
+// Mirrors the default `build` and `dist-electron` pair, so main finds its renderer at `../build`.
 const desktop = fileURLToPath(new URL(".", import.meta.url));
 const output = join(desktop, "effect-out");
 

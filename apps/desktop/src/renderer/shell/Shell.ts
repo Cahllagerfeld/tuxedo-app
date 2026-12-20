@@ -20,7 +20,6 @@ export type ShellMessages<M> = {
 	readonly toggleCompletion: (item: TodoItem) => M;
 };
 
-/** The write in flight, if any. The List keeps showing the last confirmed contents meanwhile. */
 export type Pending = "completion" | "undo" | null;
 
 export type ShellOptions<M> = {
@@ -30,7 +29,6 @@ export type ShellOptions<M> = {
 	readonly today: string;
 	readonly sidebarOpen: boolean;
 	readonly sidebarSheetOpen: boolean;
-	/** Whether a write may start now: false while one is pending or the session needs recovery. */
 	readonly canWrite: boolean;
 	readonly pending: Pending;
 	readonly notice: string | null;
@@ -44,7 +42,7 @@ const ghostButton = `inline-flex h-8 gap-1.5 px-2.5 ${ghost} data-disabled:curso
 const outlineButton =
 	"inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-sm font-medium whitespace-nowrap shadow-xs outline-none transition-all hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50";
 
-// Stays focusable while disabled, so a focused Undo keeps the focus while it runs.
+// A focused Undo keeps focus while it runs.
 const Undo = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 	const label = options.shown?.undoLabel;
 	return Button(h, {
@@ -95,7 +93,6 @@ const Header = <M>(h: Html.H<M>, options: ShellOptions<M>, ready: boolean) =>
 				: h.span.class("pl-2 text-xs font-semibold tracking-wide").children("Tuxedo")
 		);
 
-// A failed refresh keeps the last confirmed contents on screen and says so.
 const RefreshFailure = <M>(h: Html.H<M>, reason: string, reading: boolean, retry: M) =>
 	h.div
 		.class("flex shrink-0 flex-wrap items-center gap-3 border-b p-3 text-sm")
@@ -155,7 +152,7 @@ const Reader = <M>(h: Html.H<M>, options: ShellOptions<M>, reader: ReaderProject
 			.key("content")
 			.class(
 				"flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
-				// The narrow sheet covers the List; keep keyboard focus out of it too.
+				// The narrow sheet covers the List, so keep focus out of it.
 				options.sidebarSheetOpen && "max-md:[interactivity:inert]"
 			)
 			.children(
@@ -202,8 +199,7 @@ const Content = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 	}
 };
 
-// Floats over the bottom of the surface, so showing or dismissing it never
-// moves the List. The live region stays mounted so each new text is announced.
+// The live region stays mounted so each new notice is announced.
 const Notice = <M>(h: Html.H<M>, notice: string | null, ready: boolean, dismiss: M) =>
 	h.div
 		.key("notice")
@@ -228,7 +224,6 @@ const Notice = <M>(h: Html.H<M>, notice: string | null, ready: boolean, dismiss:
 					)
 		);
 
-/** The window: draggable header and the inset rounded surface holding the current screen. */
 export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 	const ready = options.shown?.session.status === "ready";
 	return h.div

@@ -11,28 +11,20 @@ import {
 } from "@tuxedo/contracts";
 
 /**
- * A desktop request that failed in transport, was refused by the bridge, got
- * no reply in time or returned an invalid response. A mutation may still have
- * been committed, so recover through a read and never resubmit it.
- * Application rejections and conflicts are not failures: they arrive as
- * `status` outcomes.
+ * A lost, refused, late or invalid reply. A write may still have committed, so recover through a
+ * read and never resubmit. Rejections and conflicts arrive as `status` outcomes instead.
  */
 export class DesktopError extends Data.TaggedError("DesktopError")<{
 	readonly operation: string;
 	readonly message: string;
 }> {}
 
-/**
- * `Listening` arrives once the change listener is installed, before any
- * `Changed`. Readers wait for it so no change can slip between their first
- * read and the subscription.
- */
+/** `Listening` precedes any `Changed`, so a read started after it cannot miss a change. */
 export type ObservationSignal =
 	{ readonly _tag: "Listening" } | { readonly _tag: "Changed"; readonly change: TodoFileChange };
 
 type Operation = "readSession" | "refreshSession" | "setTodoCompletion" | "undoTodo";
 
-/** The part of the preload bridge this renderer phase uses. */
 export type DesktopBridge = Pick<DesktopAPI, Operation> & TodoFileObservation;
 
 const describe = (error: unknown) =>
@@ -48,8 +40,6 @@ const call = <K extends Operation>(
 		try: send,
 		catch: (error) => new DesktopError({ operation, message: describe(error) }),
 	}).pipe(
-		// A reply that never arrives is a lost reply. Stopping the wait cannot
-		// cancel the request in main, so a write may still commit.
 		Effect.timeoutOrElse({
 			duration: REPLY_TIMEOUT,
 			orElse: () =>
@@ -67,16 +57,11 @@ const call = <K extends Operation>(
 		)
 	);
 
-/**
- * The renderer's only path to main. Responses and events are validated again
- * here with the shared contracts: the bridge is a structured-clone boundary,
- * and an invalid payload must become a typed failure rather than a display.
- */
+/** Revalidates replies and events, so an invalid payload is never displayed. */
 export class Desktop extends Context.Service<
 	Desktop,
 	{
 		readonly readSession: Effect.Effect<ConfirmedSession, DesktopError>;
-		/** Reconciles disk for read-only recovery; unchanged contents keep revision and Undo. */
 		readonly refreshSession: Effect.Effect<ConfirmedSession, DesktopError>;
 		readonly setTodoCompletion: (
 			request: DesktopRequest<"setTodoCompletion">
@@ -113,6 +98,6 @@ export class Desktop extends Context.Service<
 			})
 		);
 
-	/** The preload bridge of this window. Read when the Layer is built, not on import. */
+	/** Reads `window.desktop` when the Layer is built, not on import. */
 	static readonly layer = Layer.unwrap(Effect.sync(() => Desktop.fromBridge(window.desktop)));
 }

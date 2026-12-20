@@ -19,7 +19,6 @@ const renderers = new Set(["renderer", "effect-renderer"]);
 const packageName = (value) =>
 	value.startsWith("@") ? value.split("/").slice(0, 2).join("/") : value.split("/")[0];
 const svelteBound = new Map();
-// The Effect UI entry must not load Svelte through a package that builds on it.
 async function usesSvelte(value) {
 	if (/^[.#$/]/.test(value) || value.startsWith("node:")) return false;
 	const name = packageName(value);

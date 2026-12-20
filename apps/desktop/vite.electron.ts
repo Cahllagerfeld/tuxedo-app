@@ -4,11 +4,7 @@ import type { ElectronOptions } from "vite-plugin-electron";
 
 export const rendererOrigin = "http://127.0.0.1:1420";
 
-/**
- * Builds main and the sandboxed single-file preload, then launches Electron in development.
- * Without `outDir`, outputs go to `dist-electron` and Electron starts the package's `main`.
- * With `outDir`, Electron starts that directory's `main.js` so stale default artifacts never run.
- */
+/** With `outDir`, Electron starts its `main.js`, so stale default artifacts never run. */
 export function desktopElectron(desktop: string, outDir?: string) {
 	let started = false;
 	const start: NonNullable<ElectronOptions["onstart"]> = async ({ startup }) => {

@@ -59,10 +59,6 @@ export const Unavailable = <M>(
 					.children("Retry")
 		);
 
-/**
- * Setup and recovery screen without a loaded Todo file. Lists the saved
- * Workspaces for orientation; opening and creating them are not offered yet.
- */
 export const Home = <M>(h: Html.H<M>, catalogue: Catalogue, warning: string | null) => {
 	const { workspaces } = catalogue;
 	return h.div.class("min-h-0 min-w-0 flex-1 overflow-auto").children(

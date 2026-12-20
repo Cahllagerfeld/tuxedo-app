@@ -10,10 +10,6 @@ const views = [
 	{ label: "Completed", icon: CircleCheck, count: "completed" },
 ] as const;
 
-/**
- * Active workspace identity and whole-file counts. The List shows All items;
- * switching Workspaces and filtering are not offered yet, so nothing here acts.
- */
 export const Sidebar = <M>(h: Html.H<M>, reader: ReaderProjection, id: string) =>
 	h.aside
 		.id(id)
