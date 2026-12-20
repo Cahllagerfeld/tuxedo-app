@@ -12,7 +12,7 @@ export const Sidebar = <M>(
 	h.aside
 		.id("workspace-sidebar")
 		.class(
-			"flex h-full w-(--sidebar-width) flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
+			"flex h-full w-(--sidebar-width) shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
 		)
 		.attr("aria-label", "Workspace")
 		.children(

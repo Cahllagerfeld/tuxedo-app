@@ -54,15 +54,33 @@ export type ShellOptions<M> = {
 type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
 
 const SHEET_TOGGLE = "sidebar-sheet-toggle";
+const SIDEBAR = "workspace-sidebar";
 
+// The sidebar stays mounted and slides: a column whose width collapses when wide, an overlay sheet when narrow.
+// Closed, it is inert, so it leaves the tab order and the accessibility tree.
+const sidebarFrameClass = (open: boolean, sheet: boolean) =>
+	[
+		"flex min-h-0 shrink-0 justify-end overflow-hidden ease-out",
+		"max-md:fixed max-md:top-(--window-toolbar-height) max-md:bottom-0 max-md:left-0 max-md:z-50 max-md:transition-[translate,box-shadow] max-md:duration-200",
+		sheet ? "max-md:shadow-lg" : "max-md:-translate-x-full max-md:[interactivity:inert]",
+		"md:transition-[width] md:duration-200",
+		open ? "md:w-(--sidebar-width)" : "md:w-0 md:[interactivity:inert]",
+	].join(" ");
+
+// The closed sheet stays mounted but inert, so focus left inside it counts as lost.
 const ReturnFocus = Mount.make(
 	"ReturnFocus",
-	{ args: { to: Schema.String } },
-	(_node: Element, { to }) =>
+	{ args: { to: Schema.String, from: Schema.String } },
+	(_node: Element, { to, from }) =>
 		Effect.addFinalizer(() =>
 			Effect.sync(() => {
 				const focused = document.activeElement;
-				if (focused === null || focused === document.body || !focused.isConnected)
+				if (
+					focused === null ||
+					focused === document.body ||
+					!focused.isConnected ||
+					focused.closest(`#${from}`) !== null
+				)
 					document.getElementById(to)?.focus();
 			})
 		).pipe(Effect.andThen(Effect.never))
@@ -87,7 +105,7 @@ const sidebarToggle = <M>(h: Html.H<M>, open: boolean, controls: M, sheet: boole
 		.attrs({
 			type: "button",
 			"aria-label": "Toggle Sidebar",
-			"aria-controls": "workspace-sidebar",
+			"aria-controls": SIDEBAR,
 			"aria-expanded": open ? "true" : "false",
 			...(sheet ? { id: SHEET_TOGGLE } : {}),
 		})
@@ -166,11 +184,10 @@ const WorkspaceView = <M>(
 	const projection = projectReader(session, options.reader.today, options.reader.state);
 	const { messages } = options;
 	const sheet = options.sidebarSheetOpen;
-	const sidebar = (h: Html.H<M>, className: string) =>
-		h.div
-			.key("sidebar")
-			.class(className)
-			.children(Sidebar(h, projection, options.reader, switcher));
+	const sidebar = h.div
+		.key("sidebar")
+		.class(sidebarFrameClass(options.sidebarOpen, sheet))
+		.children(Sidebar(h, projection, options.reader, switcher));
 	return h.div.class("relative flex min-h-0 min-w-0 flex-1 overflow-hidden").children(
 		sheet &&
 			h.div
@@ -179,18 +196,15 @@ const WorkspaceView = <M>(
 					"fixed inset-x-0 top-(--window-toolbar-height) bottom-0 z-40 bg-black/10 supports-backdrop-filter:backdrop-blur-xs md:hidden"
 				)
 				.attr("aria-hidden", "true")
-				.onMount(ReturnFocus({ to: SHEET_TOGGLE }))
+				.onMount(ReturnFocus({ to: SHEET_TOGGLE, from: SIDEBAR }))
 				.on("click", messages.dismissSidebarSheet),
 		sheet
-			? sidebar(
-					h,
-					"fixed top-(--window-toolbar-height) bottom-0 left-0 z-50 flex shadow-lg md:hidden"
-				).onMount(
+			? sidebar.onMount(
 					Dismissal.TrackDismissal({ reasons: ["escape-key"] }).pipe(
 						Mount.map(() => messages.dismissSidebarSheet)
 					)
 				)
-			: options.sidebarOpen && sidebar(h, "hidden min-h-0 shrink-0 md:flex"),
+			: sidebar,
 		h.main
 			.key("content")
 			.class(
