@@ -31,7 +31,7 @@ function parseLine(line_number: number, raw: string): TodoFile["items"][number] 
 		else {
 			const match =
 				/^([^:\p{White_Space}]+):([^:\p{White_Space}]+)$/u.exec(token) ??
-				(token.startsWith("board:") ? [token, "board", token.slice(6)] : null);
+				/^(board(?:-done)?):(.*)$/u.exec(token);
 			if (match) {
 				metadataTokens.push(token);
 				Object.defineProperty(metadata, match[1], {
