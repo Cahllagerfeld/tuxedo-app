@@ -1,4 +1,6 @@
 import { Schema } from "effect";
+import type { SavedView, SavedViewFilterValues, TodoSortOrder } from "@tuxedo/contracts";
+import type { TodoItem } from "@tuxedo/contracts/todo";
 import { UiSchema } from "effect/ui";
 
 export const ReaderStatus = Schema.Literals(["all", "open", "completed"]);
@@ -75,6 +77,24 @@ export const ReaderAction = UiSchema.TaggedEnum({
 	ClosedDetails: {},
 });
 export type ReaderAction = typeof ReaderAction.Type;
+
+export type ReaderOptions<M> = {
+	readonly state: ReaderState;
+	readonly today: string;
+	readonly canWrite: boolean;
+	readonly canWriteViews: boolean;
+	readonly toggleCompletion: (item: TodoItem) => M;
+	readonly change: (action: ReaderAction) => M;
+	readonly sort: (order: TodoSortOrder) => M;
+	readonly showDeferred: (show: boolean) => M;
+	readonly views: readonly SavedView[];
+	readonly viewsLoading: boolean;
+	readonly viewsError: string | null;
+	readonly retryViews: M;
+	readonly saveView: (name: string, filters: SavedViewFilterValues) => M;
+	readonly deleteView: (viewId: string) => M;
+	readonly dismissSidebarSheet: M;
+};
 
 export const initialReader: ReaderState = {
 	filters: { status: "all", search: "", project: null, context: null, priority: null, due: null },

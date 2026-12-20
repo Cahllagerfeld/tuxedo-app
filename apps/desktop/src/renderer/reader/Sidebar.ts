@@ -6,8 +6,15 @@ import { Check, ChevronDown, Circle, CircleCheck, List, Plus, Search, Trash2, X 
 import { dueLabels } from "#lib/modules/todo/domain/todo-due.ts";
 import { Icon } from "../shell/icon";
 import type { ReaderProjection } from "./projection";
-import type { ReaderOptions } from "./Reader";
-import { ReaderAction, DueFilter, type FacetKind, type FilterSection, sameFilters } from "./state";
+import { ViewsError } from "./SaveViewDialog";
+import {
+	ReaderAction,
+	DueFilter,
+	type FacetKind,
+	type FilterSection,
+	type ReaderOptions,
+	sameFilters,
+} from "./state";
 import { iconButton, input, outlineButton, sidebarItem, smallButton } from "./styles";
 
 const statuses = [
@@ -108,23 +115,6 @@ const SavedViewRow = <M>(
 				.disabled(!options.canWriteViews)
 				.on("click", options.deleteView(view.id))
 				.children(Icon(h, Trash2, "size-3.5"))
-		);
-
-export const ViewsError = <M>(h: Html.H<M>, options: ReaderOptions<M>, className: string) =>
-	options.viewsError !== null &&
-	h.div
-		.class("flex flex-wrap items-center gap-2", className)
-		.children(
-			h.p
-				.class("min-w-0 flex-1 text-xs text-destructive")
-				.attr("role", "alert")
-				.children(options.viewsError),
-			h.button
-				.class(outlineButton)
-				.attr("type", "button")
-				.disabled(options.viewsLoading)
-				.on("click", options.retryViews)
-				.children("Retry saved views")
 		);
 
 const SavedViews = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) =>

@@ -2,11 +2,14 @@ import { Schema } from "effect";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html";
+import { Dialog } from "effect/ui/kit";
 import { X } from "lucide";
 import { validDueDate } from "#lib/modules/todo/domain/todo-due.ts";
 import { recurrenceLabel } from "#lib/modules/todo/domain/todo-recurrence.ts";
 import { isDeferred, showFromDate } from "#lib/modules/todo/domain/todo-threshold.ts";
 import { Icon } from "../shell/icon";
+import type { ReaderProjection } from "./projection";
+import { ReaderAction, type ReaderOptions } from "./state";
 import { iconButton } from "./styles";
 
 const WIDE = "(min-width: 64rem)";
@@ -25,7 +28,7 @@ const DetailsPaneMessage = UiSchema.TaggedEnum({
 });
 
 // Owns the viewport breakpoint and the pane width, so a drag re-renders only this instance.
-export const DetailsPane = Html.component({
+const DetailsPane = Html.component({
 	name: "DetailsPane",
 	model: Schema.Struct({
 		wide: Schema.Boolean,
@@ -156,7 +159,7 @@ const RawLine = <M>(h: Html.H<M>, todo: TodoItem, fileName: string) => {
 		);
 };
 
-export const DetailsBody = <M>(
+const DetailsBody = <M>(
 	h: Html.H<M>,
 	todo: TodoItem,
 	options: {
@@ -237,4 +240,77 @@ export const DetailsBody = <M>(
 			RawLine(h, todo, options.fileName)
 		)
 	);
+};
+
+export const Details = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) => {
+	const item = reader.details;
+	const close = options.change(ReaderAction.ClosedDetails());
+	return DetailsPane(h, {
+		view: (pane) =>
+			h.div.class("contents").children(
+				item !== null &&
+					pane.wide && [
+						pane.resizer(
+							h.div
+								.key("details-resizer")
+								.class(
+									"relative w-px shrink-0 cursor-col-resize touch-none bg-border outline-none after:absolute after:inset-y-0 after:-left-1 after:w-2 hover:bg-ring focus-visible:bg-ring data-dragging:bg-ring"
+								)
+						),
+						pane
+							.pane(
+								h.aside
+									.key("details-pane")
+									.class("flex min-h-0 max-w-[50%] shrink-0 flex-col bg-background")
+									.attr("aria-label", "Todo item details")
+									.on("keydown", HtmlKeyboard.shortcuts([{ key: "Escape", message: close }]))
+							)
+							.children(
+								DetailsBody(h, item, {
+									today: options.today,
+									fileName: reader.fileName,
+									title: h.h2,
+									close: h.button.on("click", close),
+								})
+							),
+					],
+				Dialog(h, {
+					props: { open: item !== null && !pane.wide },
+					onEmit: {
+						RequestedOpen: () => undefined,
+						RequestedClose: () => close,
+						Settled: () => undefined,
+					},
+					view: (dialog) =>
+						h.div.class("contents").children(
+							item !== null &&
+								dialog.portal(h.div)?.children(
+									dialog.backdrop(
+										h.div.class(
+											"fixed inset-0 z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs"
+										)
+									),
+									dialog
+										.viewport(h.div.class("fixed inset-y-0 right-0 z-50 flex w-full max-w-sm"))
+										.children(
+											dialog
+												.popup(
+													h.div.class(
+														"flex min-h-0 w-full flex-col border-l border-border bg-background shadow-lg outline-none"
+													)
+												)
+												.children(
+													DetailsBody(h, item, {
+														today: options.today,
+														fileName: reader.fileName,
+														title: dialog.title(h.h2),
+														close: dialog.close(h.button),
+													})
+												)
+										)
+								)
+						),
+				})
+			),
+	});
 };
