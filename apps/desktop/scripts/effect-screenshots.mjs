@@ -1,4 +1,4 @@
-import { firstOpenDescription, launchEnvironment, seedWorkspace } from "./effect-fixture.mjs";
+import { launchEnvironment, seedWorkspace } from "./effect-fixture.mjs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { _electron as electron } from "playwright";
@@ -13,19 +13,23 @@ const { values } = parseArgs({
 	options: {
 		out: { type: "string" },
 		fixture: { type: "string" },
+		"ready-text": { type: "string" },
 		builds: { type: "string", default: "old,new" },
 	},
 });
 const cwd = process.cwd();
-if (!values.out)
-	throw Error("Usage: effect-screenshots.mjs --out <directory> [--fixture <todo.txt>]");
+if (!values.out || (values.fixture && !values["ready-text"]))
+	throw Error(
+		"Usage: effect-screenshots.mjs --out <directory> [--fixture <todo.txt> --ready-text <item text>]"
+	);
 const out = resolve(cwd, values.out);
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const contents = await readFile(
 	values.fixture ? resolve(cwd, values.fixture) : resolve("../../examples/todo.txt"),
 	"utf8"
 );
-const readyText = firstOpenDescription(contents);
+// Both renderers show this item once the restored Workspace is displayed.
+const readyText = values["ready-text"] ?? "Review todo.txt parser";
 const entries = { old: "dist-electron/main.js", new: "effect-out/dist-electron/main.js" };
 const builds = values.builds.split(",");
 for (const build of builds) assert(build in entries, `Unknown build ${build}`);

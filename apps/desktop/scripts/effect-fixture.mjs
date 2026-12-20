@@ -51,20 +51,3 @@ export function launchEnvironment(directory) {
 		delete environment[name];
 	return environment;
 }
-
-export const effectRoot = (page) => page.locator('[data-renderer="effect"]');
-
-// The plain description of the first open Todo item, which every renderer displays.
-export function firstOpenDescription(contents) {
-	for (const line of contents.split(/\r?\n/)) {
-		if (!line.trim() || line.startsWith("x ")) continue;
-		const words = line
-			.replace(/^\([A-Z]\) /, "")
-			.replace(/^(\d{4}-\d{2}-\d{2} ){1,2}/, "")
-			.split(" ");
-		const end = words.findIndex((word) => /^[+@]\S|^[^\s:]+:[^\s:]/.test(word));
-		const description = words.slice(0, end < 0 ? undefined : end).join(" ");
-		if (description) return description;
-	}
-	throw Error("The fixture needs an open Todo item with a plain description");
-}
