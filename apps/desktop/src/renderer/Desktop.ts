@@ -51,19 +51,27 @@ const describe = (error: unknown) =>
 
 const REPLY_TIMEOUT = "30 seconds";
 
-const send = <K extends Read | Command | Picker>(
+const call = <K extends Read | Command | Picker>(
 	operation: K,
-	request: () => Promise<DesktopResponse<K>>
-) =>
-	Effect.tryPromise({
-		try: request,
+	invoke: () => Promise<DesktopResponse<K>>,
+	deadline = true
+): Effect.Effect<DesktopResponse<K>, DesktopError> => {
+	const reply = Effect.tryPromise({
+		try: invoke,
 		catch: (error) => new DesktopError({ operation, message: describe(error) }),
 	});
-
-const validated =
-	<K extends Read | Command | Picker>(operation: K) =>
-	(reply: Effect.Effect<DesktopResponse<K>, DesktopError>) =>
-		Effect.flatMap(reply, (response) =>
+	return (
+		deadline
+			? Effect.timeoutOrElse(reply, {
+					duration: REPLY_TIMEOUT,
+					orElse: () =>
+						Effect.fail(
+							new DesktopError({ operation, message: `No reply within ${REPLY_TIMEOUT}` })
+						),
+				})
+			: reply
+	).pipe(
+		Effect.flatMap((response) =>
 			Effect.try({
 				try: () => desktopContract[operation].response.parse(response) as DesktopResponse<K>,
 				catch: (error) =>
@@ -72,20 +80,9 @@ const validated =
 						message: `Invalid desktop response: ${describe(error)}`,
 					}),
 			})
-		);
-
-const call = <K extends Read | Command>(
-	operation: K,
-	request: () => Promise<DesktopResponse<K>>
-): Effect.Effect<DesktopResponse<K>, DesktopError> =>
-	send(operation, request).pipe(
-		Effect.timeoutOrElse({
-			duration: REPLY_TIMEOUT,
-			orElse: () =>
-				Effect.fail(new DesktopError({ operation, message: `No reply within ${REPLY_TIMEOUT}` })),
-		}),
-		validated(operation)
+		)
 	);
+};
 
 export class Desktop extends Context.Service<
 	Desktop,
@@ -115,13 +112,17 @@ export class Desktop extends Context.Service<
 								new DesktopError({ operation, message: "A file dialog is already open" })
 							);
 						picking = true;
-						return send(operation, async () => {
-							try {
-								return await operations[operation](request);
-							} finally {
-								picking = false;
-							}
-						}).pipe(validated(operation));
+						return call(
+							operation,
+							async () => {
+								try {
+									return await operations[operation](request);
+								} finally {
+									picking = false;
+								}
+							},
+							false
+						);
 					});
 
 			return Desktop.of({

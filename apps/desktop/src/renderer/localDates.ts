@@ -32,7 +32,7 @@ const resumes = Stream.callback<void>((queue) =>
 	})
 );
 
-/** The local calendar date whenever it differs from the last one seen, without polling. */
+/** Emits only later changes, never the date at subscription. */
 export const localDates: Stream.Stream<string> = Stream.concat(
 	Stream.succeed(undefined),
 	resumes
