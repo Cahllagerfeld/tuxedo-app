@@ -256,7 +256,7 @@ function uncertain(state: SessionState, reason: string): SessionStep {
 		...state,
 		pending: null,
 		recovery: "refresh",
-		notice: `Could not confirm the change (${reason}). It was not sent again; the List shows the Todo file as reread from disk.`,
+		notice: `Could not confirm the change (${reason}). It was not sent again.`,
 	});
 }
 
