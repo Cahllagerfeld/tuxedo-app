@@ -45,12 +45,9 @@ describe("suggestions", () => {
 		expect(suggestions(items, today, ...at("pay due:tom|"))).toEqual([
 			{ kind: "due:", value: "due:2026-12-21", label: "Tomorrow", date: "2026-12-21" },
 		]);
-		expect(values("pay t:2026-12-2|7 now")).toEqual([
-			"t:2026-12-20",
-			"t:2026-12-21",
-			"t:2026-12-25",
-		]);
+		expect(values("pay t:3D| +Bills")).toEqual(["t:2026-12-23"]);
 		expect(values("pay due:2026-12-20|1")).toEqual(["due:2026-12-20"]);
+		expect(values("pay due:2026-12-21|")).toEqual([]);
 		for (const ignored of ["pay Due:|", "pay xdue:|", "pay du|e:", "pay at:|"])
 			expect(values(ignored)).toEqual([]);
 	});

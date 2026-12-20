@@ -115,6 +115,7 @@ Edit this line, type a space and a plus sign at the end, and press ↓ then Tab 
 Type gro after an at sign in Quick add, press Escape to close the list and Escape again to discard the draft +Autocomplete @review
 Mail ops@example.com about 3+4; neither embedded sign starts a suggestion +Autocomplete @review
 x 2026-12-19 Type arch after a plus sign while editing any line to see this completed item's Project suggested +ArchivedAutocomplete @review
-Press ⌘N, type due: and press Tab to insert today's Due date, or type tom first to insert tomorrow's +DateAutocomplete @review
-Edit this line, append t:next and click Next Friday to defer it until then +DateAutocomplete @review
-Type due:20 to see every suggested date, then type a full date or due:soon and press Enter to save it exactly as written +DateAutocomplete @review
+Press ⌘N and type due followed by a colon to see each distinct date among Today, Tomorrow, This weekend, Next week and In one week, then press Tab to insert the highlighted one +DateAutocomplete @review
+Edit this line, append t and a colon followed by fri, and click Next Friday to defer it until then +DateAutocomplete @review
+After due and a colon, type 3d, 2w or 1m and press Tab to insert the date 3 days, 2 weeks or 1 calendar month from today +DateAutocomplete @review
+After due and a colon, type 20 to see the suggested dates starting with it, or type a full date and press Enter to save it exactly as written +DateAutocomplete @review
