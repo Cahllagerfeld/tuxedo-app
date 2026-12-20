@@ -27,8 +27,12 @@ export const primaryButton = `${button} bg-primary text-primary-foreground hover
 export const destructiveButton = `${button} bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30`;
 
 export const menuPositioner = "z-50 m-0 overflow-visible border-0 bg-transparent p-0 outline-none";
-export const menuPopup =
-	"max-h-(--available-height) min-w-56 overflow-y-auto rounded-lg border border-border bg-card p-1 text-sm text-card-foreground shadow-md outline-none [app-region:no-drag]";
+const menuSurface =
+	"min-w-56 rounded-lg border border-border bg-card text-sm text-card-foreground shadow-md outline-none [app-region:no-drag]";
+export const menuPopup = `${menuSurface} max-h-(--available-height) overflow-y-auto p-1`;
+// For a menu that can outgrow the window: its ScrollArea viewport takes the cap, less the border.
+export const scrollingMenuPopup = `${menuSurface} flex flex-col overflow-hidden`;
+export const scrollingMenuViewport = "max-h-[calc(var(--available-height)_-_2px)] min-w-0";
 export const menuItem =
 	"flex h-8 min-w-0 cursor-default items-center gap-2 rounded-md px-2 outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground";
 

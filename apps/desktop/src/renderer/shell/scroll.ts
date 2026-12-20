@@ -10,6 +10,10 @@ export const scrollbarThumb = "w-full rounded-full bg-foreground/20 hover:bg-for
 export const scrollContent = "min-w-0!";
 
 export type ScrollableOptions = {
+	// Defaults fill a flex column; a box that grows with its content up to a cap passes its own,
+	// with the cap on the viewport, the element that scrolls.
+	readonly root?: string;
+	readonly viewport?: string;
 	readonly content: string;
 	// Off where the content's own controls already take focus and scroll themselves into view.
 	readonly tabStop: boolean;
@@ -23,11 +27,12 @@ export const Scrollable = <M, C extends View.Children<M>>(
 ) =>
 	ScrollArea(h, {
 		view: (area) =>
-			area.root(h.div.class("flex min-h-0 min-w-0 flex-1 flex-col")).children(
+			area.root(h.div.class(options.root ?? "flex min-h-0 min-w-0 flex-1 flex-col")).children(
 				area
 					.viewport(
 						h.div.class(
-							"min-h-0 min-w-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+							options.viewport ?? "min-h-0 min-w-0 flex-1",
+							"outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
 						)
 					)
 					.attrs(options.tabStop ? {} : { tabindex: "-1" })
