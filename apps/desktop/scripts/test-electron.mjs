@@ -37,6 +37,16 @@ const launch = async () => {
 	page.setDefaultTimeout(10000);
 	return page;
 };
+// Fails a signal wait that never settles; a healthy run settles first.
+const signalled = (wait, label) => {
+	const deadline = AbortSignal.timeout(10000);
+	return Promise.race([
+		wait,
+		new Promise((_, reject) =>
+			deadline.addEventListener("abort", () => reject(Error(`Timed out waiting for ${label}`)))
+		),
+	]);
+};
 const exit = () => once(application.process(), "exit", { signal: AbortSignal.timeout(15000) });
 // After a failure the isolated instance may hold a native prompt, so cleanup kills it instead of closing.
 const stop = async () => {
@@ -213,10 +223,13 @@ try {
 		powerMonitor.emit("resume");
 	}, signal);
 	assert.deepEqual(
-		await page.evaluate(async () => {
-			await window.received.done;
-			return window.received.changes;
-		}),
+		await signalled(
+			page.evaluate(async () => {
+				await window.received.done;
+				return window.received.changes;
+			}),
+			"preload signals"
+		),
 		[signal]
 	);
 	console.log(
@@ -288,7 +301,10 @@ try {
 		});
 	});
 	await quickAdd.fill("Unsaved draft");
-	await application.evaluate(() => globalThis.draftDirty);
+	await signalled(
+		application.evaluate(() => globalThis.draftDirty),
+		"dirty draft status"
+	);
 	const quitAnswering = (response) =>
 		application.evaluate(({ app, dialog }, response) => {
 			globalThis.quitPrompt = new Promise((resolve) => {
@@ -301,7 +317,10 @@ try {
 		}, response);
 	await quitAnswering(1);
 	assert.equal(
-		await application.evaluate(() => globalThis.quitPrompt),
+		await signalled(
+			application.evaluate(() => globalThis.quitPrompt),
+			"quit prompt"
+		),
 		"Discard unsaved Todo text?"
 	);
 	assert.equal(await quickAdd.inputValue(), "Unsaved draft");
@@ -323,7 +342,10 @@ try {
 		});
 	});
 	await page.evaluate(() => void window.desktop.selectTodoFile({}).catch(() => {}));
-	await application.evaluate(() => globalThis.dialogEntered);
+	await signalled(
+		application.evaluate(() => globalThis.dialogEntered),
+		"open dialog"
+	);
 	let shutdownDiagnostic = "";
 	application.process().stderr.setEncoding("utf8");
 	application.process().stderr.on("data", (chunk) => (shutdownDiagnostic += chunk));
