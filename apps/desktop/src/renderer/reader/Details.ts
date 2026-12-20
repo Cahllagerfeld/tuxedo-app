@@ -5,6 +5,7 @@ import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import { X } from "lucide";
 import { Icon } from "../shell/icon";
+import { Scrollable } from "../shell/scroll";
 import type { ReaderProjection } from "./projection";
 import { ReaderAction, type ReaderOptions } from "./state";
 import { iconButton } from "./styles";
@@ -200,7 +201,7 @@ const DetailsBody = <M>(
 			.class(iconButton, "absolute top-3 right-3 z-10")
 			.attrs({ type: "button", "aria-label": "Close details" })
 			.children(Icon(h, X)),
-		h.div.class("min-h-0 flex-1 space-y-6 overflow-y-auto p-6").children(
+		Scrollable(h, { content: "space-y-6 p-6", tabStop: true }, [
 			options.title
 				.class("pr-10 text-lg leading-relaxed font-medium break-words")
 				.children(todo.description),
@@ -259,8 +260,8 @@ const DetailsBody = <M>(
 							)
 					)
 			),
-			RawLine(h, todo, options.fileName)
-		)
+			RawLine(h, todo, options.fileName),
+		])
 	);
 };
 

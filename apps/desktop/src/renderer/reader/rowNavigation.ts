@@ -3,7 +3,8 @@ import { Mount } from "effect/ui";
 import { DETACHED_FIELD, INLINE_FIELD } from "../editor/Editor";
 
 const ITEM = "[data-virtual-list-item]";
-const VIEWPORT = "[data-virtual-list-viewport]";
+export const LIST_VIEWPORT = "data-todo-viewport";
+const VIEWPORT = `[${LIST_VIEWPORT}]`;
 const ROW_CONTROL = "input[type=checkbox]";
 export const EDITOR_SLOT = "data-editor-slot";
 
@@ -19,7 +20,9 @@ const firstVisible = (viewport: HTMLElement) => {
 };
 
 function neighbour(viewport: HTMLElement, from: EventTarget | null, step: number) {
-	if (from === viewport) return firstVisible(viewport);
+	// From the viewport, or the list when the List gives it focus after the focused row left.
+	if (from === viewport || (from instanceof HTMLUListElement && viewport.contains(from)))
+		return firstVisible(viewport);
 	// From a row's checkbox, or from the row itself after a click focused it, but never from its menu.
 	if (!(from instanceof HTMLElement) || from.closest('[role="menu"]') !== null) return null;
 	const item = from.closest<HTMLElement>(ITEM);

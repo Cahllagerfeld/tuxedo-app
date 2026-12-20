@@ -1,12 +1,13 @@
 import type { TodoItem } from "@tuxedo/contracts/todo";
 import type { Html } from "effect/ui/html";
-import { VirtualList } from "effect/ui/kit";
+import { ScrollArea, VirtualList } from "effect/ui/kit";
 import { FileText } from "lucide";
 import { InlineEditor } from "../editor/Editor";
 import type { EditorOptions } from "../editor/state";
 import { Icon } from "../shell/icon";
+import { scrollbarThumb, scrollbarTrack, scrollContent } from "../shell/scroll";
 import type { ReaderProjection } from "./projection";
-import { EDITOR_SLOT, ReturnRowFocus, RowNavigation } from "./rowNavigation";
+import { EDITOR_SLOT, LIST_VIEWPORT, ReturnRowFocus, RowNavigation } from "./rowNavigation";
 import { TodoRow, type RowActions } from "./TodoRow";
 import { isDeferred } from "../todoMetadata";
 
@@ -91,56 +92,74 @@ export const TodoList = <M>(
 			measure: false,
 			initialCount: 40,
 			dataset,
+			scrollContainer: "nearest",
 			...(editing < 0 ? {} : { sizes: sizesWith(items.length, editing) }),
 		},
+		// The ScrollArea's viewport scrolls the List, and draws the scrollbar in place of the native one.
 		view: (list) =>
-			list
-				.viewport(
-					h.div
-						.key(dataset)
-						.class(
-							"relative min-h-0 min-w-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
-							empty && "flex flex-col"
-						)
-						.onMount(RowNavigation({}))
-				)
-				.attr("aria-label", "Todo items")
-				.children(
-					list.list(h.ul.class("w-full")).children(
-						list.items.map((index) => {
-							const todo = items[index]!;
-							const item = list.item({
-								element: h.li
-									.key(keys[index]!)
-									.attrs({ "data-line": `${todo.line_number}`, "data-raw": todo.raw }),
-								index,
-							});
-							if (index === editing)
-								return item
-									.class("border-b border-border/50 bg-muted/40")
-									.attrs({ [EDITOR_SLOT]: "", "aria-hidden": "true" });
-							const row = actions(todo, index);
-							return item
-								.class(
-									"flex w-full items-center border-b border-border/50 transition-colors hover:bg-muted/50 has-[:focus-visible]:bg-muted/50",
-									isDeferred(todo, today) &&
-										"bg-amber-500/5 inset-shadow-[3px_0_0_var(--color-amber-500)]",
-									(row.detailsOpen || row.selection?.selected) && "bg-muted/60"
-								)
-								.children(TodoRow(h, `${dataset}\n${keys[index]}`, todo, today, row));
+			ScrollArea(h, {
+				view: (area) =>
+					area.root(h.div.key(dataset).class("flex min-h-0 min-w-0 flex-1 flex-col")).children(
+						area
+							.viewport(
+								h.div
+									.class(
+										"min-h-0 min-w-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+									)
+									.attrs({ "aria-label": "Todo items", [LIST_VIEWPORT]: "" })
+									.onMount(RowNavigation({}))
+							)
+							.children(
+								area
+									.content(
+										h.div.class(scrollContent, "relative", empty && "flex min-h-full flex-col")
+									)
+									.children(
+										list.list(h.ul.class("w-full")).children(
+											list.items.map((index) => {
+												const todo = items[index]!;
+												const item = list.item({
+													element: h.li
+														.key(keys[index]!)
+														.attrs({ "data-line": `${todo.line_number}`, "data-raw": todo.raw }),
+													index,
+												});
+												if (index === editing)
+													return item
+														.class("border-b border-border/50 bg-muted/40")
+														.attrs({ [EDITOR_SLOT]: "", "aria-hidden": "true" });
+												const row = actions(todo, index);
+												return item
+													.class(
+														"flex w-full items-center border-b border-border/50 transition-colors hover:bg-muted/50 has-[:focus-visible]:bg-muted/50",
+														isDeferred(todo, today) &&
+															"bg-amber-500/5 inset-shadow-[3px_0_0_var(--color-amber-500)]",
+														(row.detailsOpen || row.selection?.selected) && "bg-muted/60"
+													)
+													.children(TodoRow(h, `${dataset}\n${keys[index]}`, todo, today, row));
+											})
+										),
+										// Outside the virtual rows, so scrolling never unmounts or duplicates the draft's field.
+										editing >= 0 &&
+											h.div
+												.key("inline-editor")
+												.class("absolute inset-x-0 flex")
+												.style({ top: `${editing * ROW_HEIGHT}px`, height: `${EDITOR_HEIGHT}px` })
+												.onMount(
+													ReturnRowFocus({
+														line: items[editing]!.line_number,
+														raw: items[editing]!.raw,
+													})
+												)
+												.children(InlineEditor(h, editor, items[editing]!.line_number)),
+										empty
+									)
+							),
+						area.scrollbar({
+							element: h.div.class(scrollbarTrack),
+							thumb: h.div.class(scrollbarThumb),
 						})
 					),
-					// Outside the virtual rows, so scrolling never unmounts or duplicates the draft's field.
-					editing >= 0 &&
-						h.div
-							.key("inline-editor")
-							.class("absolute inset-x-0 flex")
-							.style({ top: `${editing * ROW_HEIGHT}px`, height: `${EDITOR_HEIGHT}px` })
-							.onMount(
-								ReturnRowFocus({ line: items[editing]!.line_number, raw: items[editing]!.raw })
-							)
-							.children(InlineEditor(h, editor, items[editing]!.line_number)),
-					empty
-				),
+			}),
 	});
 };
