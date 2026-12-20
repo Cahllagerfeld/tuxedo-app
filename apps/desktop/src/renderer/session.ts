@@ -44,10 +44,9 @@ export type SessionState = {
 	readonly notice: string | null;
 };
 
-/** The Command a transition asks the root to issue. */
+/** The Command a transition asks the root to issue. `refresh` reads with `refreshSession`. */
 export type SessionCommand =
-	| { readonly _tag: "ReadSession" }
-	| { readonly _tag: "RefreshSession" }
+	| { readonly _tag: "Read"; readonly refresh: boolean }
 	| { readonly _tag: "Write"; readonly write: PendingWrite };
 
 export type SessionStep = { readonly state: SessionState; readonly command: SessionCommand | null };
@@ -76,7 +75,7 @@ function isBehind({ shown, observed }: SessionState): boolean {
 function readCommand(state: SessionState): SessionStep {
 	return {
 		state: { ...state, reading: true },
-		command: { _tag: state.recovery === "refresh" ? "RefreshSession" : "ReadSession" },
+		command: { _tag: "Read", refresh: state.recovery === "refresh" },
 	};
 }
 
@@ -123,12 +122,7 @@ export function readSucceeded(state: SessionState, confirmed: ConfirmedSession):
 	const accepted =
 		shown === null || shown.scope !== confirmed.scope || confirmed.revision >= shown.revision;
 	// Keep any owed recovery and offer Retry rather than read in a loop.
-	if (!accepted)
-		return stay({
-			...state,
-			reading: false,
-			readFailure: "The Workspace session answered with an older revision.",
-		});
+	if (!accepted) return readFailed(state, "The Workspace session answered with an older revision.");
 	// Scope is fixed for the life of the backend, so a notification from another
 	// scope is obsolete once a read has answered from the current one.
 	const observed = state.observed?.scope === confirmed.scope ? state.observed : null;
@@ -158,21 +152,39 @@ export function dismissedNotice(state: SessionState): SessionStep {
 	return stay({ ...state, notice: null });
 }
 
+/** The displayed snapshot a write is bound to: scope, revision and Workspace. */
+export type Identity = UndoRequest;
+
+/** The identity of a ready snapshot, or `null` when nothing can be written. */
+export function identityOf(shown: ConfirmedSession | null): Identity | null {
+	return shown?.session.status === "ready" && shown.session.catalogue.active_workspace_id !== null
+		? {
+				scope: shown.scope,
+				revision: shown.revision,
+				workspaceId: shown.session.catalogue.active_workspace_id,
+			}
+		: null;
+}
+
+const sameIdentity = (a: Identity | null, b: Identity | null) =>
+	a !== null &&
+	b !== null &&
+	a.scope === b.scope &&
+	a.revision === b.revision &&
+	a.workspaceId === b.workspaceId;
+
 type ReadySession = ConfirmedSession & {
 	readonly session: Extract<ConfirmedSession["session"], { status: "ready" }>;
 };
 
-// The displayed identity a request was bound to when it was rendered.
+// The writable snapshot and its identity, if a request rendered from `rendered` still targets it.
 function currentReady(
 	state: SessionState,
-	identity: Pick<UndoRequest, "scope" | "revision" | "workspaceId">
-): ReadySession | null {
-	const { shown } = state;
-	if (!canWrite(state) || shown === null || shown.session.status !== "ready") return null;
-	return shown.scope === identity.scope &&
-		shown.revision === identity.revision &&
-		shown.session.catalogue.active_workspace_id === identity.workspaceId
-		? (shown as ReadySession)
+	rendered: Identity | null
+): { readonly shown: ReadySession; readonly identity: Identity } | null {
+	const identity = identityOf(state.shown);
+	return canWrite(state) && identity !== null && sameIdentity(identity, rendered)
+		? { shown: state.shown as ReadySession, identity }
 		: null;
 }
 
@@ -180,24 +192,29 @@ function submit(state: SessionState, write: PendingWrite): SessionStep {
 	return { state: { ...state, pending: write, notice: null }, command: { _tag: "Write", write } };
 }
 
+/** The Todo item a completion request targets and the state it asks for. */
+export type CompletionTarget = Pick<CompletionRequest, "lineNumber" | "expectedRaw" | "completed">;
+
 /**
- * Requests a completion state for a displayed Todo item. Refused synchronously
- * when busy, stale, or when the target no longer matches the confirmed snapshot.
- * The request is rebuilt from the snapshot, never from the row.
+ * Requests a completion state for a Todo item rendered from `identity`. Refused
+ * synchronously when busy, stale, or when the target no longer matches the
+ * confirmed snapshot. The request is rebuilt from the snapshot, never the row.
  */
-export function requestedCompletion(state: SessionState, target: CompletionRequest): SessionStep {
-	const shown = currentReady(state, target);
-	const item = shown?.session.todo_file.items.find(
+export function requestedCompletion(
+	state: SessionState,
+	identity: Identity | null,
+	target: CompletionTarget
+): SessionStep {
+	const current = currentReady(state, identity);
+	const item = current?.shown.session.todo_file.items.find(
 		(item) => item.line_number === target.lineNumber
 	);
-	if (!shown || !item || item.raw !== target.expectedRaw || item.completed === target.completed)
+	if (!current || !item || item.raw !== target.expectedRaw || item.completed === target.completed)
 		return stay(state);
 	return submit(state, {
 		kind: "completion",
 		request: {
-			scope: shown.scope,
-			revision: shown.revision,
-			workspaceId: target.workspaceId,
+			...current.identity,
 			lineNumber: item.line_number,
 			expectedRaw: item.raw,
 			completed: target.completed,
@@ -206,24 +223,18 @@ export function requestedCompletion(state: SessionState, target: CompletionReque
 }
 
 /** Requests the confirmed snapshot's Undo, under the same refusal rules. */
-export function requestedUndo(state: SessionState, target: UndoRequest): SessionStep {
-	const shown = currentReady(state, target);
-	if (!shown?.undoLabel) return stay(state);
-	return submit(state, {
-		kind: "undo",
-		request: { scope: shown.scope, revision: shown.revision, workspaceId: target.workspaceId },
-	});
+export function requestedUndo(state: SessionState, identity: Identity | null): SessionStep {
+	const current = currentReady(state, identity);
+	if (!current?.shown.undoLabel) return stay(state);
+	return submit(state, { kind: "undo", request: current.identity });
 }
 
 const isPending = ({ pending }: SessionState, write: PendingWrite) =>
-	pending !== null &&
-	pending.kind === write.kind &&
-	pending.request.scope === write.request.scope &&
-	pending.request.revision === write.request.revision &&
-	pending.request.workspaceId === write.request.workspaceId;
+	pending?.kind === write.kind && sameIdentity(pending.request, write.request);
 
-// Merges a confirmed Todo file into the snapshot it was requested from. Anything
-// else is unrelated: another scope, Workspace or file, or no newer revision.
+// Merges a confirmed Todo file into the snapshot it was requested from. No read
+// runs while a write is pending, so that snapshot is still the one shown.
+// Anything else is unrelated: another scope, Workspace or file, or no newer revision.
 function merge(
 	shown: ConfirmedSession | null,
 	request: PendingWrite["request"],
@@ -234,11 +245,8 @@ function merge(
 		shown.session.status !== "ready" ||
 		confirmed.scope !== request.scope ||
 		confirmed.workspaceId !== request.workspaceId ||
-		confirmed.scope !== shown.scope ||
-		confirmed.workspaceId !== shown.session.catalogue.active_workspace_id ||
 		confirmed.todo_file.path !== shown.session.todo_file.path ||
-		confirmed.revision <= request.revision ||
-		confirmed.revision < shown.revision
+		confirmed.revision <= request.revision
 	)
 		return null;
 	return {

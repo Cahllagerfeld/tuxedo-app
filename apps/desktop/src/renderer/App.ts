@@ -4,10 +4,11 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { localToday } from "#lib/modules/todo/domain/todo-due.ts";
-import { Desktop } from "./Desktop";
+import { Desktop, type DesktopError } from "./Desktop";
 import {
 	canWrite,
 	dismissedNotice,
+	identityOf,
 	initialSession,
 	observedChange,
 	readFailed,
@@ -32,18 +33,21 @@ const Outcome = Schema.declare(
 	(value: unknown): value is TodoOutcome => typeof value === "object" && value !== null
 );
 
-// The displayed identity a write request is bound to when it is rendered.
-const Identity = { scope: Schema.String, revision: Schema.Number, workspaceId: Schema.String };
+// The displayed snapshot a write is bound to when it is rendered.
+const Identity = Schema.Struct({
+	scope: Schema.String,
+	revision: Schema.Number,
+	workspaceId: Schema.String,
+});
 const CompletionRequest = Schema.Struct({
-	...Identity,
+	...Identity.fields,
 	lineNumber: Schema.Number,
 	expectedRaw: Schema.String,
 	completed: Schema.Boolean,
 });
-const UndoRequest = Schema.Struct(Identity);
 const Write = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("completion"), request: CompletionRequest }),
-	Schema.Struct({ kind: Schema.Literal("undo"), request: UndoRequest }),
+	Schema.Struct({ kind: Schema.Literal("undo"), request: Identity }),
 ]);
 
 export const AppMessage = UiSchema.TaggedEnum({
@@ -52,8 +56,13 @@ export const AppMessage = UiSchema.TaggedEnum({
 	SucceededReadSession: { confirmed: Confirmed },
 	FailedReadSession: { reason: Schema.String },
 	ClickedRetry: {},
-	RequestedCompletion: { request: CompletionRequest },
-	RequestedUndo: { request: UndoRequest },
+	RequestedCompletion: {
+		identity: Schema.NullOr(Identity),
+		lineNumber: Schema.Number,
+		expectedRaw: Schema.String,
+		completed: Schema.Boolean,
+	},
+	RequestedUndo: { identity: Schema.NullOr(Identity) },
 	AnsweredWrite: { write: Write, outcome: Outcome },
 	FailedWrite: { write: Write, reason: Schema.String },
 	DismissedNotice: {},
@@ -77,33 +86,26 @@ const AppModel = Schema.Struct({
 	sidebarSheetOpen: Schema.Boolean,
 });
 
-const readMessages = {
-	onSuccess: (confirmed: ConfirmedSession) => AppMessage.SucceededReadSession({ confirmed }),
-	onFailure: (error: { readonly message: string }) =>
-		AppMessage.FailedReadSession({ reason: error.message }),
-};
-
-/** Reads the confirmed session from main. Owned by the root so no row can cancel it. */
+/**
+ * Reads the confirmed session from main. Owned by the root so no row can
+ * cancel it. `refresh` reconciles disk after a write whose outcome is unknown,
+ * and never repeats the write.
+ */
 export class ReadSession extends Command.Service<ReadSession>()("tuxedo/renderer/ReadSession", {
+	args: { refresh: Schema.Boolean },
 	success: AppMessage,
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const desktop = yield* Desktop;
-			return () => desktop.readSession.pipe(Effect.match(readMessages));
-		})
-	);
-}
-
-/** Reconciles disk after a write whose outcome is unknown. Never repeats the write. */
-export class RefreshSession extends Command.Service<RefreshSession>()(
-	"tuxedo/renderer/RefreshSession",
-	{ success: AppMessage }
-) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const desktop = yield* Desktop;
-			return () => desktop.refreshSession.pipe(Effect.match(readMessages));
+			return ({ refresh }) =>
+				(refresh ? desktop.refreshSession : desktop.readSession).pipe(
+					Effect.match({
+						onSuccess: (confirmed) => AppMessage.SucceededReadSession({ confirmed }),
+						onFailure: (error: DesktopError) =>
+							AppMessage.FailedReadSession({ reason: error.message }),
+					})
+				);
 		})
 	);
 }
@@ -170,31 +172,11 @@ const AppDef = Html.component({
 // Runs one pure session transition and issues the Command it asks for.
 const session = (transition: (state: SessionState) => SessionStep) =>
 	AppDef.update(($) => {
-		const { state, command } = transition({
-			shown: $.model.shown,
-			observed: $.model.observed,
-			listening: $.model.listening,
-			reading: $.model.reading,
-			readFailure: $.model.readFailure,
-			pending: $.model.pending,
-			recovery: $.model.recovery,
-			notice: $.model.notice,
-		});
-		const next = $.evolve({
-			shown: state.shown,
-			observed: state.observed,
-			listening: state.listening,
-			reading: state.reading,
-			readFailure: state.readFailure,
-			pending: state.pending,
-			recovery: state.recovery,
-			notice: state.notice,
-		});
+		const { state, command } = transition($.model);
+		const next = $.evolve(state);
 		switch (command?._tag) {
-			case "ReadSession":
-				return next.run(ReadSession.make());
-			case "RefreshSession":
-				return next.run(RefreshSession.make());
+			case "Read":
+				return next.run(ReadSession.make({ refresh: command.refresh }));
 			case "Write":
 				return next.run(SubmitWrite.make({ write: command.write }));
 			default:
@@ -204,33 +186,16 @@ const session = (transition: (state: SessionState) => SessionStep) =>
 
 // Write messages carry the identity of the snapshot they were rendered from,
 // so a message from an outdated render is refused rather than retargeted.
-const identityOf = (shown: ConfirmedSession | null) =>
-	shown?.session.status === "ready" && shown.session.catalogue.active_workspace_id !== null
-		? {
-				scope: shown.scope,
-				revision: shown.revision,
-				workspaceId: shown.session.catalogue.active_workspace_id,
-			}
-		: null;
-
-// Never matches a confirmed snapshot; only built when nothing is displayed.
-const noIdentity = { scope: "", revision: -1, workspaceId: "" };
-
-const undoMessage = (shown: ConfirmedSession | null) =>
-	AppMessage.RequestedUndo({ request: identityOf(shown) ?? noIdentity });
-
-const completionMessage = (shown: ConfirmedSession | null) => (item: TodoItem) =>
-	AppMessage.RequestedCompletion({
-		request: {
-			...(identityOf(shown) ?? noIdentity),
+const completionMessage = (shown: ConfirmedSession | null) => {
+	const identity = identityOf(shown);
+	return (item: TodoItem) =>
+		AppMessage.RequestedCompletion({
+			identity,
 			lineNumber: item.line_number,
 			expectedRaw: item.raw,
 			completed: !item.completed,
-		},
-	});
-
-const pendingKind = (model: { readonly pending: SessionState["pending"] }) =>
-	model.pending?.kind ?? null;
+		});
+};
 
 export const AppNoDeps = AppDef.make({
 	init: ($) => ({
@@ -247,9 +212,10 @@ export const AppNoDeps = AppDef.make({
 			$.combine(session((state) => readSucceeded(state, confirmed))),
 		FailedReadSession: ($, { reason }) => $.combine(session((state) => readFailed(state, reason))),
 		ClickedRetry: session(retried),
-		RequestedCompletion: ($, { request }) =>
-			$.combine(session((state) => requestedCompletion(state, request))),
-		RequestedUndo: ($, { request }) => $.combine(session((state) => requestedUndo(state, request))),
+		RequestedCompletion: ($, { identity, ...target }) =>
+			$.combine(session((state) => requestedCompletion(state, identity, target))),
+		RequestedUndo: ($, { identity }) =>
+			$.combine(session((state) => requestedUndo(state, identity))),
 		AnsweredWrite: ($, { write, outcome }) =>
 			$.combine(session((state) => writeAnswered(state, write, outcome))),
 		FailedWrite: ($, { write, reason }) =>
@@ -266,14 +232,14 @@ export const AppNoDeps = AppDef.make({
 			reading: model.reading,
 			readFailure: model.readFailure,
 			canWrite: canWrite(model),
-			pending: pendingKind(model),
+			pending: model.pending?.kind ?? null,
 			notice: model.notice,
 			today: model.today,
 			sidebarOpen: model.sidebarOpen,
 			sidebarSheetOpen: model.sidebarSheetOpen,
 			messages: {
 				retry: AppMessage.ClickedRetry(),
-				undo: undoMessage(model.shown),
+				undo: AppMessage.RequestedUndo({ identity: identityOf(model.shown) }),
 				dismissNotice: AppMessage.DismissedNotice(),
 				toggleCompletion: completionMessage(model.shown),
 				toggleSidebar: AppMessage.ToggledSidebar(),
@@ -286,9 +252,9 @@ export const AppNoDeps = AppDef.make({
 		Subscription.make("local-date", localDates),
 		// Mod+Z is the Undo button's operation. The rows skip text fields, IME
 		// composition, auto-repeat, Shift+Mod+Z and open modals; the narrow
-		// sidebar sheet holds focus like one. Busy or stale presses reach
-		// `requestedUndo` and are refused there, still swallowing the browser's
-		// own Undo outside text fields.
+		// sidebar sheet holds focus like one. "Z" covers Caps Lock, as keys match
+		// case-sensitively. Busy or stale presses reach `requestedUndo` and are
+		// refused there, still swallowing the browser's own Undo outside text fields.
 		identityOf(model.shown) !== null &&
 			!model.sidebarSheetOpen &&
 			HtmlSubscription.shortcuts(
@@ -296,7 +262,7 @@ export const AppNoDeps = AppDef.make({
 					key,
 					mod: true,
 					shift: false,
-					message: undoMessage(model.shown),
+					message: AppMessage.RequestedUndo({ identity: identityOf(model.shown) }),
 				}))
 			),
 	],
@@ -304,6 +270,5 @@ export const AppNoDeps = AppDef.make({
 
 export const App = AppNoDeps.pipe(
 	Component.provide(ReadSession.layer),
-	Component.provide(RefreshSession.layer),
 	Component.provide(SubmitWrite.layer)
 );
