@@ -11,10 +11,11 @@ import {
 } from "@tuxedo/contracts";
 
 /**
- * A desktop request that failed in transport, was refused by the bridge or
- * returned an invalid response. A mutation may still have been committed, so
- * recover through a read and never resubmit it. Application rejections and
- * conflicts are not failures: they arrive as `status` outcomes.
+ * A desktop request that failed in transport, was refused by the bridge, got
+ * no reply in time or returned an invalid response. A mutation may still have
+ * been committed, so recover through a read and never resubmit it.
+ * Application rejections and conflicts are not failures: they arrive as
+ * `status` outcomes.
  */
 export class DesktopError extends Data.TaggedError("DesktopError")<{
 	readonly operation: string;
@@ -37,6 +38,8 @@ export type DesktopBridge = Pick<DesktopAPI, Operation> & TodoFileObservation;
 const describe = (error: unknown) =>
 	error instanceof Error && error.message.trim() !== "" ? error.message : String(error);
 
+const REPLY_TIMEOUT = "30 seconds";
+
 const call = <K extends Operation>(
 	operation: K,
 	send: () => Promise<DesktopResponse<K>>
@@ -45,6 +48,13 @@ const call = <K extends Operation>(
 		try: send,
 		catch: (error) => new DesktopError({ operation, message: describe(error) }),
 	}).pipe(
+		// A reply that never arrives is a lost reply. Stopping the wait cannot
+		// cancel the request in main, so a write may still commit.
+		Effect.timeoutOrElse({
+			duration: REPLY_TIMEOUT,
+			orElse: () =>
+				Effect.fail(new DesktopError({ operation, message: `No reply within ${REPLY_TIMEOUT}` })),
+		}),
 		Effect.flatMap((response) =>
 			Effect.try({
 				try: () => desktopContract[operation].response.parse(response) as DesktopResponse<K>,
