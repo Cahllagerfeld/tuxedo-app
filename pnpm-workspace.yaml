@@ -5,3 +5,11 @@ packages:
 allowBuilds:
   electron: true
   esbuild: true
+
+# Effect packages release in lockstep; scripts/check-effect-versions.mjs keeps
+# every entry on one version that matches the .repos/effect snapshot.
+catalogs:
+  effect:
+    effect: 4.2.1
+    "@effect/platform-node": 4.2.1
+    "@effect/vitest": 4.2.1

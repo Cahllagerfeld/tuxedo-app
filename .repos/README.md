@@ -7,13 +7,16 @@ formatting, source scanning, tests, and packaging exclude this directory through
 explicit exclusions or application-only input paths.
 
 - Upstream: https://github.com/Effect-TS/effect.git
-- Imported commit: `7f524e25cfb49a71ac39b0f44278d08d40dda5de`
-- Effect package version in this snapshot: `4.0.5`
+- Imported commit: `97bb35b0d030a3423dd7ddb3517adfe7a1e4592b`
+- Effect package version in this snapshot: `4.2.1`
 
 ## Updating
 
-Choose an upstream commit matching the application's Effect dependency version.
-From the project root with a clean working tree, run:
+Effect dependencies are pinned once, in the `effect` catalog in
+`pnpm-workspace.yaml`. `pnpm check` runs `pnpm check:effect`, which fails unless
+every catalog entry shares one version and this snapshot and its metadata match it.
+When the catalog moves, choose the upstream `effect@<version>` tag commit. From the
+project root with a clean working tree, run:
 
 ```sh
 git subtree pull --prefix=.repos/effect https://github.com/Effect-TS/effect.git <commit> --squash
