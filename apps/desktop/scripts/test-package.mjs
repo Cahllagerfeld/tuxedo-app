@@ -107,7 +107,6 @@ try {
 		"Copied package loaded its bundled renderer, styles and fonts under a constrained protocol."
 	);
 
-	// Bundled backend dependencies create, append and undo outside the checkout.
 	const todoPath = join(directory, "todo.txt");
 	await application.evaluate(({ dialog }, path) => {
 		dialog.showSaveDialog = async () => ({ canceled: false, filePath: path });

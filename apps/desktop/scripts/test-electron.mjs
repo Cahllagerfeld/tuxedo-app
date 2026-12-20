@@ -37,7 +37,6 @@ const launch = async () => {
 	page.setDefaultTimeout(10000);
 	return page;
 };
-// Fails a signal wait that never settles; a healthy run settles first.
 const signalled = (wait, label) => {
 	const deadline = AbortSignal.timeout(10000);
 	return Promise.race([
@@ -134,7 +133,6 @@ try {
 		page.waitForFunction((label) => document.activeElement?.ariaLabel === label, label);
 	const quickAdd = page.getByRole("textbox", { name: "Add a Todo item", exact: true });
 
-	// A returning user's version-1 data restores without any write the previous build cannot read.
 	await row("Call Mom").waitFor();
 	assert.equal(await readFile(todoPath, "utf8"), initial);
 	assert.equal(await readFile(cataloguePath, "utf8"), catalogue);
@@ -236,7 +234,6 @@ try {
 		"Sandboxed preload exposes only current operations, rejects untrusted senders and malformed data, and forwards signals."
 	);
 
-	// Quick add, inline editing, Space and Undo cross the real preload, IPC and backend to disk.
 	await page.keyboard.press("ControlOrMeta+n");
 	await focused("Add a Todo item");
 	await quickAdd.fill("(B) Call Sam +Launch @phone due:2027-01-18");
@@ -289,7 +286,6 @@ try {
 	assert.equal(await readFile(todoPath, "utf8"), external);
 	console.log("Todo-file observation refreshed the List without writing.");
 
-	// The native quit prompt protects unsaved text; discarding it drains and exits cleanly.
 	await application.evaluate(({ ipcMain }) => {
 		globalThis.draftDirty = new Promise((resolve) => {
 			const listener = (_event, status) => {
