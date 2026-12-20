@@ -2,6 +2,8 @@
 
 Tuxedo is a macOS Electron desktop application with a SvelteKit SPA. It organizes plain-text Todo files into saved Workspaces and supports Todo-item creation, editing, completion, uncompletion, reordering, and precise deletion.
 
+The next desktop version keeps Electron and replaces the renderer with Effect UI. See the [proposed layout and implementation plan](docs/effect-ui-plan.md) and [architecture decision](docs/adr/0009-build-the-desktop-renderer-with-effect-ui.md). The instructions below describe the current app.
+
 Choose **New workspace** to create an empty Todo file or open an existing one, then choose a Workspace name and color. Creation uses the native Save dialog with `todo.txt` suggested; both choices support other filenames such as `work.txt`. The selected location is shown before submission. Cancelling setup leaves the file and Workspace catalogue unchanged. After setup, **Add your first Todo item** opens the editor; instructions and examples stay out of your file.
 
 Setup validates Workspace names and canonical file references before creating a file. A Save selection authorizes creation or the native dialog’s confirmed replacement; opening an existing file never rewrites it. If a file changes after Save selection, select it again before replacing it. If the file is saved but catalogue persistence fails, setup reports the saved location and retains the form: submitting again connects that file without rewriting it, preserving later edits. A committed setup awaiting a screen refresh uses read-only recovery.
