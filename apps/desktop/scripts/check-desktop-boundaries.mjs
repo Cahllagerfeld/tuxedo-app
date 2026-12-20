@@ -15,6 +15,28 @@ const options = {
 	allowJs: true,
 };
 const inside = (path, directory) => path.startsWith(directory + sep);
+const renderers = new Set(["renderer", "effect-renderer"]);
+const packageName = (value) =>
+	value.startsWith("@") ? value.split("/").slice(0, 2).join("/") : value.split("/")[0];
+const svelteBound = new Map();
+// The Effect UI entry must not load Svelte through a package that builds on it.
+async function usesSvelte(value) {
+	if (/^[.#$/]/.test(value) || value.startsWith("node:")) return false;
+	const name = packageName(value);
+	if (name === "svelte" || name.startsWith("@sveltejs/")) return true;
+	if (!svelteBound.has(name))
+		svelteBound.set(
+			name,
+			readFile(join(desktop, "node_modules", name, "package.json"), "utf8").then(
+				(manifest) => {
+					const { dependencies = {}, peerDependencies = {} } = JSON.parse(manifest);
+					return "svelte" in dependencies || "svelte" in peerDependencies;
+				},
+				() => false
+			)
+		);
+	return svelteBound.get(name);
+}
 
 async function check(path, boundary) {
 	if (inside(path, contracts)) boundary = "contracts";
@@ -56,11 +78,16 @@ async function check(path, boundary) {
 			value === "electron" ||
 			value.startsWith("electron/") ||
 			value.startsWith("@tauri-apps/") ||
-			(boundary === "renderer" &&
+			(renderers.has(boundary) &&
 				(value === "@tuxedo/backend" ||
 					value.startsWith("@tuxedo/backend/") ||
 					value.startsWith("@effect/platform-node"))) ||
 			(boundary !== "backend" && (builtinModules.includes(value) || value.startsWith("node:")))
+		)
+			forbidden();
+		if (
+			boundary === "effect-renderer" &&
+			(value.startsWith("$") || value.endsWith(".svelte") || (await usesSvelte(value)))
 		)
 			forbidden();
 		const specifier = value.replace(/^#lib\//, join(desktop, "src/lib") + sep);
@@ -82,10 +109,11 @@ async function check(path, boundary) {
 		if (!inside(target, repository) || target.includes(`${sep}node_modules${sep}`)) continue;
 		if (boundary === "contracts" && !inside(target, contracts)) forbidden();
 		if (
-			boundary === "renderer" &&
+			renderers.has(boundary) &&
 			(inside(target, join(desktop, "electron")) || inside(target, backend))
 		)
 			forbidden();
+		if (boundary === "effect-renderer" && /\.svelte(?:\.[jt]s)?$/.test(target)) forbidden();
 		if (boundary === "backend" && !inside(target, backend) && !inside(target, contracts))
 			forbidden();
 		await check(target, boundary);
@@ -100,5 +128,6 @@ async function checkTree(directory, boundary) {
 	}
 }
 await checkTree(join(desktop, "src"), "renderer");
+await checkTree(join(desktop, "src/renderer"), "effect-renderer");
 await checkTree(join(backend, "src"), "backend");
 await checkTree(join(contracts, "src"), "contracts");
