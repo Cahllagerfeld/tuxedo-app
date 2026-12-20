@@ -125,25 +125,25 @@ const RowDate = <M>(h: Html.H<M>, todo: TodoItem, today: string) => {
 // cancelled: the box shows only what the confirmed file says. While writes are
 // blocked it stays focusable, since disabling it would drop the focus.
 const Completion = <M>(h: Html.H<M>, todo: TodoItem, toggle: M | null) =>
-	h.label.class("relative -m-1 flex size-6 shrink-0 items-center justify-center").children(
-		h.input
-			.class(
-				"peer size-4 shrink-0 cursor-pointer appearance-none rounded-full border border-input shadow-xs outline-none transition-opacity checked:border-(--completed) checked:bg-(--completed) focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:delay-150 dark:bg-input/30 dark:checked:bg-(--completed)"
-			)
-			.attrs({
-				type: "checkbox",
-				"aria-label": todo.description,
-				"aria-disabled": `${toggle === null}`,
-			})
-			.checked(todo.completed)
-			.on("click", () => toggle ?? undefined, { preventDefault: "always" }),
-		todo.completed &&
-			Icon(
-				h,
-				Check,
-				"pointer-events-none absolute size-3 text-primary-foreground peer-aria-disabled:opacity-60"
-			)
-	);
+	h.label
+		.class(
+			"relative -m-1 flex size-6 shrink-0 items-center justify-center transition-opacity has-aria-disabled:opacity-60 has-aria-disabled:delay-150"
+		)
+		.children(
+			h.input
+				.class(
+					"size-4 shrink-0 cursor-pointer appearance-none rounded-full border border-input shadow-xs outline-none checked:border-(--completed) checked:bg-(--completed) focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed dark:bg-input/30 dark:checked:bg-(--completed)"
+				)
+				.attrs({
+					type: "checkbox",
+					"aria-label": todo.description,
+					"aria-disabled": `${toggle === null}`,
+				})
+				.checked(todo.completed)
+				.on("click", () => toggle ?? undefined, { preventDefault: "always" }),
+			todo.completed &&
+				Icon(h, Check, "pointer-events-none absolute size-3 text-primary-foreground")
+		);
 
 /**
  * One dense List row. `toggle` requests the other completion state, or is

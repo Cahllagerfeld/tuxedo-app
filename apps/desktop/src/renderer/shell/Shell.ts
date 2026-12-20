@@ -1,6 +1,7 @@
 import type { ConfirmedSession } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 import type { Html } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
 import { PanelLeft, Undo2, X } from "lucide";
 import { projectReader, type ReaderProjection } from "../reader/projection";
 import { TodoList } from "../reader/TodoList";
@@ -36,29 +37,27 @@ export type ShellOptions<M> = {
 	readonly messages: ShellMessages<NoInfer<M>>;
 };
 
-const ghostIconButton =
-	"size-8 shrink-0 items-center justify-center rounded-[min(var(--radius-md),10px)] text-sm outline-none transition-all select-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50 [app-region:no-drag]";
-const ghostButton =
-	"inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[min(var(--radius-md),10px)] px-2.5 text-sm outline-none transition-all select-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-inherit dark:hover:bg-muted/50 [app-region:no-drag]";
+const ghost =
+	"shrink-0 items-center justify-center rounded-[min(var(--radius-md),10px)] text-sm outline-none transition-all select-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50 [app-region:no-drag]";
+const ghostIconButton = `size-8 ${ghost}`;
+const ghostButton = `inline-flex h-8 gap-1.5 px-2.5 ${ghost} data-disabled:cursor-default data-disabled:opacity-50 data-disabled:hover:bg-transparent data-disabled:hover:text-inherit`;
 const outlineButton =
 	"inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-sm font-medium whitespace-nowrap shadow-xs outline-none transition-all hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50";
 
-// Disabled through `aria-disabled` so a focused button keeps the focus while
-// its Undo runs; a click then sends nothing.
+// Stays focusable while disabled, so a focused Undo keeps the focus while it runs.
 const Undo = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 	const label = options.shown?.undoLabel;
-	const enabled = label !== undefined && options.canWrite;
-	return h.button
+	return Button(h, {
+		props: { disabled: label === undefined || !options.canWrite, focusableWhenDisabled: true },
+		onPress: options.messages.undo,
+	})
 		.key("undo")
 		.class(ghostButton)
-		.attrs({
-			type: "button",
-			"aria-disabled": `${!enabled}`,
-			title: label ?? "Nothing to undo",
-		})
-		.on("click", () => (enabled ? options.messages.undo : undefined))
+		.attr("title", label ?? "Nothing to undo")
 		.children(Icon(h, Undo2), h.span.children(label ?? "Undo"));
 };
+
+const activities = { completion: "Saving…", undo: "Undoing…" } as const;
 
 // The traffic lights sit over the left of this header, hence its fixed inset.
 const Header = <M>(h: Html.H<M>, options: ShellOptions<M>, ready: boolean) =>
@@ -169,7 +168,15 @@ const Reader = <M>(h: Html.H<M>, options: ShellOptions<M>, reader: ReaderProject
 					options.today,
 					options.canWrite ? options.messages.toggleCompletion : null
 				),
-				StatusBar(h, reader, options.reading, options.pending)
+				StatusBar(
+					h,
+					reader,
+					options.pending !== null
+						? activities[options.pending]
+						: options.reading
+							? "Refreshing…"
+							: null
+				)
 			)
 	);
 

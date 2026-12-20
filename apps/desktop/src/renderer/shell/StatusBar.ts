@@ -2,23 +2,12 @@ import type { Html } from "effect/ui/html";
 import { LoaderCircle } from "lucide";
 import type { ReaderProjection } from "../reader/projection";
 import { Icon } from "./icon";
-import type { Pending } from "./Shell";
 
-/** File identity and whole-file counts; filtered counts belong to the List toolbar. */
-export const StatusBar = <M>(
-	h: Html.H<M>,
-	reader: ReaderProjection,
-	reading: boolean,
-	pending: Pending
-) => {
-	const activity =
-		pending === "completion"
-			? "Saving…"
-			: pending === "undo"
-				? "Undoing…"
-				: reading
-					? "Refreshing…"
-					: null;
+/**
+ * File identity and whole-file counts; filtered counts belong to the List
+ * toolbar. `activity` names the read or write in flight.
+ */
+export const StatusBar = <M>(h: Html.H<M>, reader: ReaderProjection, activity: string | null) => {
 	const { counts } = reader.summary;
 	const parts = [
 		`Workspace: ${reader.workspace.name}`,
