@@ -56,21 +56,24 @@ export const TodoList = <M>(
 					`${reader.hiddenDeferred} deferred Todo ${reader.hiddenDeferred === 1 ? "item is" : "items are"} hidden by this Workspace's Show deferred preference.`
 				));
 	const keys = rowKeys(items);
+	const dataset = `${reader.workspace.id}:${reader.path}`;
 	return VirtualList(h, {
 		props: {
 			keys,
 			itemSize: ROW_HEIGHT,
 			measure: false,
 			initialCount: 40,
-			dataset: `${reader.workspace.id}:${reader.path}`,
+			dataset,
 		},
 		view: (list) =>
 			list
 				.viewport(
-					h.div.class(
-						"min-h-0 min-w-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
-						empty && "flex flex-col"
-					)
+					h.div
+						.key(dataset)
+						.class(
+							"min-h-0 min-w-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
+							empty && "flex flex-col"
+						)
 				)
 				.attr("aria-label", "Todo items")
 				.children(
