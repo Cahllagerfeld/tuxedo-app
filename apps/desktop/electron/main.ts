@@ -182,7 +182,6 @@ const startup = Effect.gen(function* () {
 					})
 			);
 			mainWindow = window;
-			draftGuard.reset();
 			guardWindow(window, draftGuard, () => quitting);
 			const updateBackground = () => window.setBackgroundColor(backgroundColor());
 			yield* owned(

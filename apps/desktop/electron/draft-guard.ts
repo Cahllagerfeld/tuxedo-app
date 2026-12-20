@@ -10,22 +10,20 @@ export function createDraftGuard() {
 	let status: DraftStatus = "clean";
 	let discarded = false;
 	let decision: Promise<boolean> | undefined;
-	const waiting = new Set<() => void>();
+	let wake: (() => void) | undefined;
 	const settle = () => {
 		if (status === "saving") return;
-		for (const resolve of waiting) resolve();
-		waiting.clear();
+		wake?.();
+		wake = undefined;
 	};
 	const saved = () =>
 		new Promise<void>((resolve) => {
 			if (status !== "saving") return resolve();
-			const done = () => {
+			const timer = setTimeout(resolve, savingDeadlineMs);
+			wake = () => {
 				clearTimeout(timer);
-				waiting.delete(done);
 				resolve();
 			};
-			const timer = setTimeout(done, savingDeadlineMs);
-			waiting.add(done);
 		});
 	return {
 		report(next: DraftStatus) {
@@ -73,6 +71,7 @@ export function createDraftGuard() {
 }
 
 export function guardWindow(window: BrowserWindow, guard: DraftGuard, quitting: () => boolean) {
+	guard.reset();
 	let closing = false;
 	const resume = (action: string, proceed: () => void, blocked = false) =>
 		void guard.confirm(window, action, blocked).then((confirmed) => {
