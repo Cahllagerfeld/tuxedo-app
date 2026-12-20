@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { parseTodoFile } from "./todo-file";
 
 describe("todo.txt parser", () => {

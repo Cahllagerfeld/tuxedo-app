@@ -5,6 +5,9 @@
 	"trailingComma": "es5",
 	"printWidth": 100,
 	"sortPackageJson": false,
+	"sortImports": {
+		"internalPattern": ["@tuxedo/"]
+	},
 	"sortTailwindcss": {
 		"stylesheet": "./apps/desktop/src/renderer/styles.css"
 	},

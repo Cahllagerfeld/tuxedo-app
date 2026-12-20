@@ -1,7 +1,7 @@
-import { Cause, Effect, Layer, ManagedRuntime } from "effect";
-import { createApplicationRuntime } from "./application-runtime";
-import { FileSystem } from "effect/FileSystem";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import { Cause, Effect, Layer, ManagedRuntime } from "effect";
+import { FileSystem } from "effect/FileSystem";
+
 import {
 	Identity,
 	identityLayer,
@@ -12,6 +12,8 @@ import {
 	type TodoFileObservationAdapter,
 } from "@tuxedo/backend";
 import type { DesktopAPI, DesktopRequest, TodoFileChange } from "@tuxedo/contracts";
+
+import { createApplicationRuntime } from "./application-runtime";
 
 type SessionBackend = Omit<DesktopAPI, "selectTodoFile" | "selectNewTodoFile">;
 export type SessionDependencies = {

@@ -1,6 +1,8 @@
+import { dirname, join } from "node:path";
+
 import { Effect, Scope } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import { dirname, join } from "node:path";
+
 import { Identity } from "./identity";
 
 export const atomicWrite = <E = never, R = never>(

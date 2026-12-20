@@ -1,12 +1,13 @@
-import { fileURLToPath } from "node:url";
-import { _electron as electron } from "playwright";
-import electronPath from "electron";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import electronPath from "electron";
+import { _electron as electron } from "playwright";
 
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const visible = process.argv.includes("--visible");

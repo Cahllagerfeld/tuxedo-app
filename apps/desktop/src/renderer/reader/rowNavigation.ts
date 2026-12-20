@@ -1,5 +1,6 @@
 import { Effect, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
+
 import { DETACHED_FIELD, INLINE_FIELD } from "../editor/Editor";
 
 const ITEM = "[data-virtual-list-item]";

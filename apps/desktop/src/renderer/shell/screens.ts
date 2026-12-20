@@ -1,6 +1,8 @@
-import type { Catalogue } from "@tuxedo/contracts";
 import type { Html } from "effect/ui/html";
 import { ArrowLeft, FolderOpen, LoaderCircle, Plus, TriangleAlert } from "lucide";
+
+import type { Catalogue } from "@tuxedo/contracts";
+
 import { Icon } from "./icon";
 import { Scrollable } from "./scroll";
 import { WorkspaceOptions, type WorkspaceMessages } from "./switcher";

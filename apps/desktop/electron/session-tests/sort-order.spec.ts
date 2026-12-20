@@ -1,10 +1,13 @@
-import { activateWorkspace, readConfirmation } from "./testing/read-confirmation";
-import { afterEach, expect, test } from "vitest";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSessionBackend } from "../session-runtime";
+
+import { afterEach, expect, test } from "vitest";
+
 import type { ConfirmedSession } from "@tuxedo/contracts";
+
+import { createSessionBackend } from "../session-runtime";
+import { activateWorkspace, readConfirmation } from "./testing/read-confirmation";
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {

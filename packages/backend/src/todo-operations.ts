@@ -1,15 +1,5 @@
 import { Effect } from "effect";
-import { Identity } from "./identity";
-import { setTodoCompletionLine } from "./complete-todo";
-import { recurringCompletion } from "./recurrence";
-import { replaceTodoLines } from "./replace-todo-lines";
-import { deleteTodoLine, deleteTodoLines } from "./delete-todo";
-import { parseTodoFile, parseTodoLine } from "./todo-file";
-import { attempt, readContents } from "./operation";
-import type { SessionState } from "./session";
-import { createTodoMutations } from "./todo-mutation";
-import { appendTodoLine, newTodoLine, replaceRawTodoLine } from "./raw-todo-line";
-import { bulkCompleteTodos } from "./bulk-complete-todos";
+
 import {
 	reorderTodoRequestSchema,
 	setTodoCompletionRequestSchema,
@@ -20,6 +10,18 @@ import {
 	editTodoLineRequestSchema,
 	type DesktopRequest,
 } from "@tuxedo/contracts";
+
+import { bulkCompleteTodos } from "./bulk-complete-todos";
+import { setTodoCompletionLine } from "./complete-todo";
+import { deleteTodoLine, deleteTodoLines } from "./delete-todo";
+import { Identity } from "./identity";
+import { attempt, readContents } from "./operation";
+import { appendTodoLine, newTodoLine, replaceRawTodoLine } from "./raw-todo-line";
+import { recurringCompletion } from "./recurrence";
+import { replaceTodoLines } from "./replace-todo-lines";
+import type { SessionState } from "./session";
+import { parseTodoFile, parseTodoLine } from "./todo-file";
+import { createTodoMutations } from "./todo-mutation";
 
 export function createTodoOperations(state: SessionState) {
 	const { context, conflict, commit, mutateTodo, mutateTodoFile } = createTodoMutations(state);

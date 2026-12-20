@@ -1,7 +1,9 @@
-import type { Catalogue, DesktopRequest } from "@tuxedo/contracts";
 import type { Html } from "effect/ui/html";
 import { Menu, MenuTrigger, type MenuEvents } from "effect/ui/kit";
 import { Check, ChevronsUpDown, Ellipsis, House, Plus, Trash2 } from "lucide";
+
+import type { Catalogue, DesktopRequest } from "@tuxedo/contracts";
+
 import { Icon } from "./icon";
 import { Scrollable } from "./scroll";
 import {

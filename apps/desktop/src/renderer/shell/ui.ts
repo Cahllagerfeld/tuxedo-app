@@ -1,6 +1,8 @@
-import type { Catalogue } from "@tuxedo/contracts";
 import type { Html } from "effect/ui/html";
 import { LoaderCircle } from "lucide";
+
+import type { Catalogue } from "@tuxedo/contracts";
+
 import { Icon } from "./icon";
 
 export type Workspace = Catalogue["workspaces"][number];

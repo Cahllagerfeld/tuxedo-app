@@ -1,12 +1,8 @@
+import { Buffer } from "node:buffer";
+
 import { Data, Effect } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import { Buffer } from "node:buffer";
-import { Identity } from "./identity";
-import { WorkspaceCatalogue } from "./workspace-catalogue";
-import { atomicWrite } from "./atomic-write";
-import { parseTodoFile, parseTodoLine, splitByteOrderMark } from "./todo-file";
-import { attempt, readContents, OperationFailure, type OperationError } from "./operation";
-import type { SessionState, UndoChange } from "./session";
+
 import {
 	todoMutationRequestSchema,
 	type UndoLabel,
@@ -15,6 +11,13 @@ import {
 	type TodoFile,
 	type ConfirmedSession,
 } from "@tuxedo/contracts";
+
+import { atomicWrite } from "./atomic-write";
+import { Identity } from "./identity";
+import { attempt, readContents, OperationFailure, type OperationError } from "./operation";
+import type { SessionState, UndoChange } from "./session";
+import { parseTodoFile, parseTodoLine, splitByteOrderMark } from "./todo-file";
+import { WorkspaceCatalogue } from "./workspace-catalogue";
 
 type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
 type TodoOutcome = DesktopResponse<"appendTodoLine">;

@@ -1,3 +1,9 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve, sep, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { Effect, Exit, Scope } from "effect";
 import {
 	app,
 	BrowserWindow,
@@ -9,16 +15,8 @@ import {
 	protocol,
 	session,
 } from "electron";
-import { dirname, resolve, sep, join } from "node:path";
-import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { Effect, Exit, Scope } from "effect";
+
 import { WorkspaceSession } from "@tuxedo/backend";
-import { createSessionRuntime, desktopSessionBackend } from "./session-runtime";
-import { registerDesktopOperation, registerDraftStatus } from "./ipc";
-import { createDraftGuard, guardWindow } from "./draft-guard";
-import { createTodoFileObservation } from "./observation";
 import {
 	systemResumedEvent,
 	todoFileChangeEvent,
@@ -26,6 +24,11 @@ import {
 	type DesktopRequest,
 	type DesktopResponse,
 } from "@tuxedo/contracts";
+
+import { createDraftGuard, guardWindow } from "./draft-guard";
+import { registerDesktopOperation, registerDraftStatus } from "./ipc";
+import { createTodoFileObservation } from "./observation";
+import { createSessionRuntime, desktopSessionBackend } from "./session-runtime";
 const here = dirname(fileURLToPath(import.meta.url));
 app.setName("Tuxedo Electron");
 app.setPath(

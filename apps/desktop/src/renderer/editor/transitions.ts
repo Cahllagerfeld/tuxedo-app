@@ -5,6 +5,7 @@ import {
 	type DesktopRequest,
 	type DesktopResponse,
 } from "@tuxedo/contracts";
+
 import { projectReader } from "../reader/projection";
 import { sameTarget, targetOf, type ItemTarget, type ReaderState } from "../reader/state";
 import { requestedBulkCompletion, requestedDeletion, requestedReorder } from "../session/items";
@@ -19,9 +20,9 @@ import {
 	type SessionState,
 	type SessionStep,
 } from "../session/state";
+import { isDeferred } from "../todoMetadata";
 import { applySuggestion, suggestions, tokenStart } from "./autocomplete";
 import { EditorAction, type Completion, type Draft, type DraftSource } from "./state";
-import { isDeferred } from "../todoMetadata";
 
 export type EditorModel = SessionState & {
 	readonly draft: Draft | null;

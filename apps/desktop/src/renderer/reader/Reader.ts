@@ -1,16 +1,18 @@
-import type { TodoItem } from "@tuxedo/contracts/todo";
 import { HtmlKeyboard, type Html } from "effect/ui/html";
+
+import type { TodoItem } from "@tuxedo/contracts/todo";
+
 import { DetachedDraft, PinnedEditor, QuickAdd } from "../editor/Editor";
 import { EditorAction } from "../editor/state";
 import { DeleteDialog } from "./DeleteDialog";
-import { ReturnRowFocus } from "./rowNavigation";
 import { Details } from "./Details";
 import type { ReaderProjection } from "./projection";
+import { ReturnRowFocus } from "./rowNavigation";
 import { SaveViewDialog } from "./SaveViewDialog";
 import { SelectionBar } from "./SelectionBar";
 import { ReaderAction, sameTarget, targetOf, type ReaderOptions } from "./state";
-import type { RowActions } from "./TodoRow";
 import { TodoList } from "./TodoList";
+import type { RowActions } from "./TodoRow";
 import { ActiveFilters, Toolbar } from "./Toolbar";
 
 export { ReaderSidebar } from "./Sidebar";

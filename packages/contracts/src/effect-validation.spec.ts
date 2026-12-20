@@ -1,7 +1,8 @@
-import { expect, test } from "vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
+import { expect, test } from "vitest";
+
 import { effectValidator } from "@tuxedo/contracts/effect-validation";
 
 const validator = effectValidator(

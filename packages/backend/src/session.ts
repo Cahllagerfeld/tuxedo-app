@@ -1,13 +1,8 @@
+import { dirname, join } from "node:path";
+
 import { Cause, Context, Effect, Exit, Layer, Queue, Scope, Semaphore, Stream } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import { dirname, join } from "node:path";
-import { createSavedViewOperations } from "./saved-views";
-import { Identity } from "./identity";
-import { createTodoOperations } from "./todo-operations";
-import { createWorkspaceLifecycle, type LoadedSession } from "./workspace-lifecycle";
-import { readContents, type OperationError } from "./operation";
-import { WorkspaceCatalogue } from "./workspace-catalogue";
-import type { TodoFileObservationAdapter } from "./observation";
+
 import { emptyRequestSchema } from "@tuxedo/contracts";
 import type {
 	ConfirmedSession,
@@ -17,6 +12,14 @@ import type {
 	TodoFileChange,
 	UndoLabel,
 } from "@tuxedo/contracts";
+
+import { Identity } from "./identity";
+import type { TodoFileObservationAdapter } from "./observation";
+import { readContents, type OperationError } from "./operation";
+import { createSavedViewOperations } from "./saved-views";
+import { createTodoOperations } from "./todo-operations";
+import { WorkspaceCatalogue } from "./workspace-catalogue";
+import { createWorkspaceLifecycle, type LoadedSession } from "./workspace-lifecycle";
 export type SessionOperation = Exclude<DesktopOperation, "selectTodoFile" | "selectNewTodoFile">;
 export type SessionEffects = {
 	[K in SessionOperation]: (request: DesktopRequest<K>) => Effect.Effect<DesktopResponse<K>>;

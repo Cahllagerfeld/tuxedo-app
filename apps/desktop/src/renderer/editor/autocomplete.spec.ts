@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+
 import type { TodoItem } from "@tuxedo/contracts/todo";
+
 import { applySuggestion, suggestions } from "./autocomplete";
 
 const item = (projects: string[], contexts: string[]): TodoItem => ({

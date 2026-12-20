@@ -1,4 +1,5 @@
 import type { ConfirmedSession } from "@tuxedo/contracts";
+
 import {
 	isBehind,
 	isReady,

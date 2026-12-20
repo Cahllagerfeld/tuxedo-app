@@ -1,6 +1,7 @@
 import { Data, Effect } from "effect";
 import { FileSystem } from "effect/FileSystem";
 import { badArgument, type PlatformError } from "effect/PlatformError";
+
 import { decodeTodoContents } from "./todo-file";
 
 export class OperationFailure extends Data.TaggedError("OperationFailure")<{ message: string }> {}

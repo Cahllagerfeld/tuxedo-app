@@ -1,4 +1,5 @@
 import type { TodoItem } from "@tuxedo/contracts/todo";
+
 import { dateSuggestions } from "./dateSuggestions";
 
 type Key = "+" | "@" | "due:" | "t:";

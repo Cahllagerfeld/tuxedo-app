@@ -1,13 +1,15 @@
 import { Effect, Schema } from "effect";
-import type { ConfirmedSession } from "@tuxedo/contracts";
-import type { TodoItem } from "@tuxedo/contracts/todo";
 import { Mount } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Button, Dismissal } from "effect/ui/kit";
 import { ChevronDown, House, PanelLeft, Undo2, X } from "lucide";
+
+import type { ConfirmedSession } from "@tuxedo/contracts";
+import type { TodoItem } from "@tuxedo/contracts/todo";
+
+import { DetachedDraft } from "../editor/Editor";
 import { projectReader } from "../reader/projection";
 import { ReaderContent, type ReaderOptions } from "../reader/Reader";
-import { DetachedDraft } from "../editor/Editor";
 import { CreationDialog, RemovalDialog } from "./dialogs";
 import { DraftGuardDialog, type DraftGuardOptions } from "./DraftGuardDialog";
 import { Icon } from "./icon";

@@ -1,13 +1,15 @@
-import { activateWorkspace, readConfirmation } from "./testing/read-confirmation";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { Effect } from "effect";
 import * as FileSystem from "effect/FileSystem";
 import * as PlatformError from "effect/PlatformError";
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+
 import { createSessionBackend } from "../session-runtime";
+import { activateWorkspace, readConfirmation } from "./testing/read-confirmation";
 let nodeFileSystem: FileSystem.FileSystem;
 beforeAll(async () => {
 	nodeFileSystem = await Effect.runPromise(

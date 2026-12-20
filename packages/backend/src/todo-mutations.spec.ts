@@ -1,13 +1,16 @@
-import { readConfirmation } from "./testing/read-confirmation";
-import { expect, layer } from "@effect/vitest";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import { expect, layer } from "@effect/vitest";
 import { Context, Deferred, Effect, Fiber, Layer } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as PlatformError from "effect/PlatformError";
+
 import { WorkspaceSession, workspaceSessionLayer, Identity } from "@tuxedo/backend";
 import type { DesktopRequest } from "@tuxedo/contracts";
+
+import { readConfirmation } from "./testing/read-confirmation";
 
 const cases = [
 	{

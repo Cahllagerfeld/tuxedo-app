@@ -1,13 +1,10 @@
-import { Effect } from "effect";
 import { createHash } from "node:crypto";
 import { basename, dirname, join } from "node:path";
+
+import { Effect } from "effect";
 import { FileSystem } from "effect/FileSystem";
 import type { PlatformError } from "effect/PlatformError";
-import { Identity } from "./identity";
-import { WorkspaceCatalogue } from "./workspace-catalogue";
-import { attempt, OperationFailure, readContents } from "./operation";
-import { atomicWrite } from "./atomic-write";
-import { parseTodoFile } from "./todo-file";
+
 import {
 	catalogueSchema,
 	createWorkspaceRequestSchema,
@@ -19,6 +16,12 @@ import {
 	type ConfirmedSession,
 	type DesktopRequest,
 } from "@tuxedo/contracts";
+
+import { atomicWrite } from "./atomic-write";
+import { Identity } from "./identity";
+import { attempt, OperationFailure, readContents } from "./operation";
+import { parseTodoFile } from "./todo-file";
+import { WorkspaceCatalogue } from "./workspace-catalogue";
 
 export type LoadedSession = { session: ConfirmedSession["session"]; todoContents?: string };
 

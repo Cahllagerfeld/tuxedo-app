@@ -1,6 +1,7 @@
 import { Schema } from "effect";
-import { WorkspaceCreationRequest } from "@tuxedo/contracts";
 import { UiSchema } from "effect/ui";
+
+import { WorkspaceCreationRequest } from "@tuxedo/contracts";
 
 export const WorkspaceColor = WorkspaceCreationRequest.fields.color;
 export type WorkspaceColor = typeof WorkspaceColor.Type;

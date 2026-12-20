@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { dateSuggestions } from "./dateSuggestions";
 
 const dates = (today: string, prefix = "") =>

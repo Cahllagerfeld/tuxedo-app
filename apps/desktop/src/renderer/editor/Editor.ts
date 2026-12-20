@@ -1,5 +1,6 @@
 import { Html } from "effect/ui/html";
 import { Check, LoaderCircle, Pencil, Plus, TriangleAlert, X } from "lucide";
+
 import { iconButton, outlineButton, primaryButton } from "../reader/styles";
 import { Icon } from "../shell/icon";
 import type { Suggestion } from "./autocomplete";

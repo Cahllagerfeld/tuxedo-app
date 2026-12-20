@@ -1,11 +1,14 @@
-import { readConfirmation } from "./testing/read-confirmation";
+import { dirname, join } from "node:path";
+
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { expect, layer } from "@effect/vitest";
 import { Context, Effect, Layer } from "effect";
 import { FileSystem } from "effect/FileSystem";
 import * as PlatformError from "effect/PlatformError";
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-import { dirname, join } from "node:path";
+
 import { WorkspaceSession, workspaceSessionLayer, Identity, identityLayer } from "@tuxedo/backend";
+
+import { readConfirmation } from "./testing/read-confirmation";
 
 type SessionDependencies = {
 	filesystem?: FileSystem;

@@ -1,9 +1,10 @@
-import * as ts from "typescript/ast";
-import { API, ModuleKind, ModuleResolutionKind } from "typescript/async";
-import { builtinModules } from "node:module";
 import { readdir, realpath } from "node:fs/promises";
+import { builtinModules } from "node:module";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import * as ts from "typescript/ast";
+import { API, ModuleKind, ModuleResolutionKind } from "typescript/async";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
 const repository = resolve(desktop, "../..");

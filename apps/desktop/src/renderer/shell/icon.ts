@@ -1,5 +1,5 @@
-import type { IconNode } from "lucide";
 import type { Html } from "effect/ui/html";
+import type { IconNode } from "lucide";
 
 type Attributes = Readonly<Record<string, string | number | undefined>>;
 

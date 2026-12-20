@@ -1,9 +1,11 @@
 import { CalendarDate, parseDate } from "@internationalized/date";
+
 import { todoDateSchema, todoRepeatRuleSchema } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
+
 import { localTodoDate } from "./complete-todo";
-import { parseTodoLine } from "./todo-file";
 import { replaceTodoLines } from "./replace-todo-lines";
+import { parseTodoLine } from "./todo-file";
 
 export const generationMarker = "tuxedo-generated";
 

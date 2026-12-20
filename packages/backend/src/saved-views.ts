@@ -1,7 +1,5 @@
 import { Effect } from "effect";
-import { Identity } from "./identity";
-import { atomicWrite } from "./atomic-write";
-import { attempt, OperationFailure, readContents } from "./operation";
+
 import {
 	savedViewsFileSchema,
 	saveViewRequestSchema,
@@ -10,6 +8,10 @@ import {
 	type SavedView,
 	type DesktopRequest,
 } from "@tuxedo/contracts";
+
+import { atomicWrite } from "./atomic-write";
+import { Identity } from "./identity";
+import { attempt, OperationFailure, readContents } from "./operation";
 import type { SessionState } from "./session";
 
 export function createSavedViewOperations(path: string, state: SessionState) {

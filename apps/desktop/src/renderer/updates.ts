@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { Component } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
+
 import { issue } from "./commands";
 import { inlineRef, quickAddRef } from "./editor/Editor";
 import { draftStatus, editing, focusAfterSettle, type Focus } from "./editor/transitions";

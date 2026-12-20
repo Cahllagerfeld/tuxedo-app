@@ -1,8 +1,10 @@
 import { Effect, Stream } from "effect";
-import type { ConfirmedSession } from "@tuxedo/contracts";
-import type { TodoItem } from "@tuxedo/contracts/todo";
 import { Component, Subscription } from "effect/ui";
 import { HtmlCommand, type HtmlKeyboard, HtmlSubscription } from "effect/ui/html";
+
+import type { ConfirmedSession } from "@tuxedo/contracts";
+import type { TodoItem } from "@tuxedo/contracts/todo";
+
 import { ReadSavedViews, ReadSession, RunOperation } from "./commands";
 import { Desktop } from "./Desktop";
 import { draftGuard } from "./draftGuard";
