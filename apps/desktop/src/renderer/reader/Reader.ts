@@ -3,6 +3,7 @@ import { HtmlKeyboard, type Html } from "effect/ui/html";
 import { DetachedDraft, PinnedEditor, QuickAdd } from "../editor/Editor";
 import { EditorAction } from "../editor/state";
 import { DeleteDialog } from "./DeleteDialog";
+import { ReturnRowFocus } from "./rowNavigation";
 import { Details } from "./Details";
 import type { ReaderProjection } from "./projection";
 import { SaveViewDialog } from "./SaveViewDialog";
@@ -48,7 +49,8 @@ const Composer = <M>(h: Html.H<M>, editor: ReaderOptions<M>["editor"], hidden: b
 	const { draft } = editor;
 	if (draft?.detached) return DetachedDraft(h, editor);
 	if (draft?.target == null) return QuickAdd(h, editor);
-	return hidden && PinnedEditor(h, editor, draft.target.line);
+	const { line } = draft.target;
+	return hidden && PinnedEditor(h, editor, line).onMount(ReturnRowFocus({ line, index: -1 }));
 };
 
 export const ReaderContent = <M>(

@@ -7,6 +7,7 @@ import { EditorAction, type EditorOptions } from "./state";
 export const quickAddRef = Html.ref("QuickAdd", "textarea");
 export const inlineRef = Html.ref("InlineEditor", "textarea");
 
+export const INLINE_FIELD = "textarea[data-inline-editor]";
 const QUICK_ADD_ERROR = "quick-add-error";
 const INLINE_ERROR = "inline-editor-error";
 const LINE_BREAK = /[\r\n]/;
@@ -147,10 +148,12 @@ export const InlineEditor = <M>(h: Html.H<M>, editor: EditorOptions<M>, line: nu
 				.class("flex min-w-0 items-center gap-2")
 				.children(
 					h.span.class(marker).children(Icon(h, Pencil, "size-3.5")),
-					LineField(h, editor, inlineRef, `Edit line ${line}`, INLINE_ERROR).class(
-						field,
-						"h-7 rounded-md border border-input bg-background px-2 leading-[1.625rem] shadow-xs focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30"
-					),
+					LineField(h, editor, inlineRef, `Edit line ${line}`, INLINE_ERROR)
+						.class(
+							field,
+							"h-7 rounded-md border border-input bg-background px-2 leading-[1.625rem] shadow-xs focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30"
+						)
+						.attr("data-inline-editor", ""),
 					Actions(h, editor, "Save")
 				),
 			h.div

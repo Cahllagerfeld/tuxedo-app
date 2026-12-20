@@ -7,7 +7,7 @@ import { InlineEditor } from "../editor/Editor";
 import type { EditorOptions } from "../editor/state";
 import { Icon } from "../shell/icon";
 import type { ReaderProjection } from "./projection";
-import { EDITOR_SLOT, RowNavigation } from "./rowNavigation";
+import { EDITOR_SLOT, ReturnRowFocus, RowNavigation } from "./rowNavigation";
 import { TodoRow, type RowActions } from "./TodoRow";
 
 const ROW_HEIGHT = 40;
@@ -109,7 +109,10 @@ export const TodoList = <M>(
 					list.list(h.ul.class("w-full")).children(
 						list.items.map((index) => {
 							const todo = items[index]!;
-							const item = list.item({ element: h.li.key(keys[index]!), index });
+							const item = list.item({
+								element: h.li.key(keys[index]!).attr("data-line", `${todo.line_number}`),
+								index,
+							});
 							if (index === editing)
 								return item
 									.class("border-b border-border/50 bg-muted/40")
@@ -131,6 +134,7 @@ export const TodoList = <M>(
 							.key("inline-editor")
 							.class("absolute inset-x-0 flex")
 							.style({ top: `${editing * ROW_HEIGHT}px`, height: `${EDITOR_HEIGHT}px` })
+							.onMount(ReturnRowFocus({ line: items[editing]!.line_number, index: editing }))
 							.children(InlineEditor(h, editor, items[editing]!.line_number)),
 					empty
 				),

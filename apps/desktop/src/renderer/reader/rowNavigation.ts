@@ -1,7 +1,9 @@
-import { Effect } from "effect";
+import { Effect, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
+import { INLINE_FIELD } from "../editor/Editor";
 
 const ITEM = "[data-virtual-list-item]";
+const VIEWPORT = "[data-virtual-list-viewport]";
 const ROW_CONTROL = "input[type=checkbox]";
 export const EDITOR_SLOT = "data-editor-slot";
 
@@ -38,7 +40,7 @@ function moveFocus(viewport: HTMLElement, event: KeyboardEvent) {
 		return;
 	const item = neighbour(viewport, event.target, step);
 	const control = item?.hasAttribute(EDITOR_SLOT)
-		? viewport.querySelector<HTMLElement>("textarea")
+		? viewport.querySelector<HTMLElement>(INLINE_FIELD)
 		: item?.querySelector<HTMLElement>(ROW_CONTROL);
 	if (!item || !control) return;
 	event.preventDefault();
@@ -55,4 +57,58 @@ export const RowNavigation = Mount.make("RowNavigation", { args: {} }, (viewport
 		}),
 		(listener) => Effect.sync(() => viewport.removeEventListener("keydown", listener))
 	).pipe(Effect.andThen(Effect.never))
+);
+
+type Slot = { readonly line: number; readonly index: number };
+
+const focusLost = () => {
+	const active = document.activeElement;
+	return active === null || active === document.body || !active.isConnected;
+};
+
+function restoreFocus(viewport: HTMLElement | null, { line, index }: Slot) {
+	if (viewport === null || !viewport.isConnected || !focusLost()) return;
+	const control = (item: string) =>
+		viewport.querySelector<HTMLElement>(`${ITEM}${item} ${ROW_CONTROL}`);
+	const target =
+		viewport.parentElement?.querySelector<HTMLElement>(INLINE_FIELD) ??
+		control(`[data-line="${line}"]`) ??
+		control(`[data-index="${index}"]`) ??
+		control(`[data-index="${index - 1}"]`) ??
+		viewport;
+	target.focus();
+}
+
+export const ReturnRowFocus = Mount.make(
+	"ReturnRowFocus",
+	{ args: { line: Schema.Number, index: Schema.Number } },
+	(node: HTMLElement, args, changes) =>
+		Effect.gen(function* () {
+			let slot: Slot = args;
+			let within = node.contains(document.activeElement);
+			const viewport =
+				node.closest<HTMLElement>(VIEWPORT) ??
+				node.parentElement?.querySelector<HTMLElement>(VIEWPORT) ??
+				null;
+			const entered = () => (within = true);
+			const left = ({ relatedTarget }: FocusEvent) => {
+				if (relatedTarget !== null) within = false;
+			};
+			yield* Effect.acquireRelease(
+				Effect.sync(() => {
+					node.addEventListener("focusin", entered);
+					node.addEventListener("focusout", left);
+				}),
+				() =>
+					Effect.sync(() => {
+						node.removeEventListener("focusin", entered);
+						node.removeEventListener("focusout", left);
+						if (within) queueMicrotask(() => restoreFocus(viewport, slot));
+					})
+			);
+			yield* Stream.runForEach(changes, (next) => Effect.sync(() => (slot = next))).pipe(
+				Effect.forkScoped
+			);
+			return yield* Effect.never;
+		})
 );
