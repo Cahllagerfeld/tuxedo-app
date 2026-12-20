@@ -87,14 +87,11 @@ describe("application shutdown", () => {
 			const created = await backend.createWorkspace({ name: "Work", color: "blue", todoPath });
 			if (created.status !== "applied" || created.confirmed.session.status !== "ready")
 				throw Error("setup failed");
-			const mutation = backend.createTodo({
+			const mutation = backend.appendTodoLine({
 				scope: created.confirmed.scope,
 				revision: created.confirmed.revision,
 				workspaceId: created.confirmed.session.catalogue.active_workspace_id!,
-				description: "Added",
-				projects: [],
-				contexts: [],
-				creationDate: null,
+				raw: "2026-01-01 Added",
 			});
 			await replacing;
 			const queued = backend.readSession({});
@@ -114,7 +111,7 @@ describe("application shutdown", () => {
 			});
 			expect(await quitting).toBe("complete");
 			expect(observers).toBe(0);
-			expect(await readFile(todoPath, "utf8")).toBe("First\nAdded");
+			expect(await readFile(todoPath, "utf8")).toBe("First\n2026-01-01 Added");
 		} finally {
 			release();
 			await backend.dispose();

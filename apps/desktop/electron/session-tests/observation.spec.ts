@@ -121,13 +121,11 @@ test.each(["failure", "defect"])(
 		expect(diagnostic).toHaveBeenCalled();
 		if (created.status !== "applied" || created.confirmed.session.status !== "ready")
 			throw Error("Expected Ready");
-		const outcome = await backend.createTodo({
+		const outcome = await backend.appendTodoLine({
 			scope: created.confirmed.scope,
 			revision: created.confirmed.revision,
 			workspaceId: created.confirmed.session.catalogue.active_workspace_id!,
-			description: "Second",
-			projects: [],
-			contexts: [],
+			raw: "Second",
 		});
 		expect(outcome.status).toBe("applied");
 		expect(subscriptions).toBe(0);

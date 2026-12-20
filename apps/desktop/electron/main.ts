@@ -1,7 +1,6 @@
 import {
 	app,
 	BrowserWindow,
-	clipboard,
 	dialog,
 	ipcMain,
 	nativeTheme,
@@ -256,17 +255,7 @@ const startup = Effect.gen(function* () {
 		Effect.sync(() => registerDraftStatus(ipcMain, getWindow, trusted, draftGuard.report)),
 		(release) => Effect.sync(release)
 	);
-	yield* register("writeClipboardText", ({ text }) =>
-		backend.run(
-			"writeClipboardText",
-			Effect.tryPromise(async () => {
-				await clipboard.writeText(text);
-				return null;
-			})
-		)
-	);
 	yield* register("readSession", backend.readSession);
-	yield* register("readWorkspace", backend.readWorkspace);
 	yield* register("refreshSession", backend.refreshSession);
 	yield* register("setWorkspaceSortOrder", backend.setWorkspaceSortOrder);
 	yield* register("setWorkspaceShowDeferred", backend.setWorkspaceShowDeferred);
@@ -278,11 +267,7 @@ const startup = Effect.gen(function* () {
 	yield* register("bulkSetTodoCompletion", backend.bulkSetTodoCompletion);
 	yield* register("bulkDeleteTodos", backend.bulkDeleteTodos);
 	yield* register("deleteTodo", backend.deleteTodo);
-	yield* register("editTodo", backend.editTodo);
 	yield* register("reorderTodo", backend.reorderTodo);
-	yield* register("moveTodoOnBoard", backend.moveTodoOnBoard);
-	yield* register("reorderTodosOnBoard", backend.reorderTodosOnBoard);
-	yield* register("createTodo", backend.createTodo);
 	yield* register("appendTodoLine", backend.appendTodoLine);
 	yield* register("editTodoLine", backend.editTodoLine);
 	yield* register("switchWorkspace", backend.switchWorkspace);

@@ -1,11 +1,10 @@
-import { activateWorkspace, readConfirmation } from "./testing/read-confirmation";
+import { readConfirmation } from "./testing/read-confirmation";
 import { afterEach, expect, test } from "vitest";
 import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSessionBackend } from "../session-runtime";
-import { todoEditorDraft } from "@tuxedo/contracts/todo-creation";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -18,8 +17,7 @@ async function setup(contents: string) {
 	directories.push(directory);
 	const path = join(directory, "todo.txt");
 	await writeFile(path, contents.replace("2026-13-01 Skipped", "Other"));
-	const catalogue = join(directory, "workspaces.json");
-	const backend = createSessionBackend(catalogue, undefined, undefined, {
+	const backend = createSessionBackend(join(directory, "workspaces.json"), undefined, undefined, {
 		identity: { uuid: randomUUID, now: () => new Date(2028, 0, 31, 12).toISOString() },
 	});
 	const result = await backend.createWorkspace({ name: "Home", color: "blue", todoPath: path });
@@ -33,7 +31,7 @@ async function setup(contents: string) {
 		lineNumber: 1,
 		expectedRaw: result.confirmed.session.todo_file.items[0].raw,
 	};
-	return { backend, path, target, catalogue };
+	return { backend, path, target };
 }
 test("completion inserts one successor, preserves other bytes, and undoes the entire change", async () => {
 	const initial =
@@ -127,165 +125,16 @@ test("bare rec: is description text and does not change the metadata grammar", a
 	expect(result).not.toHaveProperty("notice");
 });
 
-test.each([
-	["2w", ""],
-	["off", ""],
-	["2w", " tuxedo-generated:1"],
-	["off", " tuxedo-generated:1"],
-])(
-	"structured Repeat %s retains generation history %j and undoes exact bytes",
-	async (rule, marker) => {
-		const initial = `Clean rec:1d rec:+1w custom:keep${marker}\r\n\nLast`;
-		const { backend, path, target } = await setup(initial);
-		const draft = todoEditorDraft(
-			{
-				description: "Clean",
-				projects: [],
-				contexts: [],
-				priority: "none",
-				creationDate: "",
-				completionDate: "",
-				metadata: ["custom:keep", ...(rule === "off" ? [] : [`rec:${rule}`])],
-				repeatInterval: "2",
-				repeatUnit: rule === "off" ? "off" : "w",
-			},
-			false
-		);
-		const result = await backend.editTodo({ ...target, ...draft });
-		if (result.status !== "applied") throw Error("edit failed");
-		expect(result.confirmed.todo_file.items).toHaveLength(2);
-		expect(await readFile(path, "utf8")).toBe(
-			`Clean custom:keep${rule === "off" ? "" : " rec:2w"}${marker}\r\n\nLast`
-		);
-		const undone = await backend.undoTodo({
-			scope: target.scope,
-			workspaceId: target.workspaceId,
-			revision: result.confirmed.revision,
-		});
-		expect(undone.status).toBe("applied");
-		expect(await readFile(path, "utf8")).toBe(initial);
-		await backend.dispose();
-	}
-);
-
-test("editor completion uses saved content and backdated leap day, then a durable marker prevents regeneration", async () => {
-	const { backend, path, target, catalogue } = await setup("(A) Clean rec:2w");
-	const result = await backend.editTodo({
-		...target,
-		description: "New chore",
-		projects: ["Home"],
-		contexts: [],
-		priority: "B",
-		creationDate: null,
-		completed: true,
-		completionDate: "2024-02-29",
-		metadata: ["rec:1y", "custom:yes"],
-	});
-	expect(result.status).toBe("applied");
-	if (result.status !== "applied") throw Error("failed");
-	expect(result.confirmed.todo_file.items[1]).toMatchObject({
-		priority: "B",
-		creation_date: "2028-01-31",
-		metadata: { rec: "1y", due: "2025-02-28", custom: "yes" },
-	});
-	await backend.dispose();
-	const restarted = createSessionBackend(catalogue);
-	const restored = await activateWorkspace(restarted, target.workspaceId);
-	if (restored.session.status !== "ready") throw Error("restore failed");
-	const original = restored.session.todo_file.items[0];
-	const reopened = await restarted.setTodoCompletion({
-		...target,
-		scope: restored.scope,
-		revision: restored.revision,
-		expectedRaw: original.raw,
-		completed: false,
-	});
-	if (reopened.status !== "applied") throw Error("reopening failed");
-	const before = await readFile(path, "utf8");
-	const recompleted = await restarted.setTodoCompletion({
-		...target,
-		scope: restored.scope,
-		revision: reopened.confirmed.revision,
-		expectedRaw: reopened.confirmed.todo_file.items[0].raw,
-		completed: true,
-	});
-	expect(recompleted.status).toBe("applied");
-	if (recompleted.status !== "applied") throw Error("recompletion failed");
-	expect(recompleted.confirmed.todo_file.items).toHaveLength(2);
-	expect((await readFile(path, "utf8")).split("\n")[1]).toBe(before.split("\n")[1]);
-	await restarted.dispose();
-});
-
-test("editing preserves the app-owned marker even if the metadata draft omits it", async () => {
-	const { backend, target } = await setup("Clean rec:1d tuxedo-generated:1");
-	const edited = await backend.editTodo({
-		...target,
-		description: "Changed",
-		projects: [],
-		contexts: [],
-		completed: false,
-		completionDate: null,
-		creationDate: null,
-		metadata: ["rec:2w"],
-	});
-	if (edited.status !== "applied") throw Error("edit failed");
-	expect(edited.confirmed.todo_file.items[0].metadata).toEqual({
-		rec: "2w",
-		"tuxedo-generated": "1",
-	});
-	const completed = await backend.setTodoCompletion({
-		...target,
-		revision: edited.confirmed.revision,
-		expectedRaw: edited.confirmed.todo_file.items[0].raw,
-		completed: true,
-	});
-	if (completed.status !== "applied") throw Error("completion failed");
-	expect(completed.confirmed.todo_file.items).toHaveLength(1);
-});
-
-test("completed-history edits and already-completed creation generate nothing", async () => {
-	const { backend, target } = await setup("x 2024-02-29 Clean rec:1y");
-	const edited = await backend.editTodo({
-		...target,
-		description: "Changed",
-		projects: [],
-		contexts: [],
-		completed: true,
-		completionDate: "2024-02-29",
-		creationDate: null,
-		metadata: ["rec:2w"],
-	});
-	if (edited.status !== "applied") throw Error("edit failed");
-	expect(edited.confirmed.todo_file.items).toHaveLength(1);
-	const created = await backend.createTodo({
+test("appending completed recurring history generates nothing", async () => {
+	const { backend, target } = await setup("Other");
+	const created = await backend.appendTodoLine({
 		scope: target.scope,
+		revision: target.revision,
 		workspaceId: target.workspaceId,
-		revision: edited.confirmed.revision,
-		description: "History",
-		projects: [],
-		contexts: [],
-		completed: true,
-		completionDate: "2024-02-29",
-		metadata: ["rec:1d"],
+		raw: "x 2024-02-29 History rec:1d",
 	});
-	if (created.status !== "applied") throw Error("create failed");
+	if (created.status !== "applied") throw Error("append failed");
 	expect(created.confirmed.todo_file.items).toHaveLength(2);
-});
-
-test("a supported rule without a recorded Completion date rejects the editor transition", async () => {
-	const { backend, path, target } = await setup("Clean rec:1d");
-	const result = await backend.editTodo({
-		...target,
-		description: "Clean",
-		projects: [],
-		contexts: [],
-		completed: true,
-		completionDate: null,
-		creationDate: null,
-		metadata: ["rec:1d"],
-	});
-	expect(result.status).toBe("rejected");
-	expect(await readFile(path, "utf8")).toBe("Clean rec:1d");
 });
 
 test.each([null, "A"])(
@@ -427,18 +276,11 @@ test.each(["due:soon", "due:2026-02-30"])(
 	}
 );
 
-test("editor completion anchors Show from lead time to the recorded Completion date", async () => {
+test("raw completion anchors Show from lead time to the recorded Completion date", async () => {
 	const { backend, target } = await setup("Mow rec:1y due:2024-03-01 t:2024-02-27");
-	const result = await backend.editTodo({
+	const result = await backend.editTodoLine({
 		...target,
-		description: "Mow",
-		projects: [],
-		contexts: [],
-		priority: null,
-		creationDate: null,
-		completed: true,
-		completionDate: "2024-02-29",
-		metadata: ["rec:1y", "due:2024-03-01", "t:2024-02-27"],
+		raw: "x 2024-02-29 Mow rec:1y due:2024-03-01 t:2024-02-27",
 	});
 	expect(result.status).toBe("applied");
 	if (result.status !== "applied") throw Error("failed");
@@ -464,29 +306,6 @@ test.each(["Mow rec:1d due:2028-01-31 t:9999-12-31", "Mow rec:1d due:9999-12-31 
 		expect(await readConfirmation(backend)).toEqual(before);
 	}
 );
-
-test("editor completion rejects an out-of-range Show from with no write", async () => {
-	const initial = "Mow rec:1d due:2028-01-31 t:9999-12-31";
-	const { backend, path, target } = await setup(initial);
-	const before = await readConfirmation(backend);
-	const result = await backend.editTodo({
-		...target,
-		description: "Mow",
-		projects: [],
-		contexts: [],
-		priority: null,
-		creationDate: null,
-		completed: true,
-		completionDate: "2028-01-31",
-		metadata: ["rec:1d", "due:2028-01-31", "t:9999-12-31"],
-	});
-	expect(result).toMatchObject({
-		status: "rejected",
-		message: "Cannot edit Todo item: The next Show from date is outside the supported date range.",
-	});
-	expect(await readFile(path, "utf8")).toBe(initial);
-	expect(await readConfirmation(backend)).toEqual(before);
-});
 
 test("unsupported recurrence keeps Show from metadata and generates nothing", async () => {
 	const initial = "Mow rec:+1w t:2099-01-01";

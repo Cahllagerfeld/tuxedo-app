@@ -84,12 +84,7 @@ test("sort choices survive Workspace switches and a backend restart without rewr
 });
 test("saving sort order preserves Undo and rejects stale targets without changing the catalogue", async () => {
 	const { path, backend, current } = await fixture();
-	const created = await backend.createTodo({
-		...target(current),
-		description: "New",
-		projects: [],
-		contexts: [],
-	});
+	const created = await backend.appendTodoLine({ ...target(current), raw: "New" });
 	if (created.status !== "applied") throw Error("Expected creation");
 	const outcome = await backend.setWorkspaceSortOrder({
 		...target(await readConfirmation(backend)),

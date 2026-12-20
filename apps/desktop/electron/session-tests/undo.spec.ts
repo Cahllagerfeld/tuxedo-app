@@ -61,7 +61,7 @@ test("Undo restores a deletion exactly and consumes its single slot", async () =
 	expect((await backend.undoTodo(targetOf(undone.confirmed))).status).toBe("rejected");
 });
 
-test.each(["create", "edit", "complete", "uncomplete", "reorder"] as const)(
+test.each(["append", "edit", "complete", "uncomplete", "reorder"] as const)(
 	"Undo restores %s, including dates, metadata, whitespace, and line endings",
 	async (operation) => {
 		const initial =
@@ -70,17 +70,10 @@ test.each(["create", "edit", "complete", "uncomplete", "reorder"] as const)(
 				: "(A) 2026-01-01 First +Work custom:keep  \r\n\nLast";
 		const { backend, target, todoPath } = await setup(initial);
 		const itemTarget = { ...target, lineNumber: 1, expectedRaw: initial.split("\r\n")[0] };
-		const changed = await (operation === "create"
-			? backend.createTodo({ ...target, description: "New", projects: [], contexts: [] })
+		const changed = await (operation === "append"
+			? backend.appendTodoLine({ ...target, raw: "New" })
 			: operation === "edit"
-				? backend.editTodo({
-						...itemTarget,
-						description: "Edited",
-						projects: [],
-						contexts: [],
-						creationDate: null,
-						completed: false,
-					})
+				? backend.editTodoLine({ ...itemTarget, raw: "Edited" })
 				: operation === "reorder"
 					? backend.reorderTodo({ ...target, lineNumbers: [3, 1] })
 					: backend.setTodoCompletion({ ...itemTarget, completed: operation === "complete" }));
@@ -93,13 +86,7 @@ test.each(["create", "edit", "complete", "uncomplete", "reorder"] as const)(
 
 test("only the most recent change is available; rejected and unchanged operations keep it", async () => {
 	const { backend, target, todoPath, contents } = await setup();
-	const created = await backend.createTodo({
-		...target,
-		description: "New",
-		projects: [],
-		contexts: [],
-		creationDate: null,
-	});
+	const created = await backend.appendTodoLine({ ...target, raw: "New" });
 	if (created.status !== "applied") throw Error("Creation failed");
 	const beforeDeletion = await readFile(todoPath, "utf8");
 	const deleted = await backend.deleteTodo({
@@ -125,12 +112,7 @@ test("only the most recent change is available; rejected and unchanged operation
 
 test("Undo refuses unseen external edits and returns their confirmed contents", async () => {
 	const { backend, target, todoPath } = await setup();
-	const created = await backend.createTodo({
-		...target,
-		description: "New",
-		projects: [],
-		contexts: [],
-	});
+	const created = await backend.appendTodoLine({ ...target, raw: "New" });
 	if (created.status !== "applied") throw Error("Creation failed");
 	await writeFile(todoPath, "External\r\n\n");
 	const result = await backend.undoTodo(targetOf(created.confirmed));
@@ -174,12 +156,7 @@ test("repeatable reads preserve Undo and authoritative observation clears it aft
 		},
 		() => received()
 	);
-	const created = await backend.createTodo({
-		...target,
-		description: "New",
-		projects: [],
-		contexts: [],
-	});
+	const created = await backend.appendTodoLine({ ...target, raw: "New" });
 	if (created.status !== "applied") throw Error("Creation failed");
 	expect((await readConfirmation(backend)).undoLabel).toBe("Undo creation");
 	await writeFile(todoPath, "External");
@@ -190,12 +167,7 @@ test("repeatable reads preserve Undo and authoritative observation clears it aft
 
 test("Workspace switching and restarting clear Undo; a failed switch keeps it", async () => {
 	const { backend, target, todoPath } = await setup();
-	const created = await backend.createTodo({
-		...target,
-		description: "New",
-		projects: [],
-		contexts: [],
-	});
+	const created = await backend.appendTodoLine({ ...target, raw: "New" });
 	if (created.status !== "applied") throw Error("Creation failed");
 	expect(
 		(await backend.switchWorkspace({ workspaceId: "00000000-0000-4000-8000-000000000000" })).status
@@ -210,54 +182,4 @@ test("Workspace switching and restarting clear Undo; a failed switch keeps it", 
 	expect(
 		(await backend.undoTodo({ ...target, revision: switched.confirmed.revision })).status
 	).toBe("rejected");
-});
-
-test.each([
-	["preserve", ["t:2026-10-14", "t:+2d", "t:2026-02-30", "custom:keep"]],
-	["replace", ["custom:keep", "t:2099-01-01"]],
-	["clear", ["custom:keep"]],
-] as const)(
-	"Show from edits %s metadata and Undo restores exact original bytes",
-	async (_, metadata) => {
-		const initial = "  First  +Work t:2026-10-14 t:+2d t:2026-02-30 custom:keep  \r\n\nLast";
-		const { backend, target, todoPath } = await setup(initial);
-		const result = await backend.editTodo({
-			...target,
-			lineNumber: 1,
-			expectedRaw: initial.split("\r\n")[0],
-			description: "Updated",
-			projects: ["Work"],
-			contexts: [],
-			priority: null,
-			creationDate: null,
-			completed: false,
-			completionDate: null,
-			metadata: [...metadata],
-		});
-		expect(result.status).toBe("applied");
-		if (result.status !== "applied") throw Error("Edit failed");
-		expect(await readFile(todoPath, "utf8")).toBe(`Updated +Work ${metadata.join(" ")}\r\n\nLast`);
-		expect(result.confirmed.todo_file.items[0].edit.metadata).toEqual(metadata);
-		expect((await backend.undoTodo(targetOf(result.confirmed))).status).toBe("applied");
-		expect(await readFile(todoPath, "utf8")).toBe(initial);
-	}
-);
-
-test("creating a Show from through the editor payload preserves metadata and undoes the append", async () => {
-	const { backend, todoPath, target, contents } = await setup();
-	const result = await backend.createTodo({
-		...target,
-		description: "Later",
-		projects: [],
-		contexts: [],
-		creationDate: null,
-		metadata: ["t:+2d", "t:2099-01-01", "custom:keep"],
-	});
-	expect(result.status).toBe("applied");
-	if (result.status !== "applied") throw Error("Creation failed");
-	expect(await readFile(todoPath, "utf8")).toBe(
-		`${contents}\r\nLater t:+2d t:2099-01-01 custom:keep`
-	);
-	expect((await backend.undoTodo(targetOf(result.confirmed))).status).toBe("applied");
-	expect(await readFile(todoPath, "utf8")).toBe(contents);
 });
