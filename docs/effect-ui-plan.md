@@ -1,6 +1,8 @@
 # Tuxedo on Electron and Effect UI
 
-This is the plan for the next desktop app. [ADR 0009](adr/0009-build-the-desktop-renderer-with-effect-ui.md) describes the runtime and data flow. The [current app](../README.md) remains the reference for appearance and existing data. The [Rust PR](https://github.com/Cahllagerfeld/tuxedo-app/pull/266) informs the keyboard and editing experience.
+This is the plan that moved the desktop app from SvelteKit to Effect UI. [ADR 0009](adr/0009-build-the-desktop-renderer-with-effect-ui.md) describes the runtime and data flow. The [Rust PR](https://github.com/Cahllagerfeld/tuxedo-app/pull/266) informed the keyboard and editing experience.
+
+**Status** — Phases 1 to 4 are complete. Phase 5 made Effect UI the only renderer and removed SvelteKit, Kanban, the form, board and Workspace-read commands, the clipboard operation and temporary build selection. Its benchmarks, accessibility review, clean-install launch and rollback check belong in the delivery PR. The [README](../README.md) describes the current app. The sections below keep the original plan text.
 
 ## What changes on screen
 
@@ -51,7 +53,7 @@ The switcher, saved view placement and Details action are design recommendations
 
 ### Raw-line contract
 
-Add two narrow commands alongside the old form operations during migration. Names below are proposed. Reuse the existing outcome schemas and revision checks.
+Two narrow commands, added alongside the old form operations during migration, now replace them. They reuse the existing outcome schemas and revision checks.
 
 | Command          | Captured request                                                                                                                            |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
