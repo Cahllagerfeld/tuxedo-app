@@ -70,7 +70,7 @@ Each step should leave the default app usable. Build the replacement through a s
 
 ### 1. Prove the runtime and the layout
 
-- Align Effect, platform-node and test dependencies on compatible pinned versions. Check installed declarations against the upstream examples in ADR 0009. Keep the read-only reference untouched during implementation.
+- Effect, platform-node and `@effect/vitest` share the 4.2.1 pin in the `effect` catalog, matching the read-only reference. Check installed declarations against the upstream examples in ADR 0009. Keep the read-only reference untouched during implementation.
 - Add the plain Vite entry, Tailwind theme and browser tests under `apps/desktop`. Document the temporary renderer boundary in the coding standards. Give each build distinct outputs and cache inputs. Keep the existing custom protocol, content security policy and preload restrictions.
 - Mount the root, install the Desktop client Layer, subscribe to changes and display the confirmed session read-only. Reuse the current design tokens and icons where practical. Capture comparable screenshots of the existing and proposed layouts at wide and narrow widths, in both themes.
 

@@ -8,6 +8,8 @@
 
 - Private `@tuxedo/desktop` owns renderer, Electron integration, managed application runtime, Promise bridge, native adapters, and app tooling. Private `@tuxedo/backend` owns Electron-independent domain Effects and scoped Layers; its public entry point exposes Workspace session operations, Layer composition, and filesystem/identity/observation injection. Keep parsing, persistence, and session implementation details private. Backend imports contracts and its Node/Effect dependencies; it cannot depend on desktop or renderer code. `@tuxedo/contracts` exports browser-safe TypeScript schemas, DTOs, validation, desktop client types, and form constraints; it cannot depend on Node, Electron, Svelte, or desktop code. Consume its explicit package exports, never desktop-relative contract copies. Workspace imports must remain bundled in the shipped app.
 
+- Temporary Effect UI renderer ([ADR 0009](docs/adr/0009-build-the-desktop-renderer-with-effect-ui.md)): `apps/desktop/src/renderer` is a separate opt-in entry built by `vite.effect.config.ts` into `effect-out`. It may import `effect`, browser-safe `@tuxedo/contracts` and plain `.ts` helpers from `#lib`. It must not import Svelte, SvelteKit (`$app`, `$lib`, `$env`), `.svelte` or `.svelte.ts` modules, or packages built on Svelte, directly or through helpers. `check:boundaries` enforces this rule. Its strict `tsconfig.json` with `exactOptionalPropertyTypes` also checks imported contracts and helpers. The standards below apply to the shipping SvelteKit renderer until cutover.
+
 ## Svelte
 
 - `$derived` > event handler > explicit API; `$effect` only for external systems, justified in review.

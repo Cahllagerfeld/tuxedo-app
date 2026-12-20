@@ -14,6 +14,16 @@ Prerequisites: macOS and [devenv](https://devenv.sh), which provides Node.js 24 
 
 Install dependencies with `devenv shell -- pnpm install --frozen-lockfile`, then launch with `devenv shell -- pnpm dev`. Vite and vite-plugin-electron build/watch main and preload and serve the renderer at `http://127.0.0.1:1420`; Ctrl-C stops the application. Renderer updates use Vite HMR.
 
+### Effect UI renderer (opt-in)
+
+The replacement renderer in `apps/desktop/src/renderer` builds from a plain Vite HTML entry, configured in `apps/desktop/vite.effect.config.ts`, without the SvelteKit plugin or adapter. It shares main, preload, the custom protocol, the content security policy and the development origin with the default app. The default commands still build and launch the SvelteKit app.
+
+- `devenv shell -- env -u ELECTRON_RUN_AS_NODE pnpm dev:effect` serves the renderer at `http://127.0.0.1:1420` and launches Electron from `apps/desktop/effect-out/dist-electron/main.js`. Do not run it together with `pnpm dev`, because both use port 1420.
+- `devenv shell -- pnpm build:effect` writes `apps/desktop/effect-out/build` and `apps/desktop/effect-out/dist-electron`. Main loads the renderer from the adjacent `build` directory, as in the default build.
+- `devenv shell -- pnpm package:macos:effect` packages those outputs into `apps/desktop/effect-out/out/Tuxedo-darwin-<host arch>/Tuxedo.app`, leaving `apps/desktop/out` untouched. Launch it with `open apps/desktop/effect-out/out/Tuxedo-darwin-arm64/Tuxedo.app`. Set a temporary `TUXEDO_USER_DATA` directory when running `Contents/MacOS/Tuxedo`, so it does not use your real catalogue.
+
+`pnpm check` type-checks the renderer with its own `src/renderer/tsconfig.json`, independent of SvelteKit's generated types, and the boundary check keeps Svelte packages and modules out of its import graph. Renderer `*.spec.ts` files run in the Node Vitest project of `pnpm test:unit`. Turbo caches `build` and `build:effect` separately.
+
 SvelteKit 3 uses native `#lib/*` package imports with explicit file extensions. Its renderer configuration lives in `apps/desktop/vite.config.ts`, and `svelte-kit sync` generates the `$app/tsconfig` base. Keep TypeScript on the shared 6.x version until SvelteKit and svelte-check support 7.x.
 
 The private pnpm workspace contains the Electron host and renderer in `apps/desktop` (`@tuxedo/desktop`), Effect-native domain services in `packages/backend` (`@tuxedo/backend`), and browser-safe TypeScript contracts in `packages/contracts` (`@tuxedo/contracts`), with one root lockfile. Renderer, preload, main, backend, and forms consume the contracts through explicit source exports. Root commands use Turborepo to coordinate package-local scripts; formatting also covers root documentation, scripts, and configuration. Backend and contracts can each be checked and tested independently with `pnpm --filter @tuxedo/backend check` / `test` and `pnpm --filter @tuxedo/contracts check` / `test`, without SvelteKit or Electron startup.
