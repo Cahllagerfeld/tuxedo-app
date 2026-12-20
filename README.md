@@ -12,7 +12,7 @@ The Workspace switcher sits at the top of the sidebar, or in the header while th
 
 ## The List
 
-The sidebar holds the All, Open and Completed overview, the Workspace's saved views and the Due date, Project, Context and Priority filters. The List toolbar offers text search (⌘F), file or Due date sorting and Show deferred, which are saved as Workspace preferences. Press ⇧⌘S to save the current search and filters as a view. Applying a view replaces them and keeps absent selections, which match nothing. Saved views load once per Workspace, and a failed read offers Retry without hiding the List. Details show one Todo item with its complete stored line. Due date categories and deferred items follow the local date, which updates at midnight, when the window becomes visible and when the computer resumes from sleep.
+The sidebar holds the All, Open and Completed overview, the Workspace's saved views and the Due date, Project, Context and Priority filters. The List toolbar offers text search (⌘F), file or Due date sorting and Show deferred. Sorting and Show deferred are saved as Workspace preferences. Press ⇧⌘S to save the current search, completion view and filters as a view. Applying a view replaces them and keeps absent selections, which match nothing. Saved views load once per Workspace, and a failed read offers Retry without hiding the List. Details show one Todo item with its complete stored line. Due date categories and deferred items follow the local date, which updates at midnight, when the window becomes visible and when the computer resumes from sleep.
 
 Press ⌘N to focus Quick add, type a line and press Enter to append it. Tuxedo adds today's Creation date when the line has none and keeps the rest as typed. The field clears once the save is confirmed. If the current filters or deferral hide the new item, a notice says where it went. Pasting several lines shows a message instead of joining them.
 
@@ -65,7 +65,7 @@ Run root commands as `devenv shell -- pnpm <command>`. Prefix native commands (`
 | `package:macos` | Packages an unsigned app at `apps/desktop/out/Tuxedo-darwin-<arch>/Tuxedo.app`.                                                                              |
 | `test:package`  | Packages again, copies the app outside the checkout and repeats the workflows against the real executable.                                                   |
 
-Electron tests keep windows hidden. `test:electron:visible`, `test:electron:dev` and `test:package --visible` show the app or use the development renderer.
+Electron tests keep windows hidden. Run `test:electron:visible` or `test:package -- --visible` to show the app.
 
 ### Task cache
 
