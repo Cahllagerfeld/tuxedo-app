@@ -5,6 +5,7 @@ import { TodoDate, TodoFileSchema } from "./todo";
 
 export const UUID = Schema.String.check(Schema.isUUID());
 export const Revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+export const sessionTarget = { scope: UUID, revision: Revision, workspaceId: UUID };
 const WorkspaceColor = Schema.Literals([
 	"blue",
 	"green",
@@ -131,13 +132,11 @@ export const sessionOutcomeSchema = effectValidator(
 export const switchWorkspaceRequestSchema = effectValidator(Schema.Struct({ workspaceId: UUID }));
 export const deleteWorkspaceRequestSchema = switchWorkspaceRequestSchema;
 export const setWorkspaceSortOrderRequestSchema = effectValidator(
-	Schema.Struct({ scope: UUID, revision: Revision, workspaceId: UUID, sortOrder: TodoSortOrder })
+	Schema.Struct({ ...sessionTarget, sortOrder: TodoSortOrder })
 );
 export const setWorkspaceShowDeferredRequestSchema = effectValidator(
 	Schema.Struct({
-		scope: UUID,
-		revision: Revision,
-		workspaceId: UUID,
+		...sessionTarget,
 		showDeferred: Schema.Boolean,
 	})
 );

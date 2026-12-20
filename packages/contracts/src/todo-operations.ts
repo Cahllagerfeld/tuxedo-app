@@ -1,12 +1,10 @@
 import * as Schema from "effect/Schema";
 import { effectValidator } from "./effect-validation";
 import { TodoFileSchema, TodoItemSchema } from "./todo";
-import { Rejected, Revision, UndoLabel, UUID } from "./workspace";
+import { Rejected, Revision, sessionTarget, UndoLabel, UUID } from "./workspace";
 
 const TodoMutationRequest = Schema.Struct({
-	scope: UUID,
-	revision: Revision,
-	workspaceId: UUID,
+	...sessionTarget,
 	lineNumber: TodoItemSchema.fields.line_number,
 	expectedRaw: Schema.String,
 });
@@ -21,7 +19,7 @@ const RawTodoLine = Schema.String.check(
 	)
 );
 export const appendTodoLineRequestSchema = effectValidator(
-	Schema.Struct({ scope: UUID, revision: Revision, workspaceId: UUID, raw: RawTodoLine })
+	Schema.Struct({ ...sessionTarget, raw: RawTodoLine })
 );
 export const editTodoLineRequestSchema = effectValidator(
 	Schema.Struct({ ...TodoMutationRequest.fields, raw: RawTodoLine })
@@ -33,9 +31,7 @@ const ConfirmedTodoSchema = Schema.Struct({
 	undoLabel: Schema.optional(UndoLabel),
 	todo_file: TodoFileSchema,
 });
-export const undoTodoRequestSchema = effectValidator(
-	Schema.Struct({ scope: UUID, revision: Revision, workspaceId: UUID })
-);
+export const undoTodoRequestSchema = effectValidator(Schema.Struct(sessionTarget));
 export type ConfirmedTodo = typeof ConfirmedTodoSchema.Type;
 export const todoOutcomeSchema = effectValidator(
 	Schema.Union([
@@ -60,9 +56,7 @@ const TodoMutationTarget = Schema.Struct({
 	expectedRaw: TodoMutationRequest.fields.expectedRaw,
 });
 const BulkTodoMutationRequest = Schema.Struct({
-	scope: UUID,
-	revision: Revision,
-	workspaceId: UUID,
+	...sessionTarget,
 	targets: Schema.mutable(Schema.Array(TodoMutationTarget)).check(
 		Schema.isMinLength(1),
 		Schema.makeFilter((targets) => {
@@ -90,9 +84,7 @@ export const bulkDeleteTodosRequestSchema = effectValidator(
 );
 export const reorderTodoRequestSchema = effectValidator(
 	Schema.Struct({
-		scope: UUID,
-		revision: Revision,
-		workspaceId: UUID,
+		...sessionTarget,
 		lineNumbers: Schema.mutable(Schema.Array(TodoMutationRequest.fields.lineNumber)).check(
 			Schema.isMinLength(2),
 			Schema.makeFilter((values) =>

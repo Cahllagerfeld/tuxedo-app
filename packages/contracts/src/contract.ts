@@ -4,8 +4,8 @@ import {
 	confirmedSessionSchema,
 	createWorkspaceRequestSchema,
 	deleteWorkspaceRequestSchema,
-	Revision,
 	sessionOutcomeSchema,
+	sessionTarget,
 	setWorkspaceShowDeferredRequestSchema,
 	setWorkspaceSortOrderRequestSchema,
 	switchWorkspaceRequestSchema,
@@ -178,9 +178,7 @@ export const todoFileChangeEvent = {
 	channel: "tuxedo:todo-file-changed",
 	payload: effectValidator(
 		Schema.Struct({
-			scope: UUID,
-			revision: Revision,
-			workspaceId: UUID,
+			...sessionTarget,
 			todoPath: Schema.NonEmptyString,
 		})
 	),
