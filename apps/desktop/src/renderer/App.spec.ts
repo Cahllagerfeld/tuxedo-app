@@ -52,6 +52,8 @@ const confirmed = (revision: number, items: Array<TodoItem>): ConfirmedSession =
 
 const callSam = HtmlLocator.role("checkbox", { name: "Call Sam" });
 
+const unused = (operation: string) => () => Effect.die(`${operation} is not part of this test`);
+
 layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 	it.effect("recovers a lost completion reply by refreshing once, never rewriting", () =>
 		Effect.gen(function* () {
@@ -72,7 +74,20 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 							message: "The reply was lost",
 						});
 					}),
-				undoTodo: () => Effect.die("Undo is not part of this test"),
+				undoTodo: unused("undoTodo"),
+				switchWorkspace: unused("switchWorkspace"),
+				createWorkspace: unused("createWorkspace"),
+				deleteWorkspace: unused("deleteWorkspace"),
+				setWorkspaceSortOrder: unused("setWorkspaceSortOrder"),
+				setWorkspaceShowDeferred: unused("setWorkspaceShowDeferred"),
+				readSavedViews: (request) =>
+					request.workspaceId === workspaceId
+						? Effect.succeed({ status: "applied", workspaceId, views: [] })
+						: Effect.die(`No saved views for ${request.workspaceId}`),
+				saveView: unused("saveView"),
+				deleteView: unused("deleteView"),
+				selectTodoFile: unused("selectTodoFile"),
+				selectNewTodoFile: unused("selectNewTodoFile"),
 				observeTodoFiles: Stream.concat(
 					Stream.succeed<ObservationSignal>({ _tag: "Listening" }),
 					Stream.fromQueue(changes)
