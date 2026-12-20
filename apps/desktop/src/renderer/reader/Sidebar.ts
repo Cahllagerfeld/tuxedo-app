@@ -14,7 +14,15 @@ import {
 	type ReaderOptions,
 	sameFilters,
 } from "./state";
-import { iconButton, input, outlineButton, sidebarItem, smallButton } from "./styles";
+import {
+	iconButton,
+	input,
+	outlineButton,
+	sidebarHeading,
+	sidebarItem,
+	sidebarToggle,
+	smallButton,
+} from "./styles";
 import { dueLabels } from "../todoMetadata";
 
 const statuses = [
@@ -47,15 +55,15 @@ const Section = <M, C extends View.Children<M>>(
 	const open = forcedOpen || !options.state.collapsed.includes(section);
 	return h.section
 		.key(section)
-		.class("flex min-w-0 flex-col p-2")
+		.class("min-w-0 shrink-0 px-2")
 		.attr("aria-label", label)
 		.children(
 			h.button
-				.class(smallButton, "mb-1 w-full justify-between font-medium text-sidebar-foreground/70")
+				.class(sidebarToggle)
 				.attrs({ type: "button", "aria-expanded": `${open}` })
 				.on("click", options.change(ReaderAction.ToggledSection({ section, open: !open })))
 				.children(label, Icon(h, ChevronDown, open ? "size-3.5" : "size-3.5 -rotate-90")),
-			open && h.div.class("min-w-0").children(children())
+			open && h.div.class("min-w-0 pb-2").children(children())
 		);
 };
 
@@ -64,9 +72,7 @@ const Overview = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOpti
 		.class("flex min-w-0 flex-col p-2")
 		.attr("aria-label", "Overview")
 		.children(
-			h.h2
-				.class("flex h-8 items-center px-2 text-xs font-medium text-sidebar-foreground/70")
-				.children("Overview"),
+			h.h2.class(sidebarHeading).children("Overview"),
 			h.ul.class("space-y-0.5").children(
 				statuses.map((view) =>
 					h.li.key(view.status).children(
@@ -137,7 +143,7 @@ const SavedViews = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOp
 
 const FilterSearch = <M>(h: Html.H<M>, options: ReaderOptions<M>) => {
 	const search = options.state.facetSearch;
-	return h.div.class("relative mx-2 mt-1 mb-1 min-w-0 shrink-0").children(
+	return h.div.class("relative mx-2 mt-1 mb-2 min-w-0 shrink-0").children(
 		h.span
 			.class("pointer-events-none absolute top-2.5 left-2.5 text-muted-foreground")
 			.children(Icon(h, Search, "size-3.5")),
