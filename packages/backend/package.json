@@ -13,12 +13,12 @@
 	},
 	"dependencies": {
 		"@tuxedo/contracts": "workspace:*",
-		"effect": "4.2.1",
+		"effect": "catalog:effect",
 		"@internationalized/date": "3.12.4"
 	},
 	"devDependencies": {
-		"@effect/platform-node": "4.2.1",
-		"@effect/vitest": "4.2.1",
+		"@effect/platform-node": "catalog:effect",
+		"@effect/vitest": "catalog:effect",
 		"@types/node": "24.19.2",
 		"typescript": "6.0.3",
 		"vitest": "5.0.5"

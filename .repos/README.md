@@ -12,8 +12,11 @@ explicit exclusions or application-only input paths.
 
 ## Updating
 
-Choose an upstream commit matching the application's Effect dependency version.
-From the project root with a clean working tree, run:
+Effect dependencies are pinned once, in the `effect` catalog in
+`pnpm-workspace.yaml`. `pnpm check` runs `pnpm check:effect`, which fails unless
+every catalog entry shares one version and this snapshot and its metadata match it.
+When the catalog moves, choose the upstream `effect@<version>` tag commit. From the
+project root with a clean working tree, run:
 
 ```sh
 git subtree pull --prefix=.repos/effect https://github.com/Effect-TS/effect.git <commit> --squash

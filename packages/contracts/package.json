@@ -16,7 +16,7 @@
 		"test:backend": "vitest run"
 	},
 	"dependencies": {
-		"effect": "4.2.1"
+		"effect": "catalog:effect"
 	},
 	"devDependencies": {
 		"typescript": "6.0.3",
