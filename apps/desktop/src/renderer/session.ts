@@ -21,14 +21,6 @@ export type PendingWrite =
 export type TodoOutcome = DesktopResponse<"setTodoCompletion">;
 
 /**
- * A read the displayed snapshot owes before it may be written from again.
- * `read` follows an explicit rejection, whose cause may be a stale identity.
- * `refresh` follows a write whose outcome is unknown: it may have committed,
- * so only `refreshSession` may establish what is on disk.
- */
-export type Recovery = "read" | "refresh" | null;
-
-/**
  * What the root knows about the backend session: the displayed confirmed
  * snapshot, the newest revision any change notification reported, and the one
  * read or write in flight. Reads and writes never overlap.
@@ -40,7 +32,12 @@ export type SessionState = {
 	readonly reading: boolean;
 	readonly readFailure: string | null;
 	readonly pending: PendingWrite | null;
-	readonly recovery: Recovery;
+	/**
+	 * The displayed snapshot owes a `refreshSession` before it may be written
+	 * from again: a write's outcome is unknown, or it was rejected, perhaps
+	 * because the persisted Active workspace changed behind a cached session.
+	 */
+	readonly recovering: boolean;
 	readonly notice: string | null;
 };
 
@@ -58,7 +55,7 @@ export const initialSession: SessionState = {
 	reading: false,
 	readFailure: null,
 	pending: null,
-	recovery: null,
+	recovering: false,
 	notice: null,
 };
 
@@ -75,7 +72,7 @@ function isBehind({ shown, observed }: SessionState): boolean {
 function readCommand(state: SessionState): SessionStep {
 	return {
 		state: { ...state, reading: true },
-		command: { _tag: "Read", refresh: state.recovery === "refresh" },
+		command: { _tag: "Read", refresh: state.recovering },
 	};
 }
 
@@ -85,7 +82,7 @@ function next(state: SessionState): SessionStep {
 		state.listening &&
 		!state.reading &&
 		state.pending === null &&
-		(state.shown === null || state.recovery !== null || isBehind(state));
+		(state.shown === null || state.recovering || isBehind(state));
 	return due ? readCommand(state) : stay(state);
 }
 
@@ -96,7 +93,7 @@ export function canWrite(state: SessionState): boolean {
 		state.shown?.session.status === "ready" &&
 		!state.reading &&
 		state.pending === null &&
-		state.recovery === null &&
+		!state.recovering &&
 		state.readFailure === null &&
 		!isBehind(state)
 	);
@@ -116,9 +113,19 @@ export function observedChange(state: SessionState, change: ObservedRevision): S
 	return newer ? next({ ...state, observed: change }) : stay(state);
 }
 
-/** Accepts a read unless it would install a lower revision of the same scope. */
+/**
+ * Accepts a read unless it would install a lower revision of the same scope.
+ * A recovery that finds the catalogue unreadable keeps the last display
+ * read-only and offers Retry; a switch or Home is authoritative and installed.
+ */
 export function readSucceeded(state: SessionState, confirmed: ConfirmedSession): SessionStep {
 	const { shown } = state;
+	if (
+		state.recovering &&
+		shown?.session.status === "ready" &&
+		confirmed.session.status === "unavailable"
+	)
+		return readFailed(state, confirmed.session.error);
 	const accepted =
 		shown === null || shown.scope !== confirmed.scope || confirmed.revision >= shown.revision;
 	// Keep any owed recovery and offer Retry rather than read in a loop.
@@ -132,7 +139,7 @@ export function readSucceeded(state: SessionState, confirmed: ConfirmedSession):
 		observed,
 		reading: false,
 		readFailure: null,
-		recovery: null,
+		recovering: false,
 	});
 }
 
@@ -266,7 +273,7 @@ function uncertain(state: SessionState, reason: string): SessionStep {
 	return next({
 		...state,
 		pending: null,
-		recovery: "refresh",
+		recovering: true,
 		notice: `Could not confirm the change (${reason}). It was not sent again.`,
 	});
 }
@@ -279,7 +286,7 @@ export function writeAnswered(
 ): SessionStep {
 	if (!isPending(state, write)) return stay(state);
 	if (outcome.status === "rejected")
-		return next({ ...state, pending: null, recovery: "read", notice: outcome.message });
+		return next({ ...state, pending: null, recovering: true, notice: outcome.message });
 	const shown = merge(state.shown, write.request, outcome.confirmed);
 	if (shown === null) return uncertain(state, "the reply did not match the request");
 	const notice = outcome.status === "conflict" ? outcome.message : (outcome.notice ?? null);

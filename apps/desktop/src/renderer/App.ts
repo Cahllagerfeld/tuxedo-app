@@ -79,7 +79,7 @@ const AppModel = Schema.Struct({
 	reading: Schema.Boolean,
 	readFailure: Schema.NullOr(Schema.String),
 	pending: Schema.NullOr(Write),
-	recovery: Schema.NullOr(Schema.Literals(["read", "refresh"])),
+	recovering: Schema.Boolean,
 	notice: Schema.NullOr(Schema.String),
 	today: Schema.String,
 	sidebarOpen: Schema.Boolean,
