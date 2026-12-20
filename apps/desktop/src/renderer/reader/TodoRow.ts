@@ -1,9 +1,8 @@
 import type { TodoItem } from "@tuxedo/contracts/todo";
 import { HtmlKeyboard, type Html } from "effect/ui/html";
-import { CalendarDays, Check, Clock, PanelRight, Repeat, TriangleAlert } from "lucide";
+import { CalendarDays, Check, Clock, Repeat, TriangleAlert } from "lucide";
 import { Icon } from "../shell/icon";
 import { RowCommand, RowMenu } from "./RowMenu";
-import { iconButton } from "./styles";
 import {
 	dueCategory,
 	validDueDate,
@@ -191,8 +190,14 @@ export type RowActions<M> = RowCommands<M> & {
 	readonly selection: { readonly selected: boolean; readonly toggle: M } | null;
 };
 
-const RowActionsMenu = <M>(h: Html.H<M>, key: string, todo: TodoItem, actions: RowCommands<M>) => {
+const RowActionsMenu = <M>(
+	h: Html.H<M>,
+	key: string,
+	actions: RowActions<M>,
+	row: Html.Element<M, never, Html.EventsOf<"div">, HTMLDivElement, "div">
+) => {
 	const menu: Record<RowCommand, M | null> = {
+		details: actions.details,
 		edit: actions.edit,
 		up: actions.moveUp,
 		down: actions.moveDown,
@@ -200,14 +205,13 @@ const RowActionsMenu = <M>(h: Html.H<M>, key: string, todo: TodoItem, actions: R
 	};
 	return RowMenu(h, {
 		key,
-		props: {
-			label: todo.description,
-			enabled: RowCommand.literals.filter((command) => menu[command] !== null),
-		},
+		props: { enabled: RowCommand.literals.filter((command) => menu[command] !== null) },
 		onEmit: { Chose: ({ command }) => menu[command] ?? undefined },
+		slots: { row },
 	});
 };
 
+// A click on the row past its checkbox opens its details, or selects it while selecting.
 export const TodoRow = <M>(
 	h: Html.H<M>,
 	key: string,
@@ -216,54 +220,46 @@ export const TodoRow = <M>(
 	actions: RowActions<M>
 ) => {
 	const recurrence = recurrenceLabel(todo.metadata.rec);
-	return h.div
+	const row = h.div
 		.class(
-			"@container group/row flex h-10 min-w-0 flex-1 items-center gap-2 px-3",
+			"@container flex h-10 min-w-0 flex-1 items-center gap-2 pl-3",
 			todo.completed && "text-muted-foreground"
 		)
 		.children(
 			actions.selection === null
 				? Completion(h, todo, actions)
 				: Selection(h, todo, actions.selection.selected, actions.selection.toggle),
-			h.span
-				.class(
-					"w-6 shrink-0 text-center font-mono text-xs",
-					todo.priority
-						? (priorityClass[todo.priority] ?? "bg-muted text-muted-foreground")
-						: "text-muted-foreground"
-				)
-				.children(todo.priority ? `(${todo.priority})` : "—"),
-			h.p
-				.class("min-w-16 flex-1 truncate text-sm", todo.completed && "line-through")
-				.on("dblclick", () => actions.edit ?? undefined)
+			h.div
+				.class("flex h-full min-w-0 flex-1 items-center gap-2 pr-3")
+				.on("click", actions.selection?.toggle ?? actions.details)
 				.children(
-					todo.completed && h.span.class("sr-only").children("Completed: "),
-					todo.description
-				),
-			Tags(h, todo),
-			recurrence !== null &&
-				h.span
-					.class(badge, "border-border text-muted-foreground")
-					.attr("title", `Recurrence: ${recurrence}`)
-					.children(
-						Icon(h, Repeat, "size-3"),
-						h.span.class("sr-only @min-[20rem]:not-sr-only").children("Recurring")
-					),
-			todo.metadata.t !== undefined && ShowFrom(h, todo, today),
-			RowDate(h, todo, today),
-			actions.selection === null && RowActionsMenu(h, key, todo, actions),
-			actions.selection === null &&
-				h.button
-					.class(
-						iconButton,
-						"-mr-1 size-7 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
-					)
-					.attrs({
-						type: "button",
-						"aria-label": `Details for ${todo.description}`,
-						"aria-expanded": `${actions.detailsOpen}`,
-					})
-					.on("click", actions.details)
-					.children(Icon(h, PanelRight, "size-3.5"))
+					h.span
+						.class(
+							"w-6 shrink-0 text-center font-mono text-xs",
+							todo.priority
+								? (priorityClass[todo.priority] ?? "bg-muted text-muted-foreground")
+								: "text-muted-foreground"
+						)
+						.children(todo.priority ? `(${todo.priority})` : "—"),
+					h.p
+						.class("min-w-16 flex-1 truncate text-sm", todo.completed && "line-through")
+						.on("dblclick", () => actions.edit ?? undefined)
+						.children(
+							todo.completed && h.span.class("sr-only").children("Completed: "),
+							todo.description
+						),
+					Tags(h, todo),
+					recurrence !== null &&
+						h.span
+							.class(badge, "border-border text-muted-foreground")
+							.attr("title", `Recurrence: ${recurrence}`)
+							.children(
+								Icon(h, Repeat, "size-3"),
+								h.span.class("sr-only @min-[20rem]:not-sr-only").children("Recurring")
+							),
+					todo.metadata.t !== undefined && ShowFrom(h, todo, today),
+					RowDate(h, todo, today)
+				)
 		);
+	return actions.selection === null ? RowActionsMenu(h, key, actions, row) : row;
 };

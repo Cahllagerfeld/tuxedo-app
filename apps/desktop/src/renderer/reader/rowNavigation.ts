@@ -20,7 +20,8 @@ const firstVisible = (viewport: HTMLElement) => {
 
 function neighbour(viewport: HTMLElement, from: EventTarget | null, step: number) {
 	if (from === viewport) return firstVisible(viewport);
-	if (!(from instanceof HTMLInputElement) || !from.matches(ROW_CONTROL)) return null;
+	// From a row's checkbox, or from the row itself after a click focused it, but never from its menu.
+	if (!(from instanceof HTMLElement) || from.closest('[role="menu"]') !== null) return null;
 	const item = from.closest<HTMLElement>(ITEM);
 	const index = Number(item?.dataset.index) + step;
 	return viewport.querySelector<HTMLElement>(`${ITEM}[data-index="${index}"]`);

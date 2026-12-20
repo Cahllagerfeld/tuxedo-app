@@ -1,13 +1,12 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Menu } from "effect/ui/kit";
-import { ArrowDown, ArrowUp, Ellipsis, Pencil, Trash, type IconNode } from "lucide";
+import { ContextMenu } from "effect/ui/kit";
+import { ArrowDown, ArrowUp, PanelRight, Pencil, Trash, type IconNode } from "lucide";
 import { Icon } from "../shell/icon";
 import { menuItem, menuPopup, menuPositioner } from "../shell/ui";
-import { iconButton } from "./styles";
 
-export const RowCommand = Schema.Literals(["edit", "up", "down", "delete"]);
+export const RowCommand = Schema.Literals(["details", "edit", "up", "down", "delete"]);
 export type RowCommand = typeof RowCommand.Type;
 
 const entries: ReadonlyArray<{
@@ -16,6 +15,7 @@ const entries: ReadonlyArray<{
 	readonly icon: IconNode;
 	readonly keys: string;
 }> = [
+	{ value: "details", label: "Show details", icon: PanelRight, keys: "" },
 	{ value: "edit", label: "Edit line", icon: Pencil, keys: "↵" },
 	{ value: "up", label: "Move up", icon: ArrowUp, keys: "⌥↑" },
 	{ value: "down", label: "Move down", icon: ArrowDown, keys: "⌥↓" },
@@ -29,12 +29,15 @@ const RowMenuMessage = UiSchema.TaggedEnum({
 });
 const RowMenuEvents = UiSchema.TaggedEnum({ Chose: { command: RowCommand } });
 
+// A right click, the Menu key or Shift+F10 anywhere on the row opens its actions.
+// The row stays out of the tab order: its checkbox remains the row's focus stop.
 export const RowMenu = Html.component({
 	name: "RowMenu",
-	props: Schema.Struct({ label: Schema.String, enabled: Schema.Array(RowCommand) }),
+	props: Schema.Struct({ enabled: Schema.Array(RowCommand) }),
 	model: Schema.Struct({ open: Schema.Boolean }),
 	message: RowMenuMessage,
 	events: RowMenuEvents,
+	slots: ["row"],
 	restore: false,
 }).make({
 	init: () => ({ open: false }),
@@ -50,10 +53,9 @@ export const RowMenu = Html.component({
 		},
 	},
 	view: (h, model) =>
-		Menu(h, {
+		ContextMenu(h, {
 			props: {
 				open: model.open,
-				align: "end",
 				items: entries.map(({ value, label }) => ({
 					value,
 					label,
@@ -65,19 +67,14 @@ export const RowMenu = Html.component({
 				RequestedClose: () => RowMenuMessage.RequestedClose(),
 				Picked: ({ value }) => RowMenuMessage.Picked({ value }),
 				Highlighted: () => undefined,
-				RequestedQuery: () => undefined,
 				Settled: () => undefined,
 			},
 			view: (menu) =>
 				h.div.class("contents").children(
 					menu
-						.trigger({ element: h.button })
-						.class(
-							iconButton,
-							"size-7 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-popup-open:bg-muted data-popup-open:opacity-100"
-						)
-						.attrs({ "aria-label": `More actions for ${h.props.label}`, title: "More actions" })
-						.children(Icon(h, Ellipsis, "size-3.5")),
+						.trigger(h.div.class("flex min-w-0 flex-1 outline-none"))
+						.attr("tabindex", "-1")
+						.children(h.slots.row),
 					menu.positioner(h.div.class(menuPositioner)).children(
 						menu.popup(h.div.class(menuPopup, "min-w-44")).children(
 							entries.map(({ value, label, icon, keys }) =>
@@ -92,7 +89,8 @@ export const RowMenu = Html.component({
 									.children(
 										Icon(h, icon, "size-3.5"),
 										h.span.class("flex-1").children(label),
-										h.kbd.class("font-sans text-xs text-muted-foreground").children(keys)
+										keys !== "" &&
+											h.kbd.class("font-sans text-xs text-muted-foreground").children(keys)
 									)
 							)
 						)
