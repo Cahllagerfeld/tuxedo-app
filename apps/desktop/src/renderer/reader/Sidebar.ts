@@ -43,12 +43,12 @@ const Count = <M>(h: Html.H<M>, count: number) =>
 const Note = <M>(h: Html.H<M>, text: string) =>
 	h.p.class("px-2 py-1.5 text-xs text-muted-foreground").children(text);
 
-const Section = <M>(
+const Section = <M, C extends View.Children<M>>(
 	h: Html.H<M>,
 	options: ReaderOptions<M>,
 	section: FilterSection,
 	label: string,
-	children: () => View.Children<M>,
+	children: () => C,
 	forcedOpen = false
 ) => {
 	const open = forcedOpen || !options.state.collapsed.includes(section);
