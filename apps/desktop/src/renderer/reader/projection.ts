@@ -7,7 +7,13 @@ import {
 } from "#lib/modules/todo/domain/todo-file-summary.ts";
 import { summarizeTodoFilterFacets } from "#lib/modules/todo/domain/todo-filter-facets.ts";
 import { isDeferred } from "#lib/modules/todo/domain/todo-threshold.ts";
-import { sameTarget, type ItemTarget, type ReaderFilters, type ReaderState } from "./state";
+import {
+	sameTarget,
+	targetOf,
+	type ItemTarget,
+	type ReaderFilters,
+	type ReaderState,
+} from "./state";
 
 type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
 export type Workspace = ReadySession["catalogue"]["workspaces"][number];
@@ -88,7 +94,7 @@ const targetKey = (target: ItemTarget) => `${target.line}\0${target.raw}`;
 function selectedIn(visible: readonly TodoItem[], selected: readonly ItemTarget[]) {
 	if (selected.length === 0) return [];
 	const keys = new Set(selected.map(targetKey));
-	return visible.filter((item) => keys.has(targetKey({ line: item.line_number, raw: item.raw })));
+	return visible.filter((item) => keys.has(targetKey(targetOf(item))));
 }
 
 export function projectReader(
@@ -137,9 +143,6 @@ export function projectReader(
 		deferredCount,
 		selected: state.selecting ? selectedIn(visible, state.selected) : [],
 		details:
-			details === null
-				? null
-				: (items.find((item) => sameTarget(details, { line: item.line_number, raw: item.raw })) ??
-					null),
+			details === null ? null : (items.find((item) => sameTarget(details, targetOf(item))) ?? null),
 	};
 }

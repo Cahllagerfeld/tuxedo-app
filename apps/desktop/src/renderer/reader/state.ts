@@ -88,6 +88,11 @@ export const initialReader: ReaderState = {
 	details: null,
 };
 
+export const targetOf = (item: { readonly line_number: number; readonly raw: string }) => ({
+	line: item.line_number,
+	raw: item.raw,
+});
+
 export const sameTarget = (left: ItemTarget, right: ItemTarget) =>
 	left.line === right.line && left.raw === right.raw;
 

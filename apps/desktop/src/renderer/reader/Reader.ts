@@ -9,8 +9,7 @@ import { dueLabels } from "#lib/modules/todo/domain/todo-due.ts";
 import { Icon } from "../shell/icon";
 import { DetailsBody, DetailsPane } from "./Details";
 import type { ReaderProjection } from "./projection";
-import { SidebarFilters } from "./Sidebar";
-import { ReaderAction, sameTarget, type ReaderState } from "./state";
+import { ReaderAction, targetOf, type ReaderState } from "./state";
 import { chip, ghost, iconButton, input, outlineButton, pressed, smallButton } from "./styles";
 import { TodoList } from "./TodoList";
 
@@ -32,9 +31,6 @@ export type ReaderOptions<M> = {
 };
 
 export const searchRef = Html.ref("TodoSearch", "input");
-
-const target = (item: TodoItem) => ({ line: item.line_number, raw: item.raw });
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 const SortOrder = Schema.Literals(["file", "due"]);
 const sortLabels: Record<TodoSortOrder, string> = { file: "File order", due: "Due date" };
@@ -195,7 +191,9 @@ const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptio
 								.disabled(count === 0)
 								.on(
 									"click",
-									options.change(ReaderAction.SelectedAll({ targets: reader.visible.map(target) }))
+									options.change(
+										ReaderAction.SelectedAll({ targets: reader.visible.map(targetOf) })
+									)
 								)
 								.children("Select all"),
 							h.button
@@ -444,11 +442,7 @@ const Details = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptio
 	});
 };
 
-export const ReaderSidebar = <M>(
-	h: Html.H<M>,
-	reader: ReaderProjection,
-	options: ReaderOptions<M>
-) => SidebarFilters(h, reader, options);
+export { ReaderSidebar } from "./Sidebar";
 
 export const ReaderContent = <M>(
 	h: Html.H<M>,
@@ -457,7 +451,6 @@ export const ReaderContent = <M>(
 ) => {
 	const { state } = options;
 	const selected = new Set(reader.selected);
-	const detailsTarget = state.details;
 	return h.div
 		.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")
 		.on(
@@ -472,17 +465,20 @@ export const ReaderContent = <M>(
 			Toolbar(h, reader, options),
 			ActiveFilters(h, reader, options),
 			h.div.class("flex min-h-0 min-w-0 flex-1 overflow-hidden").children(
-				TodoList(h, reader, options.today, (item) => ({
-					toggle: options.canWrite ? options.toggleCompletion(item) : null,
-					details: options.change(ReaderAction.OpenedDetails({ target: target(item) })),
-					detailsOpen: detailsTarget !== null && sameTarget(detailsTarget, target(item)),
-					selection: state.selecting
-						? {
-								selected: selected.has(item),
-								toggle: options.change(ReaderAction.ToggledSelected({ target: target(item) })),
-							}
-						: null,
-				})),
+				TodoList(h, reader, options.today, (item) => {
+					const target = targetOf(item);
+					return {
+						toggle: options.canWrite ? options.toggleCompletion(item) : null,
+						details: options.change(ReaderAction.OpenedDetails({ target })),
+						detailsOpen: reader.details === item,
+						selection: state.selecting
+							? {
+									selected: selected.has(item),
+									toggle: options.change(ReaderAction.ToggledSelected({ target })),
+								}
+							: null,
+					};
+				}),
 				Details(h, reader, options)
 			),
 			SaveViewDialog(h, reader, options)

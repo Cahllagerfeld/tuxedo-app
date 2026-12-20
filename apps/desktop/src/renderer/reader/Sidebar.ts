@@ -9,7 +9,7 @@ import type { ReaderProjection } from "./projection";
 import type { ReaderOptions } from "./Reader";
 import {
 	ReaderAction,
-	type DueFilter,
+	DueFilter,
 	type FacetKind,
 	type FilterSection,
 	type ReaderFilters,
@@ -22,7 +22,6 @@ const statuses = [
 	{ status: "completed", label: "Completed", icon: CircleCheck, count: "completed" },
 ] as const;
 
-const dueCategories: readonly DueFilter[] = ["overdue", "today", "upcoming", "none", "invalid"];
 const FACET_PREVIEW = 5;
 
 const matches = (label: string, search: string) =>
@@ -178,7 +177,7 @@ const FilterSearch = <M>(h: Html.H<M>, options: ReaderOptions<M>) => {
 const DueSection = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) => {
 	const search = options.state.facetSearch;
 	const completed = reader.filters.status === "completed";
-	const shown = dueCategories.filter(
+	const shown = DueFilter.literals.filter(
 		(category) =>
 			(category !== "invalid" || (reader.invalidDueCount > 0 && !completed)) &&
 			matches(dueLabels[category], search)
@@ -315,7 +314,7 @@ const PrioritySection = <M>(h: Html.H<M>, reader: ReaderProjection, options: Rea
 	);
 };
 
-export const SidebarFilters = <M>(
+export const ReaderSidebar = <M>(
 	h: Html.H<M>,
 	reader: ReaderProjection,
 	options: ReaderOptions<M>
