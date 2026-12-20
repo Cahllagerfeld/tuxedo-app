@@ -198,7 +198,12 @@ export function completionOf(state: EditorModel) {
 	const { draft } = state;
 	if (!completing(draft)) return { completing: false, suggestions: [], highlighted: 0 };
 	const found = isReady(state.shown)
-		? suggestions(state.shown.session.todo_file.items, draft.text, draft.completion.caret)
+		? suggestions(
+				state.shown.session.todo_file.items,
+				state.today,
+				draft.text,
+				draft.completion.caret
+			)
 		: [];
 	const highlighted = Math.max(0, Math.min(draft.completion.highlighted, found.length - 1));
 	return { completing: true, suggestions: found, highlighted };

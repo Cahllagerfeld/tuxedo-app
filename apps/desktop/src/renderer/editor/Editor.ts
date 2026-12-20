@@ -2,6 +2,7 @@ import { Html } from "effect/ui/html";
 import { Check, LoaderCircle, Pencil, Plus, TriangleAlert, X } from "lucide";
 import { iconButton, outlineButton, primaryButton } from "../reader/styles";
 import { Icon } from "../shell/icon";
+import type { Suggestion } from "./autocomplete";
 import { EditorAction, type EditorOptions } from "./state";
 
 export const quickAddRef = Html.ref("QuickAdd", "textarea");
@@ -62,7 +63,7 @@ const LineField = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot, label:
 				index: (highlighted + step + suggestions.length) % suggestions.length,
 			});
 		return key === "Tab" && !shift
-			? EditorAction.AcceptedSuggestion({ suggestion: suggestions[highlighted]! })
+			? EditorAction.AcceptedSuggestion({ suggestion: suggestions[highlighted]!.value })
 			: undefined;
 	};
 	return h.textarea
@@ -120,6 +121,22 @@ const LineField = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot, label:
 		);
 };
 
+const listLabel: Record<Suggestion["kind"], string> = {
+	"+": "Project suggestions",
+	"@": "Context suggestions",
+	"due:": "Due date suggestions",
+	"t:": "Show from date suggestions",
+};
+
+/** Date options show their friendly label and the ISO date that Tab or click inserts. */
+const SuggestionContent = <M>(h: Html.H<M>, suggestion: Suggestion) =>
+	suggestion.date === undefined
+		? suggestion.value
+		: [
+				h.span.class("truncate font-sans").children(suggestion.label),
+				h.span.class("shrink-0 text-muted-foreground").children(suggestion.date),
+			];
+
 const Suggestions = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot) => {
 	const { suggestions, highlighted, send } = editor;
 	if (suggestions.length === 0) return null;
@@ -130,31 +147,32 @@ const Suggestions = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot) => {
 			slot.positionAnchor,
 			"inset-auto mx-0 my-1 max-w-80 min-w-40 overflow-y-auto rounded-lg border border-border bg-card p-1 text-card-foreground shadow-md [position-area:block-end_span-inline-end] [position-try-fallbacks:flip-block] [position-visibility:anchors-visible]"
 		)
-		.attrs({
-			id: slot.listId,
-			role: "listbox",
-			"aria-label": suggestions[0]!.startsWith("+") ? "Project suggestions" : "Context suggestions",
-		})
+		.attrs({ id: slot.listId, role: "listbox", "aria-label": listLabel[suggestions[0]!.kind] })
 		.children(
 			suggestions.map((suggestion, index) =>
 				h.div
-					.key(suggestion)
+					.key(suggestion.value)
 					.class(
 						"h-7 cursor-default truncate rounded-md px-2 font-mono text-[0.8125rem] leading-7 select-none hover:bg-muted/60 aria-selected:bg-accent",
-						suggestion.startsWith("+") && "text-(--priority-b)"
+						suggestion.kind === "+" && "text-(--priority-b)",
+						suggestion.date !== undefined && "flex items-center justify-between gap-4"
 					)
 					.attrs({
 						id: `${slot.listId}-${index}`,
 						role: "option",
 						"aria-selected": `${index === highlighted}`,
+						"aria-label":
+							suggestion.date === undefined ? undefined : `${suggestion.label} ${suggestion.date}`,
 					})
 					.on(
 						"mousedown",
 						({ button }) =>
-							button === 0 ? send(EditorAction.AcceptedSuggestion({ suggestion })) : undefined,
+							button === 0
+								? send(EditorAction.AcceptedSuggestion({ suggestion: suggestion.value }))
+								: undefined,
 						{ preventDefault: true }
 					)
-					.children(suggestion)
+					.children(SuggestionContent(h, suggestion))
 			)
 		);
 };

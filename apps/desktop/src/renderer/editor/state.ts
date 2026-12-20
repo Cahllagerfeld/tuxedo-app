@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { ItemTarget } from "../reader/state";
+import type { Suggestion } from "./autocomplete";
 
 export const EditorAction = UiSchema.TaggedEnum({
 	ChangedText: { text: Schema.String, caret: Schema.NullOr(Schema.Number) },
@@ -49,7 +50,7 @@ export type EditorOptions<M> = {
 		readonly detached: boolean;
 	} | null;
 	readonly completing: boolean;
-	readonly suggestions: readonly string[];
+	readonly suggestions: readonly Suggestion[];
 	readonly highlighted: number;
 	readonly saving: boolean;
 	readonly canSubmit: boolean;
