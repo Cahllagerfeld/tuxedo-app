@@ -2,7 +2,7 @@ import { Effect, Stream } from "effect";
 import type { ConfirmedSession } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 import { Component, Subscription } from "effect/ui";
-import { HtmlCommand, HtmlSubscription } from "effect/ui/html";
+import { HtmlCommand, type HtmlKeyboard, HtmlSubscription } from "effect/ui/html";
 import { ReadSavedViews, ReadSession, RunOperation } from "./commands";
 import { Desktop } from "./Desktop";
 import { draftGuard } from "./draftGuard";
@@ -268,13 +268,13 @@ export const AppNoDeps = AppDef.make({
 		const shortcut = (
 			letter: string,
 			message: AppMessage,
-			{ shift = false, whileTyping = false } = {}
+			options: Pick<HtmlKeyboard.Shortcut<AppMessage>, "shift" | "whileTyping"> = {}
 		) =>
 			[letter, letter.toUpperCase()].map((key) => ({
 				key,
 				mod: true,
-				shift,
-				whileTyping,
+				shift: false,
+				...options,
 				message,
 			}));
 		const rows = [
