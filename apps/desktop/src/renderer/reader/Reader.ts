@@ -8,6 +8,7 @@ import { ArrowDownUp, Check, Clock, ListChecks, Search, X } from "lucide";
 import { dueLabels } from "#lib/modules/todo/domain/todo-due.ts";
 import { Icon } from "../shell/icon";
 import { DetailsBody, DetailsPane } from "./Details";
+import { ViewsError } from "./Sidebar";
 import type { ReaderProjection } from "./projection";
 import { ReaderAction, targetOf, type ReaderState } from "./state";
 import { chip, ghost, iconButton, input, outlineButton, pressed, smallButton } from "./styles";
@@ -17,6 +18,7 @@ export type ReaderOptions<M> = {
 	readonly state: ReaderState;
 	readonly today: string;
 	readonly canWrite: boolean;
+	readonly canWriteViews: boolean;
 	readonly toggleCompletion: (item: TodoItem) => M;
 	readonly change: (action: ReaderAction) => M;
 	readonly sort: (order: TodoSortOrder) => M;
@@ -287,6 +289,7 @@ const SaveViewDialog = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 	const form = options.state.viewForm;
 	const close = options.change(ReaderAction.ClosedViewForm());
 	const submit = () => {
+		if (!options.canWriteViews) return undefined;
 		const name = form?.name.trim() ?? "";
 		if (name === "")
 			return options.change(ReaderAction.RejectedViewName({ message: "Enter a view name." }));
@@ -347,6 +350,12 @@ const SaveViewDialog = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 															?.children(form?.error ?? "")
 													),
 											}),
+											ViewsError(h, options, "") ||
+												(options.viewsLoading &&
+													h.p
+														.class("text-xs text-muted-foreground")
+														.attr("role", "status")
+														.children("Checking saved views…")),
 											h.div
 												.class("flex justify-end gap-2")
 												.children(
@@ -357,7 +366,7 @@ const SaveViewDialog = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 															"h-8 bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
 														)
 														.attr("type", "submit")
-														.disabled(!options.canWrite)
+														.disabled(!options.canWriteViews)
 														.children("Save view")
 												)
 										),

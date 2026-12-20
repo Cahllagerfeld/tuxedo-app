@@ -119,25 +119,31 @@ const SavedViewRow = <M>(
 					"size-7 text-muted-foreground opacity-0 group-hover/view:opacity-100 focus-visible:opacity-100"
 				)
 				.attrs({ type: "button", "aria-label": `Delete saved view ${view.name}` })
-				.disabled(!options.canWrite)
+				.disabled(!options.canWriteViews)
 				.on("click", options.deleteView(view.id))
 				.children(Icon(h, Trash2, "size-3.5"))
 		);
 
+export const ViewsError = <M>(h: Html.H<M>, options: ReaderOptions<M>, className: string) =>
+	options.viewsError !== null &&
+	h.div
+		.class("flex flex-wrap items-center gap-2", className)
+		.children(
+			h.p
+				.class("min-w-0 flex-1 text-xs text-destructive")
+				.attr("role", "alert")
+				.children(options.viewsError),
+			h.button
+				.class(outlineButton)
+				.attr("type", "button")
+				.disabled(options.viewsLoading)
+				.on("click", options.retryViews)
+				.children("Retry saved views")
+		);
+
 const SavedViews = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) =>
 	Section(h, options, "views", "Saved views", () => [
-		options.viewsError !== null &&
-			h.div
-				.class("flex flex-col items-start gap-2 px-2 py-1.5")
-				.children(
-					h.p.class("text-xs text-destructive").attr("role", "alert").children(options.viewsError),
-					h.button
-						.class(outlineButton)
-						.attr("type", "button")
-						.disabled(options.viewsLoading)
-						.on("click", options.retryViews)
-						.children("Retry saved views")
-				),
+		ViewsError(h, options, "px-2 py-1.5"),
 		options.viewsLoading && options.views.length === 0
 			? Note(h, "Loading saved views…")
 			: options.views.length === 0 && options.viewsError === null
@@ -148,7 +154,7 @@ const SavedViews = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOp
 		h.button
 			.class(sidebarItem, "text-muted-foreground")
 			.attr("type", "button")
-			.disabled(!options.canWrite)
+			.disabled(!options.canWriteViews)
 			.on("click", options.change(ReaderAction.OpenedViewForm()))
 			.children(Icon(h, Plus), "Save current view"),
 	]);
