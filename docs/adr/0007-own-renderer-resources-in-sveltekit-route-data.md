@@ -1,6 +1,6 @@
 # Own renderer resources in SvelteKit route data
 
-Simplified by [ADR-0008](0008-simplify-loader-owned-dataflow.md), which retains loader ownership and replaces the publication handshake with ordinary targeted invalidation.
+**Status** — Superseded. [ADR-0008](0008-simplify-loader-owned-dataflow.md) simplified it, and [ADR-0009](0009-build-the-desktop-renderer-with-effect-ui.md) retired SvelteKit routes and loaders. Observation acceptance before notification and the backend guarantees remain.
 
 SvelteKit client loaders solely own the renderer catalogue, Workspace/Todo-file/preferences, and saved-view resources. This supersedes ADR-0005's controller snapshots and mount-driven initialization for [spec #180](https://github.com/Cahllagerfeld/tuxedo-app/issues/180). Root layout, Workspace page, and Workspace layout declare independent typed IPC dependencies; Todo invalidation never rereads saved views. The backend remains the authoritative domain owner under ADR-0004 and ADR-0006.
 

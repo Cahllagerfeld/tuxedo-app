@@ -1,6 +1,6 @@
 # Build the desktop renderer with Effect UI
 
-**Status** — Accepted direction for the next desktop app. The [implementation plan](../effect-ui-plan.md) tracks the transition. The shipping SvelteKit app keeps its current invariants until cutover.
+**Status** — Accepted and current. Effect UI is the only renderer. The [implementation plan](../effect-ui-plan.md) records the transition.
 
 ## Decision
 
@@ -86,6 +86,6 @@ Protect drafts before allowing a Workspace change, reload, window close or norma
 
 The root now explicitly handles result ordering, recovery and focus. This removes loader invalidation and navigation handoffs, at the cost of testing those transitions directly. Keep separate pure update functions for session results, editor actions and list navigation. One owner need not mean one large function.
 
-At cutover this replaces the SvelteKit renderer and route ownership in [ADR 0003](0003-replace-tauri-and-rust-with-electron.md), [ADR 0007](0007-own-renderer-resources-in-sveltekit-route-data.md) and [ADR 0008](0008-simplify-loader-owned-dataflow.md), including the rule against displaying command results. The main-process boundary in [ADR 0004](0004-own-domain-operations-in-the-electron-main-process.md) and backend guarantees in [ADR 0006](0006-use-effect-for-backend-orchestration.md) remain. Keep the current standards for the shipping renderer until it is retired.
+This replaced the SvelteKit renderer and route ownership in [ADR 0003](0003-replace-tauri-and-rust-with-electron.md), [ADR 0007](0007-own-renderer-resources-in-sveltekit-route-data.md) and [ADR 0008](0008-simplify-loader-owned-dataflow.md), including the rule against displaying command results. The main-process boundary in [ADR 0004](0004-own-domain-operations-in-the-electron-main-process.md) and backend guarantees in [ADR 0006](0006-use-effect-for-backend-orchestration.md) remain.
 
 Effect UI is [experimental](https://effect.website/blog/effect-ui). Pin a tested release across the workspace. The `effect` catalog in `pnpm-workspace.yaml` pins every Effect package to 4.2.1, and the read-only reference snapshot matches that release. See the upstream examples for [mounting](https://github.com/Effect-TS/effect/blob/97bb35b/ai-docs/src/90_ui/01_basics/10_entry-module.ts), [command lifetimes](https://github.com/Effect-TS/effect/blob/97bb35b/ai-docs/src/90_ui/01_basics/40_command-results.ts) and [state ownership](https://github.com/Effect-TS/effect/blob/97bb35b/ai-docs/src/90_ui/05_state/10_who-owns-the-state.ts). Verify the release against the real browser and sandboxed preload bundles before adopting it.

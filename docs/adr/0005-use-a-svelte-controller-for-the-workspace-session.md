@@ -1,6 +1,6 @@
 # Use a Svelte controller for the Workspace session
 
-Superseded for renderer ownership and initialization by [ADR-0007](0007-own-renderer-resources-in-sveltekit-route-data.md). Backend snapshot and scoped-operation guarantees remain.
+**Status** — Superseded for renderer ownership and initialization by [ADR-0007](0007-own-renderer-resources-in-sveltekit-route-data.md), and its Svelte renderer retired with [ADR-0009](0009-build-the-desktop-renderer-with-effect-ui.md). Backend snapshot and scoped-operation guarantees remain.
 
 The backend already owns the canonical Workspace session, while renderer queries disable automatic revalidation and operation responses supply confirmed data directly. Use one Svelte runes controller to hold confirmed renderer data and the current operation and its target, and report errors. Startup read errors remain session state; action outcomes report operation errors for contextual UI notifications. This replaces Svelte Query plus separate operation admission and request lifecycle machinery with an explicit flow suited to the current app; it is a maintainability decision rather than a measured performance improvement. This supersedes only the renderer Svelte Query choice in ADR-0003 and ADR-0004.
 
