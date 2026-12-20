@@ -6,6 +6,8 @@
 	"scripts": {
 		"dev": "node scripts/turbo.mjs run dev",
 		"build": "node scripts/turbo.mjs run build",
+		"dev:effect": "node scripts/turbo.mjs run dev:effect",
+		"build:effect": "node scripts/turbo.mjs run build:effect",
 		"preview": "node scripts/turbo.mjs run preview",
 		"check:watch": "node scripts/turbo.mjs run check:watch",
 		"test:unit": "node scripts/turbo.mjs run test:unit",
@@ -18,6 +20,7 @@
 		"test:electron:dev": "node scripts/turbo.mjs run test:electron:dev",
 		"package:macos": "node scripts/turbo.mjs run package:macos",
 		"test:package": "node scripts/turbo.mjs run test:package",
+		"package:macos:effect": "node scripts/turbo.mjs run package:macos:effect",
 		"check": "node scripts/turbo.mjs run check:effect check",
 		"check:effect": "node scripts/check-effect-versions.mjs",
 		"test:backend": "node scripts/turbo.mjs run test:backend",

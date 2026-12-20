@@ -4,43 +4,14 @@ import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vite";
-import electron from "vite-plugin-electron/simple";
-import type { ElectronOptions } from "vite-plugin-electron";
-
-let desktopStarted = false;
-const startDesktop: NonNullable<ElectronOptions["onstart"]> = async ({ startup }) => {
-	// The plugin's convenience environment flags must not weaken desktop isolation.
-	delete process.env.ELECTRON_DISABLE_WEB_SECURITY;
-	delete process.env.ELECTRON_IGNORE_CERTIFICATE_ERRORS;
-	desktopStarted = await startup(["."], {
-		env: { ...process.env, TUXEDO_RENDERER_ORIGIN: "http://127.0.0.1:1420" },
-	});
-};
+import { fileURLToPath } from "node:url";
+import { desktopElectron } from "./vite.electron.ts";
 
 // https://vite.dev/config/
 export default defineConfig(async ({ mode }) => ({
 	plugins: [
 		...(mode === "electron" && !process.env.VITEST
-			? await electron({
-					main: {
-						entry: "electron/main.ts",
-						onstart: startDesktop,
-					},
-					preload: {
-						input: "electron/preload.ts",
-						onstart: async (context) => {
-							if (desktopStarted) context.reload();
-							else await startDesktop(context);
-						},
-						vite: {
-							build: {
-								rolldownOptions: {
-									output: { entryFileNames: "preload.cjs", codeSplitting: false },
-								},
-							},
-						},
-					},
-				})
+			? await desktopElectron(fileURLToPath(new URL(".", import.meta.url)))
 			: []),
 		tailwindcss(),
 		sveltekit({

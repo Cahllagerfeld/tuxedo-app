@@ -6,21 +6,25 @@
 	"scripts": {
 		"dev": "vite --mode electron --host 127.0.0.1",
 		"build": "vite build --mode electron",
+		"dev:effect": "vite --config vite.effect.config.ts",
+		"build:effect": "vite build --config vite.effect.config.ts",
 		"preview": "vite preview",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && pnpm check:electron && pnpm check:boundaries",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && pnpm check:electron && pnpm check:renderer && pnpm check:boundaries",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"prepare": "svelte-kit sync || echo ''",
 		"test:unit": "vitest --run",
 		"test:unit:watch": "vitest",
 		"test": "pnpm test:unit && pnpm test:backend",
 		"check:electron": "tsc -p electron/tsconfig.json",
+		"check:renderer": "tsc -p src/renderer/tsconfig.json",
 		"test:backend": "vitest run --config vitest.backend.config.ts",
 		"check:boundaries": "node scripts/check-desktop-boundaries.mjs",
 		"test:electron": "node scripts/test-electron.mjs",
 		"test:electron:visible": "node scripts/test-electron.mjs --visible",
 		"test:electron:dev": "node scripts/test-electron.mjs --dev",
 		"package:macos": "node scripts/package-macos.mjs",
-		"test:package": "node scripts/test-package.mjs"
+		"test:package": "node scripts/test-package.mjs",
+		"package:macos:effect": "node scripts/package-macos.mjs --effect"
 	},
 	"license": "MIT",
 	"devDependencies": {
