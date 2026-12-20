@@ -232,9 +232,11 @@ export function requestedUndo(state: SessionState, identity: Identity | null): S
 const isPending = ({ pending }: SessionState, write: PendingWrite) =>
 	pending?.kind === write.kind && sameIdentity(pending.request, write.request);
 
-// Merges a confirmed Todo file into the snapshot it was requested from. No read
-// runs while a write is pending, so that snapshot is still the one shown.
-// Anything else is unrelated: another scope, Workspace or file, or no newer revision.
+// Merges a confirmed Todo file into the snapshot the write was requested from.
+// The displayed scope, revision and active Workspace must still be the
+// request's, so a late result cannot land on another Workspace that shares the
+// path. Anything else is unrelated: another scope, Workspace or file, or no
+// newer revision.
 function merge(
 	shown: ConfirmedSession | null,
 	request: PendingWrite["request"],
@@ -243,6 +245,7 @@ function merge(
 	if (
 		shown === null ||
 		shown.session.status !== "ready" ||
+		!sameIdentity(identityOf(shown), request) ||
 		confirmed.scope !== request.scope ||
 		confirmed.workspaceId !== request.workspaceId ||
 		confirmed.todo_file.path !== shown.session.todo_file.path ||
