@@ -1,0 +1,183 @@
+import type { ConfirmedSession } from "@tuxedo/contracts";
+import type { Html } from "effect/ui/html";
+import { PanelLeft } from "lucide";
+import { projectReader, type ReaderProjection } from "../reader/projection";
+import { TodoList } from "../reader/TodoList";
+import { Icon } from "./icon";
+import { Home, Loading, Unavailable } from "./screens";
+import { Sidebar } from "./Sidebar";
+import { StatusBar } from "./StatusBar";
+
+export type ShellMessages<M> = {
+	readonly retry: M;
+	readonly toggleSidebar: M;
+	readonly toggleSidebarSheet: M;
+	readonly dismissSidebarSheet: M;
+};
+
+export type ShellOptions<M> = {
+	readonly shown: ConfirmedSession | null;
+	readonly reading: boolean;
+	readonly readFailure: string | null;
+	readonly today: string;
+	readonly sidebarOpen: boolean;
+	readonly sidebarSheetOpen: boolean;
+	readonly messages: ShellMessages<NoInfer<M>>;
+};
+
+const ghostIconButton =
+	"size-8 shrink-0 items-center justify-center rounded-[min(var(--radius-md),10px)] text-sm outline-none transition-all select-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50 [app-region:no-drag]";
+const outlineButton =
+	"inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-sm font-medium whitespace-nowrap shadow-xs outline-none transition-all hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50";
+
+// The traffic lights sit over the left of this header, hence its fixed inset.
+const Header = <M>(h: Html.H<M>, options: ShellOptions<M>, ready: boolean) =>
+	h.header
+		.class(
+			"flex h-(--window-toolbar-height) shrink-0 items-center bg-window-background pl-24 text-sm font-medium text-muted-foreground select-none [app-region:drag]"
+		)
+		.children(
+			ready
+				? [
+						h.button
+							.key("sidebar")
+							.class(ghostIconButton, "hidden md:inline-flex")
+							.attrs({
+								type: "button",
+								"aria-label": "Toggle Sidebar",
+								"aria-controls": "workspace-sidebar",
+								"aria-expanded": `${options.sidebarOpen}`,
+							})
+							.on("click", options.messages.toggleSidebar)
+							.children(Icon(h, PanelLeft)),
+						h.button
+							.key("sidebar-sheet")
+							.class(ghostIconButton, "inline-flex md:hidden")
+							.attrs({
+								type: "button",
+								"aria-label": "Toggle Sidebar",
+								"aria-controls": "workspace-sidebar-sheet",
+								"aria-expanded": `${options.sidebarSheetOpen}`,
+							})
+							.on("click", options.messages.toggleSidebarSheet)
+							.children(Icon(h, PanelLeft)),
+					]
+				: h.span.class("pl-2 text-xs font-semibold tracking-wide").children("Tuxedo")
+		);
+
+// A failed refresh keeps the last confirmed contents on screen and says so.
+const RefreshFailure = <M>(h: Html.H<M>, reason: string, reading: boolean, retry: M) =>
+	h.div
+		.class("flex shrink-0 flex-wrap items-center gap-3 border-b p-3 text-sm")
+		.attr("role", "alert")
+		.children(
+			h.span
+				.class("min-w-0 flex-1")
+				.children(
+					`Could not refresh the Workspace session: ${reason} Showing the last confirmed contents.`
+				),
+			h.button
+				.class(outlineButton)
+				.attr("type", "button")
+				.disabled(reading)
+				.on("click", retry)
+				.children("Retry")
+		);
+
+const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection) => {
+	const count = reader.visible.length;
+	return h.div
+		.class("flex h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b px-5 py-3")
+		.children(
+			h.div.children(
+				h.p.class("text-sm font-medium").children("Todo items"),
+				h.p
+					.class("text-xs text-muted-foreground")
+					.children(
+						`${count} ${count === 1 ? "item" : "items"}`,
+						reader.hiddenDeferred > 0 && ` · ${reader.hiddenDeferred} deferred hidden`
+					)
+			)
+		);
+};
+
+const Reader = <M>(h: Html.H<M>, options: ShellOptions<M>, reader: ReaderProjection) =>
+	h.div.class("relative flex min-h-0 min-w-0 flex-1 overflow-hidden").children(
+		options.sidebarOpen &&
+			h.div
+				.key("sidebar")
+				.class("hidden min-h-0 shrink-0 md:flex")
+				.children(Sidebar(h, reader, "workspace-sidebar")),
+		options.sidebarSheetOpen && [
+			h.div
+				.key("sidebar-backdrop")
+				.class(
+					"fixed inset-x-0 top-(--window-toolbar-height) bottom-0 z-40 bg-black/10 supports-backdrop-filter:backdrop-blur-xs md:hidden"
+				)
+				.attr("aria-hidden", "true")
+				.on("click", options.messages.dismissSidebarSheet),
+			h.div
+				.key("sidebar-sheet")
+				.class("fixed top-(--window-toolbar-height) bottom-0 left-0 z-50 flex shadow-lg md:hidden")
+				.children(Sidebar(h, reader, "workspace-sidebar-sheet")),
+		],
+		h.main
+			.key("content")
+			.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")
+			.children(
+				options.readFailure !== null &&
+					RefreshFailure(h, options.readFailure, options.reading, options.messages.retry),
+				Toolbar(h, reader),
+				TodoList(h, reader, options.today),
+				StatusBar(h, reader, options.reading)
+			)
+	);
+
+const Content = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
+	const { shown } = options;
+	if (shown === null)
+		return options.readFailure === null
+			? Loading(h)
+			: Unavailable(h, {
+					title: "Could not load your Workspaces",
+					message: options.readFailure,
+					retry: options.messages.retry,
+					reading: options.reading,
+				});
+	const session = shown.session;
+	switch (session.status) {
+		case "unavailable":
+			return Unavailable(h, { title: "Workspaces unavailable", message: session.error });
+		case "empty":
+			return Home(h, session.catalogue, session.warning);
+		case "ready":
+			return Reader(h, options, projectReader(session, options.today));
+	}
+};
+
+/** The window: draggable header and the inset rounded surface holding the current screen. */
+export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
+	const ready = options.shown?.session.status === "ready";
+	return h.div
+		.class(
+			"flex h-dvh min-h-0 flex-col overflow-hidden bg-window-background font-normal antialiased"
+		)
+		.children(
+			Header(h, options, ready),
+			h.div
+				.class(
+					"relative m-1 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-background shadow-sm"
+				)
+				.attr("data-slot", "app-inset")
+				.children(
+					options.shown !== null && !ready && options.readFailure !== null
+						? h.div
+								.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")
+								.children(
+									RefreshFailure(h, options.readFailure, options.reading, options.messages.retry),
+									Content(h, options)
+								)
+						: Content(h, options)
+				)
+		);
+};
