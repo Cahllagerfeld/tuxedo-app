@@ -28,7 +28,6 @@ const resumes = Stream.unwrap(
 	})
 );
 
-/** Emits only later changes, never the date at subscription. */
 export const localDates: Stream.Stream<string> = Stream.concat(
 	Stream.succeed(undefined),
 	resumes

@@ -22,7 +22,6 @@ type ViewWrite = "saveView" | "deleteView";
 type FilePicker = "selectTodoFile" | "selectNewTodoFile";
 export type OperationKind = TodoWrite | SessionWrite | ViewWrite | FilePicker;
 
-/** The one admitted operation; `id` tells its reply apart from any earlier one. */
 export type Operation<K extends OperationKind = OperationKind> = {
 	[P in K]: { readonly id: number; readonly kind: P; readonly request: DesktopRequest<P> };
 }[K];
@@ -105,7 +104,6 @@ function loadViews(state: SessionState, workspaceId: string): SessionStep {
 	};
 }
 
-// Saved views follow the shown Workspace only; Todo-file changes leave them alone.
 function syncViews(state: SessionState): SessionStep {
 	const active = activeWorkspaceId(state.shown);
 	if (active === state.views.workspaceId) return stay(state);
@@ -211,7 +209,6 @@ function read(state: SessionState, refresh: boolean): SessionStep {
 
 export const retried = (state: SessionState): SessionStep => read(state, state.recovering);
 
-/** Reconciles with disk, for example to retry a missing Todo file. */
 export const refreshed = (state: SessionState): SessionStep => read(state, true);
 
 export function dismissedNotice(state: SessionState): SessionStep {
@@ -324,7 +321,6 @@ export function requestedShowDeferred(
 	});
 }
 
-/** Selecting the shown Workspace only leaves Home, keeping its List and Undo. */
 export function requestedSwitch(state: SessionState, workspaceId: string): SessionStep {
 	if (activeWorkspaceId(state.shown) === workspaceId) return stay({ ...state, home: false });
 	return canManage(state)
@@ -469,7 +465,7 @@ function answeredSession(
 	reply: DesktopResponse<SessionWrite>
 ): SessionStep {
 	const preference = kind === "setWorkspaceSortOrder" || kind === "setWorkspaceShowDeferred";
-	// Lifecycle refusals change nothing; a refused preference may mean a stale List.
+	// A refused preference may mean a stale List.
 	if (reply.status === "rejected")
 		return next({
 			...settle(state),
@@ -483,7 +479,6 @@ function answeredSession(
 		: next(accepted);
 }
 
-// Settling may also owe a session read for changes observed meanwhile.
 function recoverViews(state: SessionState, workspaceId: string, reason: string): SessionStep {
 	const views = loadViews(
 		{

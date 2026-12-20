@@ -85,7 +85,6 @@ const call = <K extends Read | Command | Picker>(
 	);
 };
 
-/** Resumes from system sleep. Without a desktop host it never emits. */
 export const SystemResumes = Context.Reference<Stream.Stream<void>>(
 	"tuxedo/renderer/SystemResumes",
 	{ defaultValue: () => Stream.never }
