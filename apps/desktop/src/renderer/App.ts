@@ -265,20 +265,28 @@ export const AppNoDeps = AppDef.make({
 		const identity = identityOf(model.shown);
 		const list = showsList(model);
 		// Both cases cover Caps Lock; a refused Undo still swallows the browser's Undo.
-		const shortcut = (letter: string, message: AppMessage, shift = false) =>
-			[letter, letter.toUpperCase()].map((key) => ({ key, mod: true, shift, message }));
+		const shortcut = (
+			letter: string,
+			message: AppMessage,
+			{ shift = false, whileTyping = false } = {}
+		) =>
+			[letter, letter.toUpperCase()].map((key) => ({
+				key,
+				mod: true,
+				shift,
+				whileTyping,
+				message,
+			}));
 		const rows = [
 			...(list && !model.sidebarSheetOpen
 				? [
 						...(identity === null ? [] : shortcut("z", AppMessage.RequestedUndo({ identity }))),
-						...shortcut("f", AppMessage.PressedSearchShortcut()),
-						...shortcut("n", AppMessage.PressedQuickAdd()).map((row) => ({
-							...row,
-							whileTyping: true,
-						})),
+						// Focus moves between fields without touching drafts; Undo stays with text editing.
+						...shortcut("f", AppMessage.PressedSearchShortcut(), { whileTyping: true }),
+						...shortcut("n", AppMessage.PressedQuickAdd(), { whileTyping: true }),
 						...shortcut("p", workspaceAction(WorkspaceAction.OpenedMenu({ place: "header" }))),
 						...(viewsWritable(model, activeWorkspaceId(model.shown))
-							? shortcut("s", readerAction(ReaderAction.OpenedViewForm()), true)
+							? shortcut("s", readerAction(ReaderAction.OpenedViewForm()), { shift: true })
 							: []),
 					]
 				: []),
@@ -290,7 +298,7 @@ export const AppNoDeps = AppDef.make({
 			model.reader.viewForm === null &&
 			model.guard === null &&
 			!model.sidebarSheetOpen
-				? shortcut("n", workspaceAction(WorkspaceAction.StartedCreation()), true)
+				? shortcut("n", workspaceAction(WorkspaceAction.StartedCreation()), { shift: true })
 				: []),
 		];
 		return [
