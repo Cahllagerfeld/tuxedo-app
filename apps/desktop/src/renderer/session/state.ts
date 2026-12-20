@@ -1,0 +1,159 @@
+import type {
+	ConfirmedSession,
+	DesktopRequest,
+	DesktopResponse,
+	SavedView,
+	TodoFileChange,
+} from "@tuxedo/contracts";
+
+export type ObservedRevision = Pick<TodoFileChange, "scope" | "revision">;
+
+export type TodoWrite = "setTodoCompletion" | "undoTodo";
+export type SessionWrite =
+	| "switchWorkspace"
+	| "createWorkspace"
+	| "deleteWorkspace"
+	| "setWorkspaceSortOrder"
+	| "setWorkspaceShowDeferred";
+export type ViewWrite = "saveView" | "deleteView";
+type FilePicker = "selectTodoFile" | "selectNewTodoFile";
+export type OperationKind = TodoWrite | SessionWrite | ViewWrite | FilePicker;
+
+export type Operation<K extends OperationKind = OperationKind> = {
+	[P in K]: { readonly id: number; readonly kind: P; readonly request: DesktopRequest<P> };
+}[K];
+
+export type Answer<K extends OperationKind = OperationKind> = {
+	[P in K]: Operation<P> & { readonly reply: DesktopResponse<P> };
+}[K];
+
+export type SavedViews = {
+	readonly workspaceId: string | null;
+	readonly request: number;
+	readonly loading: boolean;
+	readonly views: readonly SavedView[];
+	readonly error: string | null;
+};
+
+export type ViewsRequest = { readonly workspaceId: string; readonly request: number };
+
+export type SessionState = {
+	readonly shown: ConfirmedSession | null;
+	readonly observed: ObservedRevision | null;
+	readonly listening: boolean;
+	readonly reading: boolean;
+	readonly readFailure: string | null;
+	readonly pending: Operation | null;
+	readonly issued: number;
+	readonly recovering: boolean;
+	readonly notice: string | null;
+	readonly home: boolean;
+	readonly views: SavedViews;
+};
+
+export type SessionCommand =
+	| { readonly _tag: "Read"; readonly refresh: boolean }
+	| { readonly _tag: "Run"; readonly operation: Operation }
+	| ({ readonly _tag: "ReadViews" } & ViewsRequest);
+
+export type SessionStep = {
+	readonly state: SessionState;
+	readonly commands: readonly SessionCommand[];
+};
+
+export const initialSession: SessionState = {
+	shown: null,
+	observed: null,
+	listening: false,
+	reading: false,
+	readFailure: null,
+	pending: null,
+	issued: 0,
+	recovering: false,
+	notice: null,
+	home: false,
+	views: { workspaceId: null, request: 0, loading: false, views: [], error: null },
+};
+
+export const stay = (state: SessionState): SessionStep => ({ state, commands: [] });
+
+export type ReadySession = ConfirmedSession & {
+	readonly session: Extract<ConfirmedSession["session"], { status: "ready" }>;
+};
+
+export const isReady = (shown: ConfirmedSession | null): shown is ReadySession =>
+	shown?.session.status === "ready";
+
+export const activeWorkspaceId = (shown: ConfirmedSession | null): string | null =>
+	isReady(shown) ? shown.session.catalogue.active_workspace_id : null;
+
+export function isBehind({ shown, observed }: SessionState): boolean {
+	if (observed === null) return false;
+	if (shown === null) return true;
+	return observed.scope !== shown.scope || observed.revision > shown.revision;
+}
+
+export const canWrite = (state: SessionState): boolean => canManage(state) && isReady(state.shown);
+
+export function canManage(state: SessionState): boolean {
+	return (
+		state.listening &&
+		state.shown !== null &&
+		state.shown.session.status !== "unavailable" &&
+		!state.reading &&
+		state.pending === null &&
+		!state.recovering &&
+		state.readFailure === null &&
+		!isBehind(state)
+	);
+}
+
+const activities: Record<OperationKind, string> = {
+	setTodoCompletion: "Saving…",
+	undoTodo: "Undoing…",
+	switchWorkspace: "Opening Workspace…",
+	createWorkspace: "Creating Workspace…",
+	deleteWorkspace: "Removing Workspace…",
+	setWorkspaceSortOrder: "Saving sort order…",
+	setWorkspaceShowDeferred: "Saving Show deferred…",
+	saveView: "Saving view…",
+	deleteView: "Deleting view…",
+	selectTodoFile: "Choosing a Todo file…",
+	selectNewTodoFile: "Choosing a Todo file…",
+};
+
+export function activity(state: SessionState): string | null {
+	if (state.pending !== null) return activities[state.pending.kind];
+	return state.reading ? "Refreshing…" : null;
+}
+
+export type Identity = DesktopRequest<"undoTodo">;
+
+export function identityOf(shown: ConfirmedSession | null): Identity | null {
+	const workspaceId = activeWorkspaceId(shown);
+	return shown !== null && workspaceId !== null
+		? { scope: shown.scope, revision: shown.revision, workspaceId }
+		: null;
+}
+
+export const sameIdentity = (a: Identity | null, b: Identity | null) =>
+	a !== null &&
+	b !== null &&
+	a.scope === b.scope &&
+	a.revision === b.revision &&
+	a.workspaceId === b.workspaceId;
+
+type Submission = {
+	[K in OperationKind]: { readonly kind: K; readonly request: DesktopRequest<K> };
+}[OperationKind];
+
+export function submit(state: SessionState, submission: Submission): SessionStep {
+	const operation = { ...submission, id: state.issued + 1 } as Operation;
+	return {
+		state: { ...state, pending: operation, issued: operation.id, notice: null },
+		commands: [{ _tag: "Run", operation }],
+	};
+}
+
+export const isPending = ({ pending }: SessionState, operation: Pick<Operation, "id">) =>
+	pending?.id === operation.id;
