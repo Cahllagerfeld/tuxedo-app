@@ -17,7 +17,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Effect, Exit, Scope } from "effect";
 import { WorkspaceSession } from "@tuxedo/backend";
 import { createSessionRuntime, desktopSessionBackend } from "./session-runtime";
-import { registerDesktopOperation } from "./ipc";
+import { registerDesktopOperation, registerDraftStatus } from "./ipc";
+import { createDraftGuard, guardWindow } from "./draft-guard";
 import { createTodoFileObservation } from "./observation";
 import {
 	systemResumedEvent,
@@ -63,12 +64,19 @@ const runtime = createSessionRuntime(
 	}
 );
 const backend = desktopSessionBackend(runtime);
+const draftGuard = createDraftGuard();
 let quitAllowed = false;
 let quitting = false;
 app.on("before-quit", (event) => {
 	if (quitAllowed) return;
 	event.preventDefault();
 	if (quitting) return;
+	if (mainWindow && !draftGuard.open) {
+		void draftGuard.confirm(mainWindow, "Quit").then((confirmed) => {
+			if (confirmed) app.quit();
+		});
+		return;
+	}
 	quitting = true;
 	void backend.shutdown().then((result) => {
 		if (result !== "complete") {
@@ -174,6 +182,8 @@ const startup = Effect.gen(function* () {
 					})
 			);
 			mainWindow = window;
+			draftGuard.reset();
+			guardWindow(window, draftGuard, () => quitting);
 			const updateBackground = () => window.setBackgroundColor(backgroundColor());
 			yield* owned(
 				() => nativeTheme.on("updated", updateBackground),
@@ -238,6 +248,10 @@ const startup = Effect.gen(function* () {
 			Effect.sync(() => registerDesktopOperation(ipcMain, getWindow, trusted, operation, handler)),
 			(release) => Effect.sync(release)
 		);
+	yield* Effect.acquireRelease(
+		Effect.sync(() => registerDraftStatus(ipcMain, getWindow, trusted, draftGuard.report)),
+		(release) => Effect.sync(release)
+	);
 	yield* register("writeClipboardText", ({ text }) =>
 		backend.run(
 			"writeClipboardText",

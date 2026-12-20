@@ -256,6 +256,14 @@ export const systemResumedEvent = {
 export type SystemResumeObservation = {
 	onSystemResumed: (listener: () => void) => () => void;
 };
+export const draftStatusReport = {
+	channel: "tuxedo:draft-status",
+	payload: effectValidator(Schema.Literals(["clean", "dirty", "saving"])),
+} as const;
+export type DraftStatus = ReturnType<typeof draftStatusReport.payload.parse>;
+export type DraftStatusReporting = {
+	reportDraftStatus: (status: DraftStatus) => void;
+};
 export function createDesktopClient(
 	invoke: (channel: string, request: unknown) => Promise<unknown>
 ): DesktopAPI {
@@ -299,6 +307,6 @@ export function createDesktopClient(
 }
 declare global {
 	interface Window {
-		desktop: DesktopAPI & TodoFileObservation & SystemResumeObservation;
+		desktop: DesktopAPI & TodoFileObservation & SystemResumeObservation & DraftStatusReporting;
 	}
 }

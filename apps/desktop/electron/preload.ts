@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import {
 	createDesktopClient,
+	draftStatusReport,
 	systemResumedEvent,
 	todoFileChangeEvent,
 	type SystemResumeObservation,
@@ -30,4 +31,7 @@ const observation: TodoFileObservation & SystemResumeObservation = {
 contextBridge.exposeInMainWorld("desktop", {
 	...createDesktopClient((channel, request) => ipcRenderer.invoke(channel, request)),
 	...observation,
-});
+	reportDraftStatus(status) {
+		ipcRenderer.send(draftStatusReport.channel, draftStatusReport.payload.parse(status));
+	},
+} satisfies Window["desktop"]);
