@@ -19,8 +19,8 @@
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effect",
 		"@effect/vitest": "catalog:effect",
-		"@types/node": "24.19.2",
-		"typescript": "6.0.3",
-		"vitest": "5.0.5"
+		"@types/node": "26.6.12",
+		"typescript": "7.1.2",
+		"vitest": "5.1.2"
 	}
 }
