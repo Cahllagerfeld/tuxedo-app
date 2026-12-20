@@ -187,7 +187,7 @@ export type RowActions<M> = RowCommands<M> & {
 	readonly selection: { readonly selected: boolean; readonly toggle: M } | null;
 };
 
-const RowActionsMenu = <M>(h: Html.H<M>, todo: TodoItem, actions: RowCommands<M>) => {
+const RowActionsMenu = <M>(h: Html.H<M>, key: string, todo: TodoItem, actions: RowCommands<M>) => {
 	const menu: Record<RowCommand, M | null> = {
 		edit: actions.edit,
 		up: actions.moveUp,
@@ -195,6 +195,7 @@ const RowActionsMenu = <M>(h: Html.H<M>, todo: TodoItem, actions: RowCommands<M>
 		delete: actions.remove,
 	};
 	return RowMenu(h, {
+		key,
 		props: {
 			label: todo.description,
 			enabled: RowCommand.literals.filter((command) => menu[command] !== null),
@@ -203,7 +204,13 @@ const RowActionsMenu = <M>(h: Html.H<M>, todo: TodoItem, actions: RowCommands<M>
 	});
 };
 
-export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, actions: RowActions<M>) => {
+export const TodoRow = <M>(
+	h: Html.H<M>,
+	key: string,
+	todo: TodoItem,
+	today: string,
+	actions: RowActions<M>
+) => {
 	const recurrence = recurrenceLabel(todo.metadata.rec);
 	return h.div
 		.class(
@@ -240,7 +247,7 @@ export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, actions:
 					),
 			todo.metadata.t !== undefined && ShowFrom(h, todo, today),
 			RowDate(h, todo, today),
-			actions.selection === null && RowActionsMenu(h, todo, actions),
+			actions.selection === null && RowActionsMenu(h, key, todo, actions),
 			actions.selection === null &&
 				h.button
 					.class(

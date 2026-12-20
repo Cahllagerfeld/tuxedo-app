@@ -127,7 +127,7 @@ export const TodoList = <M>(
 										"bg-amber-500/5 inset-shadow-[3px_0_0_var(--color-amber-500)]",
 									(row.detailsOpen || row.selection?.selected) && "bg-muted/60"
 								)
-								.children(TodoRow(h, todo, today, row));
+								.children(TodoRow(h, `${dataset}\n${keys[index]}`, todo, today, row));
 						})
 					),
 					empty
