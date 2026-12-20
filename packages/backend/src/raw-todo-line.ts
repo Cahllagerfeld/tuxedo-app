@@ -1,5 +1,5 @@
 import type { TodoItem } from "@tuxedo/contracts/todo";
-import { completedTodoLine, localTodoDate, reopenedTodoLine } from "./complete-todo";
+import { completedTodoLine, localTodoDate, openText, restoredPriorityLine } from "./complete-todo";
 import { generationMarker, recurringCompletion } from "./recurrence";
 import { replaceTodoLines } from "./replace-todo-lines";
 import { parseTodoLine } from "./todo-file";
@@ -14,23 +14,16 @@ function parseRawTodoLine(raw: string): TodoItem {
 	return items[0];
 }
 
-const markerLength = (item: TodoItem) =>
-	(item.completed ? 2 : 0) + (item.completion_date ? 11 : 0) + (item.priority ? 4 : 0);
-
-/** Validate a Quick add line, inserting today's Creation date where the parser expects it. */
 export function newTodoLine(raw: string, today: Date): string {
 	const item = parseRawTodoLine(raw);
 	if (item.completed && !item.completion_date)
 		throw Error(`Add a Completion date after x, for example x ${localTodoDate(today)}.`);
 	if (item.creation_date) return raw;
-	const at = markerLength(item);
+	const at = raw.length - openText(item).replace(/^\([A-Z]\) /, "").length;
 	return `${raw.slice(0, at)}${localTodoDate(today)} ${raw.slice(at)}`;
 }
 
-/**
- * Replace one item's line with `raw`. Completing an open item follows the same rules as the
- * completion command, including one successor; editing completed history never generates one.
- */
+// Completion follows the Space rules. Editing completed history never generates a successor.
 export function replaceRawTodoLine(
 	contents: string,
 	item: TodoItem,
@@ -45,9 +38,22 @@ export function replaceRawTodoLine(
 	const replace = (line: string) =>
 		replaceTodoLines(contents, [{ lineNumber: item.line_number, raw: line }]);
 	if (edited.completed === item.completed) return replace(raw);
-	if (!edited.completed) return replace(reopenedTodoLine(edited, raw));
-	const open = parseRawTodoLine(raw.slice(edited.completion_date ? 13 : 2));
-	const completed = completedTodoLine(open, edited.completion_date ?? localTodoDate(today));
+	if (!edited.completed) return replace(restoredPriorityLine(edited, raw));
+	const prepended = raw === `x ${item.raw}`;
+	if (
+		!prepended &&
+		item.creation_date !== null &&
+		edited.completion_date === item.creation_date &&
+		edited.creation_date === null
+	)
+		throw Error(
+			`Write the Completion date before the Creation date, for example x ${localTodoDate(today)} ${item.creation_date}.`
+		);
+	const open = prepended ? item : parseRawTodoLine(openText(edited));
+	const completed = completedTodoLine(
+		open,
+		(!prepended && edited.completion_date) || localTodoDate(today)
+	);
 	return Object.hasOwn(edited.metadata, generationMarker)
 		? replace(completed)
 		: recurringCompletion(contents, item, completed, today, open.priority);

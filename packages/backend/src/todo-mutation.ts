@@ -35,7 +35,7 @@ const unchangedOnDisk = (path: string, expected: string) =>
 			return yield* new TodoFileChanged();
 	});
 
-/** The leading BOM is file metadata: transforms see and return only the body. */
+// A leading BOM is file metadata, so transforms only see the body.
 const transformBody = (contents: string, transform: (body: string) => TodoTransformResult) =>
 	attempt(() => {
 		const { bom, body } = splitByteOrderMark(contents);
@@ -102,7 +102,6 @@ export function createTodoMutations(state: SessionState) {
 		message,
 		confirmed: confirmTodo(previous, workspaceId, todo_file, contents, undo),
 	});
-	/** Replace the file only while its bytes still equal `expected`, rechecked just before rename. */
 	const commit = (
 		previous: ReadySession,
 		workspaceId: string,
