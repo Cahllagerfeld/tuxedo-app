@@ -4,7 +4,7 @@
 
 - Private `@tuxedo/desktop` owns the renderer, Electron integration, managed application runtime, Promise bridge, native adapters, and app tooling. Private `@tuxedo/backend` owns Electron-independent domain Effects and scoped Layers. Its public entry point exposes Workspace session operations, Layer composition, and filesystem/identity/observation injection. Keep parsing, persistence, and session implementation details private. Backend imports contracts and its Node/Effect dependencies and cannot depend on desktop or renderer code. `@tuxedo/contracts` exports browser-safe TypeScript schemas, DTOs, validation, and desktop client types. It cannot depend on Node, Electron, or desktop code. Consume its explicit package exports, never desktop-relative contract copies. Workspace imports must remain bundled in the shipped app.
 - `apps/desktop/src/renderer` ([ADR 0009](docs/adr/0009-build-the-desktop-renderer-with-effect-ui.md)) may import `effect`, `effect/ui*`, browser-safe `@tuxedo/contracts` and its own modules through relative paths. `check:boundaries` keeps Node, Electron, backend, and desktop host code out of its import graph. Its strict `tsconfig.json` with `exactOptionalPropertyTypes` also checks imported contracts.
-- Renderer modules follow ADR 0009. `main.ts` and `Desktop.ts` own the mount and the Desktop client Layer, `App.ts` the root component, `session/` session transitions, `reader/` the List, filters, selection and details, `editor/` Quick add and inline editing, and `shell/` the window header, Workspace switcher, Home, status bar and dialogs.
+- Renderer module ownership follows the table in ADR 0009.
 
 ## Effect UI
 
@@ -20,10 +20,10 @@
 - The renderer uses only the narrow `window.desktop` preload API. Shared channel/request/response types and runtime schemas in `packages/contracts/src/contract.ts` (imported through `@tuxedo/contracts`) validate both transport directions. Change main, preload, renderer, and contract tests together.
 - Treat the preload interface as RPC with explicit validated inputs and plain Promise results. The Desktop client Layer adapts it to Effects with typed failures and a reply deadline, and adapts file-change and system-resume events to a scoped Stream. Tests replace that Layer.
 - Accept a successful command result once in the root for the matching scope, revision and Workspace. Startup, external changes and recovery use `readSession({})`. Main runs `refreshSession({})` at host startup, and read-only recovery uses it to reconcile disk without changing revision, Undo, or observation when nothing changed. Compare revisions only within a backend scope and never install a lower revision. Lost or ambiguous write replies block writes and recover through reads. A write is never resubmitted automatically.
-- Raw-line writes (`appendTodoLine`, `editTodoLine`) carry the displayed identity and, for edits, the physical line number and expected original text. Editing requires the exact confirmed file. Keep `board:` and `board-done:` as opaque metadata and never add board-specific logic.
+- `appendTodoLine` and `editTodoLine` follow the [raw-line contract](docs/effect-ui-plan.md#raw-line-contract). Editing requires the exact confirmed file. Keep `board:` and `board-done:` as opaque metadata and never add board-specific logic.
 - Saved views load separately by Workspace ID through `readSavedViews`. Todo-file changes never reread them.
 - Protect drafts before a Workspace change, reload, window close or quit. The renderer reports draft status to main, which asks in a native dialog.
-- Test backend public operations with real temporary files, renderer transitions through Effect UI tests with a substitute Desktop Layer, and actual preload/IPC through real Electron. Use explicit deferred boundaries for races. Renderer imports cannot expose Node/Electron capabilities, and backend domain modules remain Electron-independent.
+- Test backend public operations with real temporary files, renderer transitions through Effect UI tests with a substitute Desktop Layer, and actual preload/IPC through real Electron. Use explicit deferred boundaries for races.
 
 ## Shared Schema validation
 
