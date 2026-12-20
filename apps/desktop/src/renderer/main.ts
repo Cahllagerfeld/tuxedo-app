@@ -1,6 +1,7 @@
 import "./styles.css";
 import { Effect, Fiber, Layer } from "effect";
 import { BrowserHost } from "effect/ui/html";
+
 import { App } from "./App";
 import { Desktop } from "./Desktop";
 import { draftGuardLayer } from "./draftGuard";

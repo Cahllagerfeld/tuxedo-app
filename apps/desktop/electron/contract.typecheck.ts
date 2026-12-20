@@ -1,8 +1,10 @@
+import type { BrowserWindow, IpcMain } from "electron";
+
 // Compiled by check:electron. These expected failures prove transport signatures
 // cannot drift silently; an unused @ts-expect-error fails the check.
 import type { DesktopAPI } from "@tuxedo/contracts";
+
 import { registerDesktopOperation } from "./ipc";
-import type { BrowserWindow, IpcMain } from "electron";
 declare const api: DesktopAPI;
 declare const ipc: IpcMain;
 declare const window: BrowserWindow;

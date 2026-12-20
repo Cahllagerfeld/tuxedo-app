@@ -1,5 +1,6 @@
 import { watch, watchFile, unwatchFile } from "node:fs";
 import { basename, dirname } from "node:path";
+
 import { Effect } from "effect";
 
 import type { TodoFileObservationAdapter } from "@tuxedo/backend";
@@ -22,8 +23,8 @@ export function createTodoFileObservation(): TodoFileObservationAdapter {
 							// macOS reports the observed directory's own name when it moves.
 							if (
 								filename === null ||
-								filename.toString() === basename(path) ||
-								filename.toString() === basename(dirname(path))
+								filename === basename(path) ||
+								filename === basename(dirname(path))
 							)
 								changed();
 						})

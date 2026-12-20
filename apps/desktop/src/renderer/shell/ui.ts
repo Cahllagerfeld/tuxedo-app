@@ -1,6 +1,8 @@
-import type { Catalogue } from "@tuxedo/contracts";
 import type { Html } from "effect/ui/html";
 import { LoaderCircle } from "lucide";
+
+import type { Catalogue } from "@tuxedo/contracts";
+
 import { Icon } from "./icon";
 
 export type Workspace = Catalogue["workspaces"][number];
@@ -42,7 +44,7 @@ export const dialogPopup =
 	"grid w-full max-w-md gap-5 rounded-xl border border-border bg-background p-6 text-sm text-foreground shadow-lg outline-none [app-region:no-drag]";
 
 export const byCreation = (workspaces: readonly Workspace[]) =>
-	[...workspaces].sort((left, right) => left.created_at.localeCompare(right.created_at));
+	workspaces.toSorted((left, right) => left.created_at.localeCompare(right.created_at));
 
 export const WorkspaceDot = <M>(h: Html.H<M>, workspace: Workspace, size = "size-2.5") =>
 	h.span

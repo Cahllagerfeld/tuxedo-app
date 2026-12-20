@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+
 import type { TodoItem } from "@tuxedo/contracts/todo";
+
 import { applySuggestion, suggestions } from "./autocomplete";
 
 const item = (projects: string[], contexts: string[]): TodoItem => ({
@@ -27,7 +29,7 @@ const values = (template: string) =>
 
 describe("suggestions", () => {
 	it("matches the prefix case-insensitively, keeping distinct spellings", () => {
-		const sorted = (found: string[]) => [...found].sort();
+		const sorted = (found: string[]) => found.toSorted();
 		expect(sorted(values("call +W|"))).toEqual(["+Work", "+work", "+writing"]);
 		expect(sorted(values("call @|"))).toEqual(["@Phone", "@pc", "@phone"]);
 	});

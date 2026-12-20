@@ -19,15 +19,18 @@
 		"check": "node scripts/turbo.mjs run check:effect check",
 		"check:effect": "node scripts/check-effect-versions.mjs",
 		"test:backend": "node scripts/turbo.mjs run test:backend",
-		"lint": "node scripts/turbo.mjs run format:check",
-		"format": "prettier --write .",
-		"turbo": "node scripts/turbo.mjs",
-		"format:check": "prettier --check ."
+		"lint": "oxlint --disable-nested-config",
+		"lint:fix": "oxlint --disable-nested-config --fix",
+		"format": "oxfmt",
+		"format:check": "oxfmt --check",
+		"turbo": "node scripts/turbo.mjs"
 	},
 	"license": "MIT",
 	"devDependencies": {
-		"prettier": "3.10.3",
-		"prettier-plugin-tailwindcss": "0.8.1",
+		"lefthook": "2.3.3",
+		"oxfmt": "0.83.0",
+		"oxlint": "1.98.0",
+		"oxlint-tsgolint": "7.1.2000",
 		"turbo": "2.11.17",
 		"yaml": "2.9.1"
 	},

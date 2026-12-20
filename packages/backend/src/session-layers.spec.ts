@@ -1,8 +1,10 @@
+import { join } from "node:path";
+
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { expect, layer } from "@effect/vitest";
 import { Context, Effect, Layer, Ref } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-import { join } from "node:path";
+
 import { identityLayer } from "./identity";
 import { OperationFailure } from "./operation";
 import { WorkspaceSession, sessionLayer } from "./session";

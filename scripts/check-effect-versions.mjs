@@ -3,6 +3,7 @@
 // snapshot (and its README metadata) must be that same version.
 import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "yaml";
 
 const root = fileURLToPath(new URL("../", import.meta.url));

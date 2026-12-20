@@ -1,4 +1,5 @@
 import type { TodoItem } from "@tuxedo/contracts/todo";
+
 import { completedTodoLine, localTodoDate, openText, restoredPriorityLine } from "./complete-todo";
 import { generationMarker, recurringCompletion } from "./recurrence";
 import { replaceTodoLines } from "./replace-todo-lines";

@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { CircleCheck, RotateCcw, Trash, type IconNode } from "lucide";
+
 import { EditorAction } from "../editor/state";
 import { Icon } from "../shell/icon";
 import type { ReaderProjection } from "./projection";

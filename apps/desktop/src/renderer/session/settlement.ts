@@ -1,4 +1,5 @@
 import type { ConfirmedSession, ConfirmedTodo, DesktopResponse } from "@tuxedo/contracts";
+
 import { accept, next } from "./reconcile";
 import {
 	identityOf,

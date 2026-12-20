@@ -1,5 +1,6 @@
-import { Context, Layer } from "effect";
 import { randomUUID } from "node:crypto";
+
+import { Context, Layer } from "effect";
 
 export class Identity extends Context.Service<
 	Identity,

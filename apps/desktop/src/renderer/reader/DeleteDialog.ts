@@ -1,8 +1,11 @@
-import type { TodoItem } from "@tuxedo/contracts/todo";
 import type { Html } from "effect/ui/html";
 import { AlertDialog } from "effect/ui/kit";
-import { EditorAction } from "../editor/state";
+
+import type { TodoItem } from "@tuxedo/contracts/todo";
+
 import { modKey } from "../editor/Editor";
+import { EditorAction } from "../editor/state";
+import { Scrollable } from "../shell/scroll";
 import {
 	destructiveButton,
 	dialogBackdrop,
@@ -10,7 +13,6 @@ import {
 	dialogViewport,
 	outlineButton,
 } from "../shell/ui";
-import { Scrollable } from "../shell/scroll";
 import type { ReaderProjection } from "./projection";
 import { ReaderAction, sameTarget, targetOf, type ReaderOptions } from "./state";
 

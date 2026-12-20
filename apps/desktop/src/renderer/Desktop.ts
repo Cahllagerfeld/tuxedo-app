@@ -1,4 +1,5 @@
 import { Context, Data, Effect, Layer, Queue, Stream } from "effect";
+
 import {
 	desktopContract,
 	todoFileChangeEvent,
@@ -17,7 +18,8 @@ export class DesktopError extends Data.TaggedError("DesktopError")<{
 }> {}
 
 export type ObservationSignal =
-	{ readonly _tag: "Listening" } | { readonly _tag: "Changed"; readonly change: TodoFileChange };
+	| { readonly _tag: "Listening" }
+	| { readonly _tag: "Changed"; readonly change: TodoFileChange };
 
 type Read = "readSession" | "refreshSession";
 

@@ -1,4 +1,5 @@
 import { dialog, type BrowserWindow } from "electron";
+
 import type { DraftStatus } from "@tuxedo/contracts";
 
 // The renderer reports a failed or lost save as dirty within its 30-second reply deadline.

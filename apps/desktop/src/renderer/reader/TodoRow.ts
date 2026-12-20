@@ -1,8 +1,9 @@
-import type { TodoItem } from "@tuxedo/contracts/todo";
 import { HtmlKeyboard, type Html } from "effect/ui/html";
 import { CalendarDays, Check, Clock, Repeat, TriangleAlert } from "lucide";
+
+import type { TodoItem } from "@tuxedo/contracts/todo";
+
 import { Icon } from "../shell/icon";
-import { RowCommand, RowMenu } from "./RowMenu";
 import {
 	dueCategory,
 	validDueDate,
@@ -10,6 +11,7 @@ import {
 	isDeferred,
 	showFromDate,
 } from "../todoMetadata";
+import { RowCommand, RowMenu } from "./RowMenu";
 
 const priorityClass: Record<string, string> = {
 	A: "bg-(--priority-a-muted) text-(--priority-a)",

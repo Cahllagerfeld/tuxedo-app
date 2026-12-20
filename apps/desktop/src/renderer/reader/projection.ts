@@ -1,6 +1,7 @@
 import type { ConfirmedSession, TodoSortOrder } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
-import { countTodoFile, summarizeTodoFilterFacets } from "./summary";
+
+import { dueCategory, validDueDate, isDeferred } from "../todoMetadata";
 import {
 	sameFilters,
 	sameTarget,
@@ -12,7 +13,7 @@ import {
 	type ReaderState,
 	type ReaderStatus,
 } from "./state";
-import { dueCategory, validDueDate, isDeferred } from "../todoMetadata";
+import { countTodoFile, summarizeTodoFilterFacets } from "./summary";
 
 type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
 export type Workspace = ReadySession["catalogue"]["workspaces"][number];

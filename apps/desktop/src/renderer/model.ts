@@ -1,11 +1,13 @@
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+
 import {
 	SavedViewFilters,
 	WorkspaceCreationRequest,
 	type ConfirmedSession,
 	type DesktopResponse,
 } from "@tuxedo/contracts";
-import { UiSchema } from "effect/ui";
+
 import { Draft, EditorAction } from "./editor/state";
 import { reconcileDraft } from "./editor/transitions";
 import { reconcileReader } from "./reader/projection";

@@ -1,8 +1,10 @@
 import { Layer } from "effect";
+
+import type { TodoFileChange } from "@tuxedo/contracts";
+
+import type { TodoFileObservationAdapter } from "./observation";
 import { sessionLayer } from "./session";
 import { workspaceCatalogueLayer } from "./workspace-catalogue";
-import type { TodoFileObservationAdapter } from "./observation";
-import type { TodoFileChange } from "@tuxedo/contracts";
 
 export { WorkspaceSession, type SessionOperation, type SessionEffects } from "./session";
 export { Identity, identityLayer } from "./identity";

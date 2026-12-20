@@ -1,11 +1,12 @@
-import { fileURLToPath } from "node:url";
-import { _electron as electron } from "playwright";
-import { listPackage } from "@electron/asar";
+import assert from "node:assert/strict";
+import { once } from "node:events";
 import { cp, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import assert from "node:assert/strict";
-import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+
+import { listPackage } from "@electron/asar";
+import { _electron as electron } from "playwright";
 
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const directory = await realpath(await mkdtemp(join(tmpdir(), "tuxedo-packaged-")));

@@ -1,0 +1,15 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["typescript", "unicorn", "oxc"],
+	"categories": { "correctness": "error" },
+	"options": {
+		"typeAware": true,
+		"denyWarnings": true,
+		"reportUnusedDisableDirectives": "error"
+	},
+	"ignorePatterns": [
+		".repos/**",
+		// Compile-only fixtures: their calls exist to trigger @ts-expect-error.
+		"**/*.typecheck.ts"
+	]
+}

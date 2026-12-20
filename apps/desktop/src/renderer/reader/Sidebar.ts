@@ -1,10 +1,13 @@
-import type { SavedView } from "@tuxedo/contracts";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Input } from "effect/ui/kit";
 import { Check, ChevronDown, Circle, CircleCheck, List, Plus, Search, Trash2, X } from "lucide";
+
+import type { SavedView } from "@tuxedo/contracts";
+
 import { Icon } from "../shell/icon";
 import { Scrollable } from "../shell/scroll";
+import { dueLabels } from "../todoMetadata";
 import type { ReaderProjection } from "./projection";
 import { ViewsError } from "./SaveViewDialog";
 import {
@@ -24,7 +27,6 @@ import {
 	sidebarToggle,
 	smallButton,
 } from "./styles";
-import { dueLabels } from "../todoMetadata";
 
 const statuses = [
 	{ status: "all", label: "All", icon: List, count: "total" },

@@ -1,17 +1,11 @@
 import * as Schema from "effect/Schema";
+
 import { effectValidator } from "./effect-validation";
 import {
-	confirmedSessionSchema,
-	createWorkspaceRequestSchema,
-	deleteWorkspaceRequestSchema,
-	sessionOutcomeSchema,
-	sessionTarget,
-	setWorkspaceShowDeferredRequestSchema,
-	setWorkspaceSortOrderRequestSchema,
-	switchWorkspaceRequestSchema,
-	TodoPath,
-	UUID,
-} from "./workspace";
+	deleteViewRequestSchema,
+	saveViewRequestSchema,
+	savedViewsOutcomeSchema,
+} from "./saved-views";
 import {
 	appendTodoLineRequestSchema,
 	bulkDeleteTodosRequestSchema,
@@ -24,10 +18,17 @@ import {
 	undoTodoRequestSchema,
 } from "./todo-operations";
 import {
-	deleteViewRequestSchema,
-	saveViewRequestSchema,
-	savedViewsOutcomeSchema,
-} from "./saved-views";
+	confirmedSessionSchema,
+	createWorkspaceRequestSchema,
+	deleteWorkspaceRequestSchema,
+	sessionOutcomeSchema,
+	sessionTarget,
+	setWorkspaceShowDeferredRequestSchema,
+	setWorkspaceSortOrderRequestSchema,
+	switchWorkspaceRequestSchema,
+	TodoPath,
+	UUID,
+} from "./workspace";
 
 export {
 	catalogueSchema,

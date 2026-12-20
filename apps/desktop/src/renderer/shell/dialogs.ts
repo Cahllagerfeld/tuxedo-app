@@ -1,8 +1,10 @@
-import { createWorkspaceRequestSchema, type Catalogue } from "@tuxedo/contracts";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { AlertDialog, Button, Dialog, Field, Form, Input } from "effect/ui/kit";
 import { FilePlus, FolderOpen } from "lucide";
+
+import { createWorkspaceRequestSchema, type Catalogue } from "@tuxedo/contracts";
+
 import { Icon } from "./icon";
 import type { WorkspaceMessages } from "./switcher";
 import {
@@ -170,7 +172,7 @@ const CreationForm = <M>(
 									)
 									.attrs({
 										type: "button",
-										"aria-label": color[0]!.toUpperCase() + color.slice(1),
+										"aria-label": color[0].toUpperCase() + color.slice(1),
 										"aria-pressed": form.color === color ? "true" : "false",
 									})
 									.disabled(disabled)

@@ -1,17 +1,20 @@
-import { Effect } from "effect";
-import type { TodoFileObservationAdapter } from "../observation";
-import type { TodoFileChange } from "@tuxedo/contracts";
-import { activateWorkspace, readConfirmation } from "./testing/read-confirmation";
-import { afterEach, expect, test } from "vitest";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSessionBackend } from "../session-runtime";
+
+import { Effect } from "effect";
+import { afterEach, expect, test } from "vitest";
+
+import type { TodoFileChange } from "@tuxedo/contracts";
 import type { ConfirmedTodo } from "@tuxedo/contracts";
+
+import type { TodoFileObservationAdapter } from "../observation";
+import { createSessionBackend } from "../session-runtime";
+import { activateWorkspace, readConfirmation } from "./testing/read-confirmation";
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
-	for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+	for (const cleanup of cleanups.splice(0).toReversed()) await cleanup();
 });
 
 async function setup(

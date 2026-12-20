@@ -1,15 +1,17 @@
 import { Schema } from "effect";
-import { TodoItemSchema, type TodoItem } from "@tuxedo/contracts/todo";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import { X } from "lucide";
+
+import { TodoItemSchema, type TodoItem } from "@tuxedo/contracts/todo";
+
 import { Icon } from "../shell/icon";
 import { Scrollable } from "../shell/scroll";
+import { validDueDate, recurrenceLabel, isDeferred, showFromDate } from "../todoMetadata";
 import type { ReaderProjection } from "./projection";
 import { ReaderAction, type ReaderOptions } from "./state";
 import { iconButton } from "./styles";
-import { validDueDate, recurrenceLabel, isDeferred, showFromDate } from "../todoMetadata";
 
 const WIDE = "(min-width: 64rem)";
 const MIN_WIDTH = 280;

@@ -1,7 +1,9 @@
 import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+
 import type { SavedView, SavedViewFilterValues, TodoSortOrder } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
-import { UiSchema } from "effect/ui";
+
 import type { EditorOptions } from "../editor/state";
 
 export const ReaderStatus = Schema.Literals(["all", "open", "completed"]);

@@ -1,12 +1,15 @@
-import { readConfirmation } from "./testing/read-confirmation";
+import { join } from "node:path";
+
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { expect, layer } from "@effect/vitest";
-import { TestClock } from "effect/testing";
 import { Deferred, Effect, Layer, Fiber } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-import { join } from "node:path";
+import { TestClock } from "effect/testing";
+
 import { WorkspaceSession, workspaceSessionLayer, identityLayer } from "@tuxedo/backend";
 import type { TodoFileChange } from "@tuxedo/contracts";
+
+import { readConfirmation } from "./testing/read-confirmation";
 
 layer(NodeFileSystem.layer, { excludeTestServices: true })("authoritative observation", (it) => {
 	it.effect("a change notification already has an actionable route read and invalidates Undo", () =>
@@ -74,7 +77,6 @@ layer(NodeFileSystem.layer)("observation during admitted work", (it) => {
 				const created = yield* session.createWorkspace({ name: "Work", color: "blue", todoPath });
 				if (created.status !== "applied" || created.confirmed.session.status !== "ready")
 					throw Error("setup");
-				const workspaceId = created.confirmed.session.catalogue.active_workspace_id!;
 				pause = true;
 				const operation = yield* session.refreshSession({}).pipe(Effect.forkChild);
 				yield* Deferred.await(reading);

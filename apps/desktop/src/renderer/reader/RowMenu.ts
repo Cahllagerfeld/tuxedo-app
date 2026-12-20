@@ -3,6 +3,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Menu } from "effect/ui/kit";
 import { ArrowDown, ArrowUp, Ellipsis, PanelRight, Pencil, Trash, type IconNode } from "lucide";
+
 import { Icon } from "../shell/icon";
 import { menuItem, menuPopup, menuPositioner } from "../shell/ui";
 import { iconButton } from "./styles";

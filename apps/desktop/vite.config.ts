@@ -1,9 +1,10 @@
-import tailwindcss from "@tailwindcss/vite";
-import { defineConfig, type ViteUserConfig } from "vitest/config";
-import electron from "vite-plugin-electron/simple";
-import type { ElectronOptions } from "vite-plugin-electron";
-import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import tailwindcss from "@tailwindcss/vite";
+import type { ElectronOptions } from "vite-plugin-electron";
+import electron from "vite-plugin-electron/simple";
+import { defineConfig, type ViteUserConfig } from "vitest/config";
 
 const desktop = fileURLToPath(new URL(".", import.meta.url));
 const rendererOrigin = "http://127.0.0.1:1420";

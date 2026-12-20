@@ -1,9 +1,11 @@
 import { Context, Effect, Layer } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import { Identity } from "./identity";
-import { atomicWrite } from "./atomic-write";
-import { attempt, readContents, type OperationError } from "./operation";
+
 import { catalogueSchema, type Catalogue } from "@tuxedo/contracts";
+
+import { atomicWrite } from "./atomic-write";
+import { Identity } from "./identity";
+import { attempt, readContents, type OperationError } from "./operation";
 
 export class WorkspaceCatalogue extends Context.Service<
 	WorkspaceCatalogue,

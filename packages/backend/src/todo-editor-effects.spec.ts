@@ -1,11 +1,14 @@
-import { readConfirmation } from "./testing/read-confirmation";
+import { dirname, join } from "node:path";
+
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { expect, layer } from "@effect/vitest";
 import { Context, Effect, Layer } from "effect";
 import { FileSystem } from "effect/FileSystem";
 import * as PlatformError from "effect/PlatformError";
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-import { dirname, join } from "node:path";
+
 import { WorkspaceSession, workspaceSessionLayer, Identity, identityLayer } from "@tuxedo/backend";
+
+import { readConfirmation } from "./testing/read-confirmation";
 
 type SessionDependencies = {
 	filesystem?: FileSystem;
@@ -108,7 +111,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Effect Todo-item edi
 			});
 			expect(yield* fs.readFileString(fixture.todoPath)).toBe("First\r\nLast");
 			expect(yield* readConfirmation(fixture.session)).toEqual(fixture.confirmed);
-			expect((yield* fs.readDirectory(fixture.directory)).sort()).toEqual([
+			expect((yield* fs.readDirectory(fixture.directory)).toSorted()).toEqual([
 				"todo.txt",
 				"workspaces.json",
 			]);
@@ -226,7 +229,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Effect Todo-item edi
 				confirmed: { todo_file: { items: [{ raw: "First" }, { raw: "External" }] } },
 			});
 			expect(yield* fs.readFileString(fixture.todoPath)).toBe("First\r\nExternal");
-			expect((yield* fs.readDirectory(fixture.directory)).sort()).toEqual([
+			expect((yield* fs.readDirectory(fixture.directory)).toSorted()).toEqual([
 				"todo.txt",
 				"workspaces.json",
 			]);

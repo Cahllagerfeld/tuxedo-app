@@ -1,7 +1,8 @@
-import { setTodoCompletionLine } from "./complete-todo";
-import { replaceTodoLines } from "./replace-todo-lines";
-import { planRecurringCompletion } from "./recurrence";
 import type { TodoFile } from "@tuxedo/contracts";
+
+import { setTodoCompletionLine } from "./complete-todo";
+import { planRecurringCompletion } from "./recurrence";
+import { replaceTodoLines } from "./replace-todo-lines";
 /** Plan every replacement before inserting successors at the original physical positions. */
 export function bulkCompleteTodos(
 	contents: string,

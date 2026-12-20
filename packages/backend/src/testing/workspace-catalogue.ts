@@ -1,5 +1,7 @@
 import { Context, Effect, Layer, Ref } from "effect";
+
 import type { Catalogue } from "@tuxedo/contracts";
+
 import type { OperationError } from "../operation";
 import { WorkspaceCatalogue } from "../workspace-catalogue";
 

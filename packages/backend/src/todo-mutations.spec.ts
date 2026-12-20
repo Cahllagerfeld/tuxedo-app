@@ -1,13 +1,16 @@
-import { readConfirmation } from "./testing/read-confirmation";
-import { expect, layer } from "@effect/vitest";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import { expect, layer } from "@effect/vitest";
 import { Context, Deferred, Effect, Fiber, Layer } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as PlatformError from "effect/PlatformError";
+
 import { WorkspaceSession, workspaceSessionLayer, Identity } from "@tuxedo/backend";
 import type { DesktopRequest } from "@tuxedo/contracts";
+
+import { readConfirmation } from "./testing/read-confirmation";
 
 const cases = [
 	{
@@ -174,7 +177,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Todo-item Effect mut
 				});
 				expect(yield* readConfirmation(session)).toEqual(before);
 				expect(yield* fs.readFileString(todoPath)).toBe("Last");
-				expect((yield* fs.readDirectory(directory)).sort()).toEqual([
+				expect((yield* fs.readDirectory(directory)).toSorted()).toEqual([
 					"todo.txt",
 					"workspaces.json",
 				]);
@@ -249,7 +252,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Todo-item Effect mut
 				expect(yield* fs.readFile(todoPath)).toEqual(Buffer.from(row.expected));
 				expect((yield* fs.stat(todoPath)).mode & 0o777).toBe(0o664);
 				expect(yield* fs.readFile(cataloguePath)).toEqual(catalogue);
-				expect((yield* fs.readDirectory(directory)).sort()).toEqual([
+				expect((yield* fs.readDirectory(directory)).toSorted()).toEqual([
 					"todo.txt",
 					"workspaces.json",
 				]);
@@ -298,7 +301,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Todo-item Effect mut
 				});
 				expect(yield* fs.readFileString(todoPath)).toBe(row.initial);
 				expect(yield* readConfirmation(session)).toEqual(confirmed);
-				expect((yield* fs.readDirectory(directory)).sort()).toEqual([
+				expect((yield* fs.readDirectory(directory)).toSorted()).toEqual([
 					"todo.txt",
 					"workspaces.json",
 				]);
@@ -406,7 +409,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Todo-item Effect mut
 				expect(accepted.session.todo_file.items.map((item) => item.raw)).toEqual(
 					row.expected.split(/\r?\n/).filter((raw) => raw && raw !== "2026-13-01 Invalid")
 				);
-				expect((yield* fs.readDirectory(directory)).sort()).toEqual([
+				expect((yield* fs.readDirectory(directory)).toSorted()).toEqual([
 					"todo.txt",
 					"workspaces.json",
 				]);

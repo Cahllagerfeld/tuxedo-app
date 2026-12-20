@@ -1,8 +1,10 @@
+import { join } from "node:path";
+
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { expect, layer } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-import { join } from "node:path";
+
 import { WorkspaceSession, workspaceSessionLayer, identityLayer } from "@tuxedo/backend";
 
 layer(NodeFileSystem.layer, { excludeTestServices: true })("backend public operations", (it) => {

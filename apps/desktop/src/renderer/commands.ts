@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect";
 import { Command } from "effect/ui";
+
 import { Desktop, type DesktopError } from "./Desktop";
 import { AppMessage, OperationSchema, ViewsKey } from "./model";
 import type { Answer, Operation, SessionCommand } from "./session";

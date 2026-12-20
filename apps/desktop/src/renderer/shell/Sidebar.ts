@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html";
+
 import type { ReaderProjection } from "../reader/projection";
 import { ReaderSidebar, type ReaderOptions } from "../reader/Reader";
 import { SidebarSwitcherTrigger, type SwitcherOptions } from "./switcher";

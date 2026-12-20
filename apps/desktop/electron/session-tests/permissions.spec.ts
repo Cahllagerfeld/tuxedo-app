@@ -1,7 +1,9 @@
-import { afterEach, expect, test } from "vitest";
 import { chmod, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { afterEach, expect, test } from "vitest";
+
 import { createSessionBackend } from "../session-runtime";
 
 const directories: string[] = [];
@@ -40,6 +42,6 @@ test.each(["edit", "append"])(
 		);
 		expect((await stat(todoPath)).mode & 0o777).toBe(0o664);
 		expect((await stat(cataloguePath)).mode & 0o777).toBe(0o600);
-		expect((await readdir(directory)).sort()).toEqual(["todo.txt", "workspaces.json"]);
+		expect((await readdir(directory)).toSorted()).toEqual(["todo.txt", "workspaces.json"]);
 	}
 );

@@ -1,13 +1,15 @@
-import { readConfirmation } from "./testing/read-confirmation";
-import { describe, expect, it, vi } from "vitest";
-import { Effect, Layer, ManagedRuntime } from "effect";
-import { FileSystem } from "effect/FileSystem";
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import { Effect, Layer, ManagedRuntime } from "effect";
+import { FileSystem } from "effect/FileSystem";
+import { describe, expect, it, vi } from "vitest";
+
 import { createApplicationRuntime } from "../application-runtime";
 import { createSessionBackend } from "../session-runtime";
+import { readConfirmation } from "./testing/read-confirmation";
 
 describe("application shutdown", () => {
 	it("stops admission synchronously and drains admitted work before releasing resources", async () => {

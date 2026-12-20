@@ -1,9 +1,11 @@
-import { activateWorkspace, readConfirmation } from "./testing/read-confirmation";
-import { afterEach, expect, test } from "vitest";
 import { mkdtemp, rm, writeFile, readFile, realpath, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { afterEach, expect, test } from "vitest";
+
 import { createSessionBackend } from "../session-runtime";
+import { activateWorkspace, readConfirmation } from "./testing/read-confirmation";
 const directories: string[] = [];
 afterEach(async () => {
 	await Promise.all(

@@ -54,14 +54,14 @@ export function dateSuggestions(today: string, prefix: string): readonly DateSug
 	);
 	if (needle)
 		for (const offset of [1, 2, 3, 4, 5, 6, 7]) {
-			const name = WEEKDAYS[(weekday + offset) % 7]!;
+			const name = WEEKDAYS[(weekday + offset) % 7];
 			if (name.toLowerCase().startsWith(needle))
 				matches.push({ label: `Next ${name}`, day: start + offset });
 		}
 	const shortcut = /^([1-9]\d*)([dwm])$/iu.exec(prefix);
 	if (shortcut) {
 		const count = Number(shortcut[1]);
-		const unit = shortcut[2]!.toLowerCase() as keyof typeof UNITS;
+		const unit = shortcut[2].toLowerCase() as keyof typeof UNITS;
 		const day = Number.isSafeInteger(count) ? shortcutDay(start, count, unit) : null;
 		if (day !== null)
 			matches.push({ label: `In ${count} ${UNITS[unit]}${count === 1 ? "" : "s"}`, day });

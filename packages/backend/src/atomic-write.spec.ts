@@ -1,9 +1,11 @@
+import { join } from "node:path";
+
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { expect, layer } from "@effect/vitest";
 import { Effect, Exit } from "effect";
 import { FileSystem, type File } from "effect/FileSystem";
-import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as PlatformError from "effect/PlatformError";
-import { join } from "node:path";
+
 import { atomicWrite } from "./atomic-write";
 import { Identity } from "./identity";
 

@@ -1,15 +1,17 @@
-import type { TodoItem } from "@tuxedo/contracts/todo";
 import type { Html } from "effect/ui/html";
 import { ScrollArea, VirtualList } from "effect/ui/kit";
 import { FileText } from "lucide";
+
+import type { TodoItem } from "@tuxedo/contracts/todo";
+
 import { InlineEditor } from "../editor/Editor";
 import type { EditorOptions } from "../editor/state";
 import { Icon } from "../shell/icon";
 import { scrollbarThumb, scrollbarTrack, scrollContent } from "../shell/scroll";
+import { isDeferred } from "../todoMetadata";
 import type { ReaderProjection } from "./projection";
 import { EDITOR_SLOT, LIST_VIEWPORT, ReturnRowFocus, RowNavigation } from "./rowNavigation";
 import { TodoRow, type RowActions } from "./TodoRow";
-import { isDeferred } from "../todoMetadata";
 
 const ROW_HEIGHT = 40;
 const EDITOR_HEIGHT = 64;
@@ -117,10 +119,10 @@ export const TodoList = <M>(
 									.children(
 										list.list(h.ul.class("w-full")).children(
 											list.items.map((index) => {
-												const todo = items[index]!;
+												const todo = items[index];
 												const item = list.item({
 													element: h.li
-														.key(keys[index]!)
+														.key(keys[index])
 														.attrs({ "data-line": `${todo.line_number}`, "data-raw": todo.raw }),
 													index,
 												});
@@ -147,11 +149,11 @@ export const TodoList = <M>(
 												.style({ top: `${editing * ROW_HEIGHT}px`, height: `${EDITOR_HEIGHT}px` })
 												.onMount(
 													ReturnRowFocus({
-														line: items[editing]!.line_number,
-														raw: items[editing]!.raw,
+														line: items[editing].line_number,
+														raw: items[editing].raw,
 													})
 												)
-												.children(InlineEditor(h, editor, items[editing]!.line_number)),
+												.children(InlineEditor(h, editor, items[editing].line_number)),
 										empty
 									)
 							),
