@@ -1,10 +1,10 @@
 import "./styles.css";
 import { Effect, Fiber, Layer } from "effect";
 import { BrowserHost } from "effect/ui/html";
-import { localToday } from "#lib/modules/todo/domain/todo-due.ts";
 import { App } from "./App";
 import { Desktop } from "./Desktop";
 import { draftGuardLayer } from "./draftGuard";
+import { localToday } from "./localDates";
 
 const Main = Layer.suspend(() =>
 	BrowserHost.mount(App, { today: localToday() }, document.getElementById("app")!)

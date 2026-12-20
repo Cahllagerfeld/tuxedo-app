@@ -4,11 +4,11 @@ import { UiSchema } from "effect/ui";
 import { Html, HtmlKeyboard } from "effect/ui/html";
 import { Input, Menu } from "effect/ui/kit";
 import { ArrowDownUp, Check, Clock, ListChecks, Search, X } from "lucide";
-import { dueLabels } from "#lib/modules/todo/domain/todo-due.ts";
 import { Icon } from "../shell/icon";
 import type { ReaderProjection } from "./projection";
 import { ReaderAction, type ReaderOptions } from "./state";
 import { chip, iconButton, input, pressed, smallButton } from "./styles";
+import { dueLabels } from "../todoMetadata";
 
 export const searchRef = Html.ref("TodoSearch", "input");
 

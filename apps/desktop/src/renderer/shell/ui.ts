@@ -1,10 +1,20 @@
 import type { Catalogue } from "@tuxedo/contracts";
 import type { Html } from "effect/ui/html";
 import { LoaderCircle } from "lucide";
-import { workspaceColorClasses } from "#lib/modules/workspace/ui/workspace-colors.ts";
 import { Icon } from "./icon";
 
 export type Workspace = Catalogue["workspaces"][number];
+
+export const workspaceColorClasses: Record<Workspace["color"], string> = {
+	blue: "bg-blue-600 dark:bg-blue-400",
+	green: "bg-green-600 dark:bg-green-400",
+	amber: "bg-amber-600 dark:bg-amber-400",
+	red: "bg-red-600 dark:bg-red-400",
+	violet: "bg-violet-600 dark:bg-violet-400",
+	pink: "bg-pink-600 dark:bg-pink-400",
+	cyan: "bg-cyan-600 dark:bg-cyan-400",
+	orange: "bg-orange-600 dark:bg-orange-400",
+};
 
 const ghost =
 	"shrink-0 items-center justify-center rounded-[min(var(--radius-md),10px)] text-sm outline-none transition-all select-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50 [app-region:no-drag]";

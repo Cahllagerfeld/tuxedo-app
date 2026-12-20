@@ -13,29 +13,9 @@
 		"source": { "dependsOn": ["^source"] },
 		"build": {
 			"dependsOn": ["^source"],
-			"inputs": [
-				"$TURBO_DEFAULT$",
-				".env*",
-				"$TURBO_ROOT$/.env*",
-				"!src/renderer/**",
-				"!vite.effect.config.ts"
-			],
-			"env": ["VITE_*", "PUBLIC_*", "VITEST", "CI", "TZ", "LANG", "LC_*"],
-			"outputs": ["build/**", "dist-electron/**", ".svelte-kit/**"]
-		},
-		"build:effect": {
-			"dependsOn": ["^source"],
-			"inputs": [
-				"$TURBO_DEFAULT$",
-				".env*",
-				"$TURBO_ROOT$/.env*",
-				"!src/routes/**",
-				"!src/app.html",
-				"!static/**",
-				"!vite.config.ts"
-			],
+			"inputs": ["$TURBO_DEFAULT$", ".env*", "$TURBO_ROOT$/.env*"],
 			"env": ["VITE_*", "VITEST", "CI", "TZ", "LANG", "LC_*"],
-			"outputs": ["effect-out/build/**", "effect-out/dist-electron/**"]
+			"outputs": ["build/**", "dist-electron/**"]
 		},
 		"check": { "dependsOn": ["^check"], "cache": false, "passThroughEnv": ["*"] },
 		"check:electron": { "dependsOn": ["^source"], "cache": false, "passThroughEnv": ["*"] },
@@ -43,12 +23,6 @@
 		"test:unit": { "dependsOn": ["^source"], "cache": false, "passThroughEnv": ["*"] },
 		"test:backend": { "dependsOn": ["^source"], "cache": false, "passThroughEnv": ["*"] },
 		"dev": { "cache": false, "persistent": true, "passThroughEnv": ["*"] },
-		"preview": {
-			"dependsOn": ["build"],
-			"cache": false,
-			"persistent": true,
-			"passThroughEnv": ["*"]
-		},
 		"check:watch": { "cache": false, "persistent": true, "passThroughEnv": ["*"] },
 		"test:unit:watch": { "cache": false, "persistent": true, "passThroughEnv": ["*"] },
 		"test:electron": { "dependsOn": ["build"], "cache": false, "passThroughEnv": ["*"] },
@@ -56,12 +30,6 @@
 		"test:electron:dev": { "dependsOn": ["build"], "cache": false, "passThroughEnv": ["*"] },
 		"package:macos": { "dependsOn": ["build"], "cache": false, "passThroughEnv": ["*"] },
 		"test:package": { "dependsOn": ["package:macos"], "cache": false, "passThroughEnv": ["*"] },
-		"dev:effect": { "cache": false, "persistent": true, "passThroughEnv": ["*"] },
-		"package:macos:effect": {
-			"dependsOn": ["build:effect"],
-			"cache": false,
-			"passThroughEnv": ["*"]
-		},
 		"//#check:effect": { "cache": false },
 		"//#format:check": { "cache": false, "passThroughEnv": ["*"] }
 	}

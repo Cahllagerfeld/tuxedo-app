@@ -7,7 +7,6 @@ bun.lockb
 node_modules
 
 # Miscellaneous
-/apps/desktop/static/
 /.repos/
 
 /apps/desktop/build/

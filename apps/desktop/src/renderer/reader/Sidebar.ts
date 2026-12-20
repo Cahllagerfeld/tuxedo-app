@@ -3,7 +3,6 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Input } from "effect/ui/kit";
 import { Check, ChevronDown, Circle, CircleCheck, List, Plus, Search, Trash2, X } from "lucide";
-import { dueLabels } from "#lib/modules/todo/domain/todo-due.ts";
 import { Icon } from "../shell/icon";
 import type { ReaderProjection } from "./projection";
 import { ViewsError } from "./SaveViewDialog";
@@ -16,6 +15,7 @@ import {
 	sameFilters,
 } from "./state";
 import { iconButton, input, outlineButton, sidebarItem, smallButton } from "./styles";
+import { dueLabels } from "../todoMetadata";
 
 const statuses = [
 	{ status: "all", label: "All", icon: List, count: "total" },

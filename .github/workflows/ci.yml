@@ -37,7 +37,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check Svelte and TypeScript
+      - name: Check TypeScript and boundaries
         run: pnpm check
 
       - name: Check formatting
@@ -45,9 +45,6 @@ jobs:
 
       - name: Build renderer and desktop
         run: pnpm build
-
-      - name: Install Playwright browser
-        run: pnpm --filter @tuxedo/desktop exec playwright install chromium
 
       - name: Test renderer
         run: pnpm test:unit

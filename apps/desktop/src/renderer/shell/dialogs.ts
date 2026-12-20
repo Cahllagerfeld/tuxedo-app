@@ -3,7 +3,6 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { AlertDialog, Button, Dialog, Field, Form, Input } from "effect/ui/kit";
 import { FilePlus, FolderOpen } from "lucide";
-import { workspaceColorClasses } from "#lib/modules/workspace/ui/workspace-colors.ts";
 import { Icon } from "./icon";
 import type { WorkspaceMessages } from "./switcher";
 import {
@@ -14,6 +13,7 @@ import {
 	dialogViewport,
 	outlineButton,
 	primaryButton,
+	workspaceColorClasses,
 } from "./ui";
 import {
 	WorkspaceAction,

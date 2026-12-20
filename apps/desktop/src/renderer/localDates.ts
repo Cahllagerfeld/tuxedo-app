@@ -1,7 +1,9 @@
 import { Clock, Effect, Queue, Stream } from "effect";
 import { Query } from "effect/ui";
-import { localToday } from "#lib/modules/todo/domain/todo-due.ts";
 import { SystemResumes } from "./Desktop";
+
+export const localToday = (date = new Date()): string =>
+	`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
 const today = Effect.map(Clock.currentTimeMillis, (millis) => localToday(new Date(millis)));
 

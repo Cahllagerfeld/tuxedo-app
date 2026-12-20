@@ -2,13 +2,13 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 import type { Html } from "effect/ui/html";
 import { VirtualList } from "effect/ui/kit";
 import { FileText } from "lucide";
-import { isDeferred } from "#lib/modules/todo/domain/todo-threshold.ts";
 import { InlineEditor } from "../editor/Editor";
 import type { EditorOptions } from "../editor/state";
 import { Icon } from "../shell/icon";
 import type { ReaderProjection } from "./projection";
 import { EDITOR_SLOT, ReturnRowFocus, RowNavigation } from "./rowNavigation";
 import { TodoRow, type RowActions } from "./TodoRow";
+import { isDeferred } from "../todoMetadata";
 
 const ROW_HEIGHT = 40;
 const EDITOR_HEIGHT = 64;

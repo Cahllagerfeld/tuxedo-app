@@ -5,7 +5,6 @@ import {
 	type DesktopRequest,
 	type DesktopResponse,
 } from "@tuxedo/contracts";
-import { isDeferred } from "#lib/modules/todo/domain/todo-threshold.ts";
 import { projectReader } from "../reader/projection";
 import { sameTarget, targetOf, type ItemTarget, type ReaderState } from "../reader/state";
 import { requestedBulkCompletion, requestedDeletion, requestedReorder } from "../session/items";
@@ -21,6 +20,7 @@ import {
 	type SessionStep,
 } from "../session/state";
 import { EditorAction, type Draft, type DraftSource } from "./state";
+import { isDeferred } from "../todoMetadata";
 
 export type EditorModel = SessionState & {
 	readonly draft: Draft | null;

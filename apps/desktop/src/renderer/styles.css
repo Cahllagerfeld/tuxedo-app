@@ -2,8 +2,6 @@
 @import "@fontsource-variable/figtree";
 @import "@fontsource-variable/jetbrains-mono";
 
-@source "../lib/modules/workspace/ui/workspace-colors.ts";
-
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
 :root {

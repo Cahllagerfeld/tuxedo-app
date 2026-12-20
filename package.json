@@ -6,9 +6,6 @@
 	"scripts": {
 		"dev": "node scripts/turbo.mjs run dev",
 		"build": "node scripts/turbo.mjs run build",
-		"dev:effect": "node scripts/turbo.mjs run dev:effect",
-		"build:effect": "node scripts/turbo.mjs run build:effect",
-		"preview": "node scripts/turbo.mjs run preview",
 		"check:watch": "node scripts/turbo.mjs run check:watch",
 		"test:unit": "node scripts/turbo.mjs run test:unit",
 		"test:unit:watch": "node scripts/turbo.mjs run test:unit:watch",
@@ -20,7 +17,6 @@
 		"test:electron:dev": "node scripts/turbo.mjs run test:electron:dev",
 		"package:macos": "node scripts/turbo.mjs run package:macos",
 		"test:package": "node scripts/turbo.mjs run test:package",
-		"package:macos:effect": "node scripts/turbo.mjs run package:macos:effect",
 		"check": "node scripts/turbo.mjs run check:effect check",
 		"check:effect": "node scripts/check-effect-versions.mjs",
 		"test:backend": "node scripts/turbo.mjs run test:backend",
@@ -32,7 +28,6 @@
 	"license": "MIT",
 	"devDependencies": {
 		"prettier": "3.9.10",
-		"prettier-plugin-svelte": "4.1.1",
 		"prettier-plugin-tailwindcss": "0.8.1",
 		"turbo": "2.11.10",
 		"yaml": "2.9.1"

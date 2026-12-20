@@ -1,12 +1,16 @@
 import type { TodoItem } from "@tuxedo/contracts/todo";
 import { HtmlKeyboard, type Html } from "effect/ui/html";
 import { CalendarDays, Check, Clock, PanelRight, Repeat, TriangleAlert } from "lucide";
-import { dueCategory, validDueDate } from "#lib/modules/todo/domain/todo-due.ts";
-import { recurrenceLabel } from "#lib/modules/todo/domain/todo-recurrence.ts";
-import { isDeferred, showFromDate } from "#lib/modules/todo/domain/todo-threshold.ts";
 import { Icon } from "../shell/icon";
 import { RowCommand, RowMenu } from "./RowMenu";
 import { iconButton } from "./styles";
+import {
+	dueCategory,
+	validDueDate,
+	recurrenceLabel,
+	isDeferred,
+	showFromDate,
+} from "../todoMetadata";
 
 const priorityClass: Record<string, string> = {
 	A: "bg-(--priority-a-muted) text-(--priority-a)",

@@ -1,4 +1,31 @@
-import type { TodoItem } from "./todo";
+import type { TodoFile, TodoItem } from "@tuxedo/contracts/todo";
+
+export type TodoFileSummary = {
+	readonly items: readonly TodoItem[];
+	readonly skipped: readonly TodoFile["skipped"][number][];
+	readonly counts: {
+		readonly total: number;
+		readonly open: number;
+		readonly completed: number;
+		readonly skipped: number;
+	};
+};
+
+export function summarizeTodoFile(todoFile: TodoFile | null): TodoFileSummary {
+	const items = todoFile?.items ?? [];
+	const skipped = todoFile?.skipped ?? [];
+	const completed = items.filter((item) => item.completed).length;
+	return {
+		items,
+		skipped,
+		counts: {
+			total: items.length,
+			open: items.length - completed,
+			completed,
+			skipped: skipped.length,
+		},
+	};
+}
 
 /** Counts each exact facet once per item in the selected completion view. */
 export function summarizeTodoFilterFacets(items: readonly TodoItem[], completed: boolean | null) {

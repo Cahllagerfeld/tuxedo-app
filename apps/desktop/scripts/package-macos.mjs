@@ -7,13 +7,12 @@ import { createRequire } from "node:module";
 
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 if (process.platform !== "darwin") throw Error("Local packaging currently requires macOS");
-const outputs = process.argv.includes("--effect") ? "effect-out" : ".";
 const stage = await mkdtemp(join(tmpdir(), "tuxedo-package-"));
 try {
 	const source = JSON.parse(await readFile("package.json", "utf8"));
 	await Promise.all([
-		cp(join(outputs, "build"), join(stage, "build"), { recursive: true }),
-		cp(join(outputs, "dist-electron"), join(stage, "dist-electron"), { recursive: true }),
+		cp("build", join(stage, "build"), { recursive: true }),
+		cp("dist-electron", join(stage, "dist-electron"), { recursive: true }),
 		mkdir(join(stage, "node_modules")),
 	]);
 	await writeFile(
@@ -68,8 +67,8 @@ try {
 		{ stdio: "inherit", cwd: stage, env: packageEnv }
 	);
 	if (result.status !== 0) throw Error("Forge packaging failed");
-	await rm(resolve(outputs, "out"), { recursive: true, force: true });
-	await cp(join(stage, "out"), resolve(outputs, "out"), {
+	await rm("out", { recursive: true, force: true });
+	await cp(join(stage, "out"), "out", {
 		recursive: true,
 		verbatimSymlinks: true,
 	});
