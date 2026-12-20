@@ -5,6 +5,7 @@ packages:
 allowBuilds:
   electron: true
   esbuild: true
+  lefthook: true
 
 # Effect packages release in lockstep; scripts/check-effect-versions.mjs keeps
 # every entry on one version that matches the .repos/effect snapshot.

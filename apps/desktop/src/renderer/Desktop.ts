@@ -17,7 +17,8 @@ export class DesktopError extends Data.TaggedError("DesktopError")<{
 }> {}
 
 export type ObservationSignal =
-	{ readonly _tag: "Listening" } | { readonly _tag: "Changed"; readonly change: TodoFileChange };
+	| { readonly _tag: "Listening" }
+	| { readonly _tag: "Changed"; readonly change: TodoFileChange };
 
 type Read = "readSession" | "refreshSession";
 

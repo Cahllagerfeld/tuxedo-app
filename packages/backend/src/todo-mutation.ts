@@ -178,7 +178,9 @@ export function createTodoMutations(state: SessionState) {
 		});
 	const mutateTodoFile = (
 		input:
-			TodoIdentity | DesktopRequest<"bulkSetTodoCompletion"> | DesktopRequest<"bulkDeleteTodos">,
+			| TodoIdentity
+			| DesktopRequest<"bulkSetTodoCompletion">
+			| DesktopRequest<"bulkDeleteTodos">,
 		label: UndoLabel,
 		transform: (contents: string, todoFile: TodoFile) => TodoTransformResult
 	): TodoEffect =>

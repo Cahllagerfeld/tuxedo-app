@@ -63,11 +63,14 @@ Run root commands as `devenv shell -- pnpm <command>`. Prefix native commands (`
 | `check`         | Keeps the `effect` catalog on the `.repos/effect` version, then type-checks contracts, backend, main, preload and the renderer and checks import boundaries. |
 | `test:unit`     | Runs renderer specs in Node Vitest.                                                                                                                          |
 | `test:backend`  | Runs contracts, backend and desktop Promise bridge tests with real temporary files.                                                                          |
-| `lint`          | Runs one Prettier check over the repository. `format` writes it.                                                                                             |
+| `lint`          | Runs Oxlint with type-aware rules over the repository, configured in `.oxlintrc.json`. `lint:fix` applies safe fixes.                                        |
+| `format:check`  | Checks formatting with oxfmt, configured in `.oxfmtrc.json`. `format` writes it.                                                                             |
 | `build`         | Writes the renderer to `apps/desktop/build` and main and preload to `apps/desktop/dist-electron`.                                                            |
 | `test:electron` | Builds and launches real Electron with temporary data to exercise protocol loading, the trusted preload and IPC, and core workflows.                         |
 | `package:macos` | Packages an unsigned app at `apps/desktop/out/Tuxedo-darwin-<arch>/Tuxedo.app`.                                                                              |
 | `test:package`  | Packages again, copies the app outside the checkout and repeats the workflows against the real executable.                                                   |
+
+`pnpm install` installs [lefthook](https://lefthook.dev) Git hooks from `lefthook.yml`: each commit formats staged files with oxfmt and lints staged scripts with Oxlint. CI runs `format:check` and `lint` in a separate job.
 
 Electron tests keep windows hidden. Run `test:electron:visible` or `test:package -- --visible` to show the app.
 

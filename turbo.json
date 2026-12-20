@@ -30,7 +30,6 @@
 		"test:electron:visible": { "dependsOn": ["build"], "cache": false, "passThroughEnv": ["*"] },
 		"package:macos": { "dependsOn": ["build"], "cache": false, "passThroughEnv": ["*"] },
 		"test:package": { "dependsOn": ["package:macos"], "cache": false, "passThroughEnv": ["*"] },
-		"//#check:effect": { "cache": false },
-		"//#format:check": { "cache": false, "passThroughEnv": ["*"] }
+		"//#check:effect": { "cache": false }
 	}
 }

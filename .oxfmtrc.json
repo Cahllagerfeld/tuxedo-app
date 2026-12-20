@@ -1,0 +1,12 @@
+{
+	"$schema": "./node_modules/oxfmt/configuration_schema.json",
+	"useTabs": true,
+	"singleQuote": false,
+	"trailingComma": "es5",
+	"printWidth": 100,
+	"sortPackageJson": false,
+	"sortTailwindcss": {
+		"stylesheet": "./apps/desktop/src/renderer/styles.css"
+	},
+	"ignorePatterns": ["/.repos/", "pnpm-lock.yaml"]
+}

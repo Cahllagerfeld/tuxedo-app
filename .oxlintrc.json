@@ -1,0 +1,53 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["typescript", "unicorn", "oxc", "import", "node", "promise", "vitest"],
+	"categories": {
+		"correctness": "error",
+		"suspicious": "error",
+		"perf": "error"
+	},
+	"options": {
+		"typeAware": true,
+		"denyWarnings": true,
+		"reportUnusedDisableDirectives": "error"
+	},
+	"ignorePatterns": [".repos/**"],
+	"rules": {
+		// Effect test helpers are test blocks too.
+		"vitest/no-standalone-expect": [
+			"error",
+			{ "additionalTestBlockFunctions": ["it.effect", "it.effect.each", "it.live", "it.scoped"] }
+		],
+		// Stylesheets and fonts are imported for their side effects.
+		"import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+
+		// Rules below fight idioms this codebase uses on purpose.
+		// Effect tagged unions are discriminated by `_tag`.
+		"eslint/no-underscore-dangle": "off",
+		// Short local names (`item`, `session`) are reused in nested scopes for readability.
+		"eslint/no-shadow": "off",
+		// Sequential awaits are intentional where order or back-pressure matters.
+		"eslint/no-await-in-loop": "off",
+		// Data stays immutable; spreading inside `map` is the intended pattern.
+		"oxc/no-map-spread": "off",
+		// Small helpers stay next to their only caller.
+		"unicorn/consistent-function-scoping": "off",
+		// `void promise.then(...)` is how fire-and-forget work is written in the Electron host.
+		"promise/always-return": "off",
+		"promise/no-promise-in-callback": "off",
+		// TypeScript already checks return paths, and `undefined` returns are deliberate.
+		"typescript/consistent-return": "off",
+		// Tests deliberately cast to `never` to send malformed wire payloads.
+		"typescript/no-unsafe-type-assertion": "off",
+		// Parameterised tests branch on the case being exercised.
+		"vitest/no-conditional-expect": "off",
+		"vitest/require-to-throw-message": "off"
+	},
+	"overrides": [
+		{
+			// Compile-only fixtures whose calls exist to trigger @ts-expect-error.
+			"files": ["**/*.typecheck.ts"],
+			"rules": { "typescript/no-floating-promises": "off" }
+		}
+	]
+}

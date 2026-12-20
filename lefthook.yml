@@ -1,0 +1,12 @@
+# Git hooks, installed by `pnpm install`. Skip once with `LEFTHOOK=0 git commit ...`.
+# https://lefthook.dev/configuration/
+pre-commit:
+  parallel: true
+  jobs:
+    - name: format
+      run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+
+    - name: lint
+      glob: "*.{js,mjs,cjs,ts,mts,cts}"
+      run: pnpm exec oxlint --disable-nested-config --no-error-on-unmatched-pattern {staged_files}
