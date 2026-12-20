@@ -1,11 +1,10 @@
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 import { effectValidator } from "./effect-validation";
-import { TodoCreationRequest, TodoDate } from "./todo-creation";
-import { TodoFileSchema } from "./todo";
+import { TodoDate, TodoFileSchema } from "./todo";
 
-export const UUID = TodoCreationRequest.fields.scope;
-export const Revision = TodoCreationRequest.fields.revision;
+export const UUID = Schema.String.check(Schema.isUUID());
+export const Revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const WorkspaceColor = Schema.Literals([
 	"blue",
 	"green",
@@ -70,7 +69,6 @@ const CatalogueSchema = Schema.Struct({
 		return issues;
 	})
 );
-export const workspaceSchema = effectValidator(WorkspaceSchema);
 export const catalogueSchema = effectValidator(CatalogueSchema);
 export type Catalogue = typeof CatalogueSchema.Type;
 export const WorkspaceCreationRequest = Schema.Struct({
@@ -103,7 +101,6 @@ const SessionSchema = Schema.Union([
 			: undefined;
 	})
 );
-export const sessionSchema = effectValidator(SessionSchema);
 export const UndoLabel = Schema.Literals([
 	"Undo creation",
 	"Undo edit",
@@ -111,7 +108,6 @@ export const UndoLabel = Schema.Literals([
 	"Undo uncompletion",
 	"Undo deletion",
 	"Undo reordering",
-	"Undo move",
 ]);
 export type UndoLabel = typeof UndoLabel.Type;
 const ConfirmedSessionSchema = Schema.Struct({
@@ -134,30 +130,6 @@ export const sessionOutcomeSchema = effectValidator(
 );
 export const switchWorkspaceRequestSchema = effectValidator(Schema.Struct({ workspaceId: UUID }));
 export const deleteWorkspaceRequestSchema = switchWorkspaceRequestSchema;
-export const workspaceReadSchema = effectValidator(
-	Schema.Union([
-		Schema.Struct({
-			status: Schema.Literal("ready"),
-			workspace: WorkspaceSchema,
-			todo_file: TodoFileSchema,
-			confirmation: Schema.NullOr(
-				Schema.Struct({
-					scope: UUID,
-					revision: Revision,
-					undoLabel: Schema.optional(UndoLabel),
-				})
-			),
-		}).check(
-			Schema.makeFilter((value) =>
-				value.workspace.todo_path === value.todo_file.path
-					? undefined
-					: "Todo file must belong to the requested Workspace"
-			)
-		),
-		Rejected,
-	])
-);
-export type WorkspaceRead = ReturnType<typeof workspaceReadSchema.parse>;
 export const setWorkspaceSortOrderRequestSchema = effectValidator(
 	Schema.Struct({ scope: UUID, revision: Revision, workspaceId: UUID, sortOrder: TodoSortOrder })
 );

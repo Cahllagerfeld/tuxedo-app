@@ -1,27 +1,23 @@
 import * as Schema from "effect/Schema";
 import { effectValidator } from "./effect-validation";
-import { createTodoRequestSchema, TodoCreationRequest } from "./todo-creation";
 import {
 	confirmedSessionSchema,
 	createWorkspaceRequestSchema,
 	deleteWorkspaceRequestSchema,
+	Revision,
 	sessionOutcomeSchema,
 	setWorkspaceShowDeferredRequestSchema,
 	setWorkspaceSortOrderRequestSchema,
 	switchWorkspaceRequestSchema,
 	TodoPath,
 	UUID,
-	workspaceReadSchema,
 } from "./workspace";
 import {
 	appendTodoLineRequestSchema,
 	bulkDeleteTodosRequestSchema,
 	bulkSetTodoCompletionRequestSchema,
 	editTodoLineRequestSchema,
-	editTodoRequestSchema,
-	moveTodoOnBoardRequestSchema,
 	reorderTodoRequestSchema,
-	reorderTodosOnBoardRequestSchema,
 	setTodoCompletionRequestSchema,
 	todoMutationRequestSchema,
 	todoOutcomeSchema,
@@ -35,66 +31,36 @@ import {
 
 export {
 	catalogueSchema,
-	confirmedSessionSchema,
 	createWorkspaceRequestSchema,
 	deleteWorkspaceRequestSchema,
-	sessionOutcomeSchema,
-	sessionSchema,
 	setWorkspaceShowDeferredRequestSchema,
 	setWorkspaceSortOrderRequestSchema,
 	switchWorkspaceRequestSchema,
 	WorkspaceCreationRequest,
-	workspaceReadSchema,
-	workspaceSchema,
 } from "./workspace";
-export type {
-	Catalogue,
-	ConfirmedSession,
-	TodoSortOrder,
-	UndoLabel,
-	WorkspaceRead,
-} from "./workspace";
+export type { Catalogue, ConfirmedSession, TodoSortOrder, UndoLabel } from "./workspace";
 export {
 	appendTodoLineRequestSchema,
 	bulkDeleteTodosRequestSchema,
 	bulkSetTodoCompletionRequestSchema,
-	confirmedTodoSchema,
 	editTodoLineRequestSchema,
-	editTodoRequestSchema,
-	moveTodoOnBoardRequestSchema,
 	reorderTodoRequestSchema,
-	reorderTodosOnBoardRequestSchema,
 	setTodoCompletionRequestSchema,
 	todoMutationRequestSchema,
-	todoOutcomeSchema,
 	undoTodoRequestSchema,
 } from "./todo-operations";
 export type { ConfirmedTodo } from "./todo-operations";
 export {
 	deleteViewRequestSchema,
 	SavedViewFilters,
-	SavedViewName,
-	SavedViewNameForm,
 	saveViewRequestSchema,
 	savedViewsFileSchema,
 } from "./saved-views";
 export type { SavedView, SavedViewFilterValues } from "./saved-views";
-export { todoItemSchema, todoFileSchema } from "./todo";
+export { todoDateSchema, todoRepeatRuleSchema } from "./todo";
 export type { TodoFile } from "./todo";
-export {
-	createTodoRequestSchema,
-	normalizeTodoDescription,
-	todoTagSchema,
-	todoDateSchema,
-	todoMetadataSchema,
-} from "./todo-creation";
 export const emptyRequestSchema = effectValidator(Schema.Record(Schema.String, Schema.Never));
 export const desktopContract = {
-	readWorkspace: {
-		channel: "tuxedo:read-workspace",
-		request: switchWorkspaceRequestSchema,
-		response: workspaceReadSchema,
-	},
 	readSession: {
 		channel: "tuxedo:read-session",
 		request: emptyRequestSchema,
@@ -135,29 +101,9 @@ export const desktopContract = {
 		request: deleteViewRequestSchema,
 		response: savedViewsOutcomeSchema,
 	},
-	writeClipboardText: {
-		channel: "tuxedo:write-clipboard-text",
-		request: effectValidator(Schema.Struct({ text: Schema.String })),
-		response: effectValidator(Schema.Null),
-	},
-	editTodo: {
-		channel: "tuxedo:edit-todo",
-		request: editTodoRequestSchema,
-		response: todoOutcomeSchema,
-	},
 	reorderTodo: {
 		channel: "tuxedo:reorder-todo",
 		request: reorderTodoRequestSchema,
-		response: todoOutcomeSchema,
-	},
-	moveTodoOnBoard: {
-		channel: "tuxedo:move-todo-on-board",
-		request: moveTodoOnBoardRequestSchema,
-		response: todoOutcomeSchema,
-	},
-	reorderTodosOnBoard: {
-		channel: "tuxedo:reorder-todos-on-board",
-		request: reorderTodosOnBoardRequestSchema,
 		response: todoOutcomeSchema,
 	},
 	deleteWorkspace: {
@@ -183,11 +129,6 @@ export const desktopContract = {
 	deleteTodo: {
 		channel: "tuxedo:delete-todo",
 		request: todoMutationRequestSchema,
-		response: todoOutcomeSchema,
-	},
-	createTodo: {
-		channel: "tuxedo:create-todo",
-		request: createTodoRequestSchema,
 		response: todoOutcomeSchema,
 	},
 	appendTodoLine: {
@@ -237,9 +178,9 @@ export const todoFileChangeEvent = {
 	channel: "tuxedo:todo-file-changed",
 	payload: effectValidator(
 		Schema.Struct({
-			scope: TodoCreationRequest.fields.scope,
-			revision: TodoCreationRequest.fields.revision,
-			workspaceId: TodoCreationRequest.fields.workspaceId,
+			scope: UUID,
+			revision: Revision,
+			workspaceId: UUID,
 			todoPath: Schema.NonEmptyString,
 		})
 	),
@@ -276,7 +217,6 @@ export function createDesktopClient(
 		) as DesktopResponse<K>;
 	};
 	return {
-		readWorkspace: (request) => call("readWorkspace", request),
 		readSession: (request) => call("readSession", request),
 		refreshSession: (request) => call("refreshSession", request),
 		setWorkspaceShowDeferred: (request) => call("setWorkspaceShowDeferred", request),
@@ -285,17 +225,12 @@ export function createDesktopClient(
 		readSavedViews: (request) => call("readSavedViews", request),
 		saveView: (request) => call("saveView", request),
 		deleteView: (request) => call("deleteView", request),
-		writeClipboardText: (request) => call("writeClipboardText", request),
-		editTodo: (request) => call("editTodo", request),
 		reorderTodo: (request) => call("reorderTodo", request),
-		moveTodoOnBoard: (request) => call("moveTodoOnBoard", request),
-		reorderTodosOnBoard: (request) => call("reorderTodosOnBoard", request),
 		deleteWorkspace: (request) => call("deleteWorkspace", request),
 		setTodoCompletion: (request) => call("setTodoCompletion", request),
 		bulkSetTodoCompletion: (request) => call("bulkSetTodoCompletion", request),
 		bulkDeleteTodos: (request) => call("bulkDeleteTodos", request),
 		deleteTodo: (request) => call("deleteTodo", request),
-		createTodo: (request) => call("createTodo", request),
 		appendTodoLine: (request) => call("appendTodoLine", request),
 		editTodoLine: (request) => call("editTodoLine", request),
 		switchWorkspace: (request) => call("switchWorkspace", request),

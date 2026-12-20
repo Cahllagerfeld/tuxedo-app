@@ -1,8 +1,6 @@
 import * as Schema from "effect/Schema";
 import { effectValidator } from "./effect-validation";
-import { todoCreationFields, todoCreationIssues, TodoDate } from "./todo-creation";
 import { TodoFileSchema, TodoItemSchema } from "./todo";
-import { BoardDestination } from "./board";
 import { Rejected, Revision, UndoLabel, UUID } from "./workspace";
 
 const TodoMutationRequest = Schema.Struct({
@@ -35,7 +33,6 @@ const ConfirmedTodoSchema = Schema.Struct({
 	undoLabel: Schema.optional(UndoLabel),
 	todo_file: TodoFileSchema,
 });
-export const confirmedTodoSchema = effectValidator(ConfirmedTodoSchema);
 export const undoTodoRequestSchema = effectValidator(
 	Schema.Struct({ scope: UUID, revision: Revision, workspaceId: UUID })
 );
@@ -58,9 +55,6 @@ export const todoOutcomeSchema = effectValidator(
 export const setTodoCompletionRequestSchema = effectValidator(
 	Schema.Struct({ ...TodoMutationRequest.fields, completed: Schema.Boolean })
 );
-export const moveTodoOnBoardRequestSchema = effectValidator(
-	Schema.Struct({ ...TodoMutationRequest.fields, column: BoardDestination })
-);
 const TodoMutationTarget = Schema.Struct({
 	lineNumber: TodoMutationRequest.fields.lineNumber,
 	expectedRaw: TodoMutationRequest.fields.expectedRaw,
@@ -82,14 +76,6 @@ const BulkTodoMutationRequest = Schema.Struct({
 export const bulkSetTodoCompletionRequestSchema = effectValidator(
 	Schema.Struct({ ...BulkTodoMutationRequest.fields, completed: Schema.Boolean })
 );
-/** Displayed cards of one board column in their new order; hidden cards keep their slots. */
-export const reorderTodosOnBoardRequestSchema = effectValidator(
-	Schema.Struct({ ...BulkTodoMutationRequest.fields, column: BoardDestination }).check(
-		Schema.makeFilter((input) =>
-			input.targets.length < 2 ? "Reordering needs at least two Todo items" : undefined
-		)
-	)
-);
 export const bulkDeleteTodosRequestSchema = effectValidator(
 	BulkTodoMutationRequest.check(
 		Schema.makeFilter((input) =>
@@ -101,14 +87,6 @@ export const bulkDeleteTodosRequestSchema = effectValidator(
 				: undefined
 		)
 	)
-);
-export const editTodoRequestSchema = effectValidator(
-	Schema.Struct({
-		...TodoMutationRequest.fields,
-		...todoCreationFields,
-		creationDate: Schema.NullOr(TodoDate),
-		completed: Schema.Boolean,
-	}).check(Schema.makeFilter((input) => todoCreationIssues(input, true)))
 );
 export const reorderTodoRequestSchema = effectValidator(
 	Schema.Struct({
