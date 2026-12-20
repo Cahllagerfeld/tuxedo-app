@@ -108,7 +108,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Effect Todo-item edi
 			});
 			expect(yield* fs.readFileString(fixture.todoPath)).toBe("First\r\nLast");
 			expect(yield* readConfirmation(fixture.session)).toEqual(fixture.confirmed);
-			expect((yield* fs.readDirectory(fixture.directory)).sort()).toEqual([
+			expect((yield* fs.readDirectory(fixture.directory)).toSorted()).toEqual([
 				"todo.txt",
 				"workspaces.json",
 			]);
@@ -226,7 +226,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Effect Todo-item edi
 				confirmed: { todo_file: { items: [{ raw: "First" }, { raw: "External" }] } },
 			});
 			expect(yield* fs.readFileString(fixture.todoPath)).toBe("First\r\nExternal");
-			expect((yield* fs.readDirectory(fixture.directory)).sort()).toEqual([
+			expect((yield* fs.readDirectory(fixture.directory)).toSorted()).toEqual([
 				"todo.txt",
 				"workspaces.json",
 			]);

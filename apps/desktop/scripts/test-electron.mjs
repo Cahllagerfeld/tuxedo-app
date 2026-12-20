@@ -153,7 +153,7 @@ try {
 		"undefined",
 		"undefined",
 	]);
-	assert.deepEqual(await page.evaluate(() => Object.keys(window.desktop).sort()), surface);
+	assert.deepEqual(await page.evaluate(() => Object.keys(window.desktop).toSorted()), surface);
 	await assert.rejects(page.evaluate(() => window.desktop.readSession({ path: "/etc/passwd" })));
 	const untrusted = await application.evaluate(async ({ BrowserWindow, app }) => {
 		const window = new BrowserWindow({

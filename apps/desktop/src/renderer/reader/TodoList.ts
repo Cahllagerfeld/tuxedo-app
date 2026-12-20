@@ -117,10 +117,10 @@ export const TodoList = <M>(
 									.children(
 										list.list(h.ul.class("w-full")).children(
 											list.items.map((index) => {
-												const todo = items[index]!;
+												const todo = items[index];
 												const item = list.item({
 													element: h.li
-														.key(keys[index]!)
+														.key(keys[index])
 														.attrs({ "data-line": `${todo.line_number}`, "data-raw": todo.raw }),
 													index,
 												});
@@ -147,11 +147,11 @@ export const TodoList = <M>(
 												.style({ top: `${editing * ROW_HEIGHT}px`, height: `${EDITOR_HEIGHT}px` })
 												.onMount(
 													ReturnRowFocus({
-														line: items[editing]!.line_number,
-														raw: items[editing]!.raw,
+														line: items[editing].line_number,
+														raw: items[editing].raw,
 													})
 												)
-												.children(InlineEditor(h, editor, items[editing]!.line_number)),
+												.children(InlineEditor(h, editor, items[editing].line_number)),
 										empty
 									)
 							),

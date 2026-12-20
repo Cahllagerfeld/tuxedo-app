@@ -104,7 +104,7 @@ test("failed replacement preserves disk and confirmed data, cleans temporary fil
 	});
 	expect(await readConfirmation(backend)).toEqual(first.confirmed);
 	expect(await readFile(cataloguePath, "utf8")).toBe(before);
-	expect((await readdir(directory)).sort()).toEqual(["todo.txt", "workspaces.json"]);
+	expect((await readdir(directory)).toSorted()).toEqual(["todo.txt", "workspaces.json"]);
 	fail = false;
 	expect(
 		await backend.deleteWorkspace({
@@ -155,7 +155,7 @@ test("failed synchronization preserves the catalogue and closes and cleans the t
 	).toMatchObject({ status: "rejected", message: expect.stringContaining("sync denied") });
 	expect(await readConfirmation(backend)).toEqual(first.confirmed);
 	expect(await readFile(cataloguePath, "utf8")).toBe(before);
-	expect((await readdir(directory)).sort()).toEqual(["todo.txt", "workspaces.json"]);
+	expect((await readdir(directory)).toSorted()).toEqual(["todo.txt", "workspaces.json"]);
 });
 
 test("Todo-item writes and Workspace lifecycle commands share ordering and recover after rejection", async () => {

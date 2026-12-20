@@ -185,7 +185,6 @@ test("debounced signals are suppressed while a resource read holds admission and
 	const created = await backend.createWorkspace({ name: "Work", color: "blue", todoPath: path });
 	if (created.status !== "applied" || created.confirmed.session.status !== "ready")
 		throw Error("setup");
-	const workspaceId = created.confirmed.session.catalogue.active_workspace_id!;
 	await writeFile(path, "External edit");
 	pause = true;
 	const restore = backend.refreshSession({});

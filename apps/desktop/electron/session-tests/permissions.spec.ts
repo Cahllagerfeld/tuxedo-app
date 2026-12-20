@@ -40,6 +40,6 @@ test.each(["edit", "append"])(
 		);
 		expect((await stat(todoPath)).mode & 0o777).toBe(0o664);
 		expect((await stat(cataloguePath)).mode & 0o777).toBe(0o600);
-		expect((await readdir(directory)).sort()).toEqual(["todo.txt", "workspaces.json"]);
+		expect((await readdir(directory)).toSorted()).toEqual(["todo.txt", "workspaces.json"]);
 	}
 );

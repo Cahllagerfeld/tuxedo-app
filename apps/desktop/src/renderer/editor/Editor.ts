@@ -73,7 +73,7 @@ const LineField = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot, label:
 				index: (highlighted + step + suggestions.length) % suggestions.length,
 			});
 		return key === "Tab" && !shift
-			? EditorAction.AcceptedSuggestion({ suggestion: suggestions[highlighted]!.value })
+			? EditorAction.AcceptedSuggestion({ suggestion: suggestions[highlighted].value })
 			: undefined;
 	};
 	return h.textarea
@@ -197,7 +197,7 @@ const TokenAnchor = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot) => {
 const Suggestions = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot) => {
 	const { suggestions, highlighted, send } = editor;
 	if (suggestions.length === 0) return null;
-	const { kind } = suggestions[0]!;
+	const { kind } = suggestions[0];
 	const hintId = kind === "due:" || kind === "t:" ? `${slot.listId}-hint` : undefined;
 	return h.div
 		.key("suggestions")

@@ -27,7 +27,7 @@ const values = (template: string) =>
 
 describe("suggestions", () => {
 	it("matches the prefix case-insensitively, keeping distinct spellings", () => {
-		const sorted = (found: string[]) => [...found].sort();
+		const sorted = (found: string[]) => found.toSorted();
 		expect(sorted(values("call +W|"))).toEqual(["+Work", "+work", "+writing"]);
 		expect(sorted(values("call @|"))).toEqual(["@Phone", "@pc", "@phone"]);
 	});

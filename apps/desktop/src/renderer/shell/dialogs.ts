@@ -170,7 +170,7 @@ const CreationForm = <M>(
 									)
 									.attrs({
 										type: "button",
-										"aria-label": color[0]!.toUpperCase() + color.slice(1),
+										"aria-label": color[0].toUpperCase() + color.slice(1),
 										"aria-pressed": form.color === color ? "true" : "false",
 									})
 									.disabled(disabled)

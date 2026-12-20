@@ -74,7 +74,6 @@ layer(NodeFileSystem.layer)("observation during admitted work", (it) => {
 				const created = yield* session.createWorkspace({ name: "Work", color: "blue", todoPath });
 				if (created.status !== "applied" || created.confirmed.session.status !== "ready")
 					throw Error("setup");
-				const workspaceId = created.confirmed.session.catalogue.active_workspace_id!;
 				pause = true;
 				const operation = yield* session.refreshSession({}).pipe(Effect.forkChild);
 				yield* Deferred.await(reading);

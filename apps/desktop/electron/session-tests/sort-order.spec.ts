@@ -8,7 +8,7 @@ import type { ConfirmedSession } from "@tuxedo/contracts";
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
-	for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+	for (const cleanup of cleanups.splice(0).toReversed()) await cleanup();
 });
 const target = (current: ConfirmedSession) => {
 	if (current.session.status !== "ready") throw Error("Expected Ready");

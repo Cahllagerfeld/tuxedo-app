@@ -34,5 +34,5 @@ function increment(counts: Map<string, number>, value: string) {
 }
 
 function sorted(counts: ReadonlyMap<string, number>) {
-	return [...counts.keys()].sort((left, right) => left.localeCompare(right));
+	return [...counts.keys()].toSorted((left, right) => left.localeCompare(right));
 }

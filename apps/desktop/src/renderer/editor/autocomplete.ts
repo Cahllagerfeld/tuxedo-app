@@ -61,7 +61,7 @@ export function suggestions(
 			if (value.toLowerCase().startsWith(needle)) matches.add(key + value);
 	matches.delete(current);
 	return [...matches]
-		.sort((left, right) => left.localeCompare(right))
+		.toSorted((left, right) => left.localeCompare(right))
 		.slice(0, 8)
 		.map((value) => ({ kind: key, value }));
 }

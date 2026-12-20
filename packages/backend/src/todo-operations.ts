@@ -59,7 +59,7 @@ export function createTodoOperations(state: SessionState) {
 					return replaceTodoLines(
 						contents,
 						[...input.lineNumbers]
-							.sort((a, b) => a - b)
+							.toSorted((a, b) => a - b)
 							.map((lineNumber, index) => ({
 								lineNumber,
 								raw: byLine.get(input.lineNumbers[index])!,

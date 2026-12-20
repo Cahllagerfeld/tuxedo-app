@@ -284,7 +284,7 @@ test("bulk recurring completion reports mixed results, inserts beside each origi
 		completed: true,
 		targets: items
 			.filter((item) => item.description !== "Unselected")
-			.reverse()
+			.toReversed()
 			.map((item) => ({ lineNumber: item.line_number, expectedRaw: item.raw })),
 	});
 	expect(result.status).toBe("applied");

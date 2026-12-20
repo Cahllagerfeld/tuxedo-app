@@ -174,7 +174,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Todo-item Effect mut
 				});
 				expect(yield* readConfirmation(session)).toEqual(before);
 				expect(yield* fs.readFileString(todoPath)).toBe("Last");
-				expect((yield* fs.readDirectory(directory)).sort()).toEqual([
+				expect((yield* fs.readDirectory(directory)).toSorted()).toEqual([
 					"todo.txt",
 					"workspaces.json",
 				]);
@@ -249,7 +249,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Todo-item Effect mut
 				expect(yield* fs.readFile(todoPath)).toEqual(Buffer.from(row.expected));
 				expect((yield* fs.stat(todoPath)).mode & 0o777).toBe(0o664);
 				expect(yield* fs.readFile(cataloguePath)).toEqual(catalogue);
-				expect((yield* fs.readDirectory(directory)).sort()).toEqual([
+				expect((yield* fs.readDirectory(directory)).toSorted()).toEqual([
 					"todo.txt",
 					"workspaces.json",
 				]);
@@ -298,7 +298,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Todo-item Effect mut
 				});
 				expect(yield* fs.readFileString(todoPath)).toBe(row.initial);
 				expect(yield* readConfirmation(session)).toEqual(confirmed);
-				expect((yield* fs.readDirectory(directory)).sort()).toEqual([
+				expect((yield* fs.readDirectory(directory)).toSorted()).toEqual([
 					"todo.txt",
 					"workspaces.json",
 				]);
@@ -406,7 +406,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Todo-item Effect mut
 				expect(accepted.session.todo_file.items.map((item) => item.raw)).toEqual(
 					row.expected.split(/\r?\n/).filter((raw) => raw && raw !== "2026-13-01 Invalid")
 				);
-				expect((yield* fs.readDirectory(directory)).sort()).toEqual([
+				expect((yield* fs.readDirectory(directory)).toSorted()).toEqual([
 					"todo.txt",
 					"workspaces.json",
 				]);

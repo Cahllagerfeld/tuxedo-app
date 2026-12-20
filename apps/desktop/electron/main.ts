@@ -252,7 +252,9 @@ const startup = Effect.gen(function* () {
 			(release) => Effect.sync(release)
 		);
 	yield* Effect.acquireRelease(
-		Effect.sync(() => registerDraftStatus(ipcMain, getWindow, trusted, draftGuard.report)),
+		Effect.sync(() =>
+			registerDraftStatus(ipcMain, getWindow, trusted, (next) => draftGuard.report(next))
+		),
 		(release) => Effect.sync(release)
 	);
 	yield* register("readSession", backend.readSession);
