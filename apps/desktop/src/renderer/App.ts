@@ -10,6 +10,7 @@ import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 import { Desktop, type DesktopError } from "./Desktop";
 import { localDates } from "./localDates";
+import { changeReader, reconcileReader } from "./reader/projection";
 import { searchRef } from "./reader/Reader";
 import {
 	clearTargets,
@@ -245,6 +246,9 @@ const command = (command: SessionCommand) => {
 	}
 };
 
+const itemsOf = (shown: ConfirmedSession | null) =>
+	shown?.session.status === "ready" ? shown.session.todo_file.items : [];
+
 const fileKey = (shown: ConfirmedSession | null) =>
 	shown?.session.status === "ready"
 		? `${shown.session.catalogue.active_workspace_id}\n${shown.session.todo_file.path}`
@@ -255,7 +259,7 @@ function readerFor(previous: AppModel, next: AppModel): ReaderState {
 	if (fileKey(previous.shown) !== fileKey(next.shown)) return initialReader;
 	return previous.shown?.revision === next.shown?.revision
 		? next.reader
-		: clearTargets(next.reader);
+		: reconcileReader(clearTargets(next.reader), itemsOf(next.shown), next.today);
 }
 
 const leftLifecycleUi = (model: AppModel): AppModel => ({
@@ -414,7 +418,7 @@ export const AppNoDeps = AppDef.make({
 			$.evolve({ workspace: (workspace) => updateWorkspace(workspace, action) }),
 		ChangedReader: ($, { action }) =>
 			$.evolve({
-				reader: (reader) => updateReader(reader, action),
+				reader: (reader) => changeReader(reader, action, itemsOf($.model.shown), $.model.today),
 				sidebarSheetOpen: (open) => open && action._tag !== "OpenedViewForm",
 			}),
 		PressedSearchShortcut: ($) => $.run(HtmlCommand.focus(searchRef, () => Component.noop)),

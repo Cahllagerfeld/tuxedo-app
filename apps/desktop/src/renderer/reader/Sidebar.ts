@@ -7,13 +7,7 @@ import { dueLabels } from "#lib/modules/todo/domain/todo-due.ts";
 import { Icon } from "../shell/icon";
 import type { ReaderProjection } from "./projection";
 import type { ReaderOptions } from "./Reader";
-import {
-	ReaderAction,
-	DueFilter,
-	type FacetKind,
-	type FilterSection,
-	type ReaderFilters,
-} from "./state";
+import { ReaderAction, DueFilter, type FacetKind, type FilterSection, sameFilters } from "./state";
 import { iconButton, input, outlineButton, sidebarItem, smallButton } from "./styles";
 
 const statuses = [
@@ -26,14 +20,6 @@ const FACET_PREVIEW = 5;
 
 const matches = (label: string, search: string) =>
 	label.toLocaleLowerCase().includes(search.toLocaleLowerCase());
-
-const sameFilters = (left: ReaderFilters, right: ReaderFilters) =>
-	left.status === right.status &&
-	left.search === right.search &&
-	left.project === right.project &&
-	left.context === right.context &&
-	left.priority === right.priority &&
-	left.due === right.due;
 
 const Count = <M>(h: Html.H<M>, count: number) =>
 	h.span

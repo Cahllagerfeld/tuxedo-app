@@ -93,6 +93,14 @@ export const targetOf = (item: { readonly line_number: number; readonly raw: str
 	raw: item.raw,
 });
 
+export const sameFilters = (left: ReaderFilters, right: ReaderFilters) =>
+	left.status === right.status &&
+	left.search === right.search &&
+	left.project === right.project &&
+	left.context === right.context &&
+	left.priority === right.priority &&
+	left.due === right.due;
+
 export const sameTarget = (left: ItemTarget, right: ItemTarget) =>
 	left.line === right.line && left.raw === right.raw;
 

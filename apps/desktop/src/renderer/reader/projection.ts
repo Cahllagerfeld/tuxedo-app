@@ -8,11 +8,15 @@ import {
 import { summarizeTodoFilterFacets } from "#lib/modules/todo/domain/todo-filter-facets.ts";
 import { isDeferred } from "#lib/modules/todo/domain/todo-threshold.ts";
 import {
+	sameFilters,
 	sameTarget,
 	targetOf,
+	updateReader,
 	type ItemTarget,
+	type ReaderAction,
 	type ReaderFilters,
 	type ReaderState,
+	type ReaderStatus,
 } from "./state";
 
 type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
@@ -56,24 +60,42 @@ const searchText = (item: TodoItem) =>
 		.join(" ")
 		.toLowerCase();
 
-// Mirrors TodoFilterState: selections absent from the facets drop out unless a saved view retains them.
-function effectiveFilters(
+const facetsFor = (items: readonly TodoItem[], status: ReaderStatus) =>
+	summarizeTodoFilterFacets(items, status === "all" ? null : status === "completed");
+
+const invalidDueCount = (items: readonly TodoItem[], today: string) =>
+	items.filter((item) => !item.completed && dueCategory(item.metadata.due, today) === "invalid")
+		.length;
+
+const present = (value: string | null, values: readonly string[]) =>
+	value !== null && values.includes(value) ? value : null;
+
+export function reconcileReader(
 	state: ReaderState,
-	facets: Facets,
-	invalidDueCount: number
-): ReaderFilters {
+	items: readonly TodoItem[],
+	today: string
+): ReaderState {
+	if (state.retainAbsent) return state;
 	const { filters } = state;
-	const priority = filters.status === "completed" ? null : filters.priority;
-	if (state.retainAbsent) return { ...filters, priority };
-	const present = (value: string | null, values: readonly string[]) =>
-		value !== null && values.includes(value) ? value : null;
-	return {
+	const facets = facetsFor(items, filters.status);
+	const next: ReaderFilters = {
 		...filters,
 		project: present(filters.project, facets.projects),
 		context: present(filters.context, facets.contexts),
-		priority: present(priority, facets.priorities),
-		due: filters.due === "invalid" && invalidDueCount === 0 ? null : filters.due,
+		priority: present(filters.priority, facets.priorities),
+		due: filters.due === "invalid" && invalidDueCount(items, today) === 0 ? null : filters.due,
 	};
+	return sameFilters(next, filters) ? state : { ...state, filters: next };
+}
+
+export function changeReader(
+	state: ReaderState,
+	action: ReaderAction,
+	items: readonly TodoItem[],
+	today: string
+): ReaderState {
+	const next = updateReader(state, action);
+	return next.filters.status === state.filters.status ? next : reconcileReader(next, items, today);
 }
 
 function matcher(filters: ReaderFilters, today: string) {
@@ -110,14 +132,8 @@ export function projectReader(
 	const showDeferred = workspace.show_deferred ?? false;
 	const items = session.todo_file.items;
 	const { details } = state;
-	const facets = summarizeTodoFilterFacets(
-		items,
-		state.filters.status === "all" ? null : state.filters.status === "completed"
-	);
-	const invalidDueCount = items.filter(
-		(item) => !item.completed && dueCategory(item.metadata.due, today) === "invalid"
-	).length;
-	const filters = effectiveFilters(state, facets, invalidDueCount);
+	const filters =
+		state.filters.status === "completed" ? { ...state.filters, priority: null } : state.filters;
 	const matching = items.filter(matcher(filters, today));
 	const deferredCount = matching.filter((item) => isDeferred(item, today)).length;
 	const visible = showDeferred ? matching : matching.filter((item) => !isDeferred(item, today));
@@ -138,8 +154,8 @@ export function projectReader(
 			filters.context !== null ||
 			filters.priority !== null ||
 			filters.due !== null,
-		facets,
-		invalidDueCount,
+		facets: facetsFor(items, filters.status),
+		invalidDueCount: invalidDueCount(items, today),
 		deferredCount,
 		selected: state.selecting ? selectedIn(visible, state.selected) : [],
 		details:
