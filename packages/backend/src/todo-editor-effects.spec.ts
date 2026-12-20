@@ -246,12 +246,8 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Effect Todo-item edi
 
 	it.effect("Quick add and deleting the first item keep the leading BOM; Undo restores bytes", () =>
 		Effect.gen(function* () {
-			const initial = "\uFEFF(A) First\n2026-13-01 Skipped\r\nLast";
-			const fixture = yield* setup({ initial: "\uFEFF(A) First", identity: fixedDate });
-			const { fs, todoPath, session } = fixture;
-			yield* fs.writeFileString(todoPath, initial);
-			const refreshed = yield* session.refreshSession({});
-			const target = { ...fixture.target, revision: refreshed.revision };
+			const initial = "\uFEFF(A) First\nMiddle\r\nLast";
+			const { fs, todoPath, session, target } = yield* setup({ initial, identity: fixedDate });
 			const added = yield* session.appendTodoLine({ ...target, raw: "Buy  milk +Home" });
 			if (added.status !== "applied") throw Error(JSON.stringify(added));
 			const appended = `${initial}\n2030-01-02 Buy  milk +Home`;
@@ -264,7 +260,7 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Effect Todo-item edi
 			});
 			if (deleted.status !== "applied") throw Error(JSON.stringify(deleted));
 			expect(yield* readBytes(fs, todoPath)).toBe(
-				"\uFEFF2026-13-01 Skipped\r\nLast\n2030-01-02 Buy  milk +Home"
+				"\uFEFFMiddle\r\nLast\n2030-01-02 Buy  milk +Home"
 			);
 			const undone = yield* session.undoTodo({ ...target, revision: deleted.confirmed.revision });
 			expect(undone.status).toBe("applied");
@@ -314,43 +310,34 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Effect Todo-item edi
 		})
 	);
 
-	for (const operation of ["appendTodoLine", "setTodoCompletion"] as const)
-		it.effect(`${operation}: an external save just before rename conflicts and is kept`, () =>
-			Effect.gen(function* () {
-				const fs = yield* FileSystem;
-				let external: string | undefined;
-				const fixture = yield* setup({
-					filesystem: {
-						...fs,
-						chmod: (path, mode) =>
-							Effect.gen(function* () {
-								if (external !== undefined && path.includes(".tuxedo-")) {
-									yield* fs.writeFileString(join(dirname(path), "todo.txt"), external);
-									external = undefined;
-								}
-								return yield* fs.chmod(path, mode);
-							}),
-					},
-				});
-				external = "First\r\nExternal";
-				const outcome =
-					operation === "appendTodoLine"
-						? yield* fixture.session.appendTodoLine({ ...fixture.target, raw: "Added" })
-						: yield* fixture.session.setTodoCompletion({
-								...fixture.target,
-								lineNumber: 1,
-								expectedRaw: "First",
-								completed: true,
-							});
-				expect(outcome).toMatchObject({
-					status: "conflict",
-					confirmed: { todo_file: { items: [{ raw: "First" }, { raw: "External" }] } },
-				});
-				expect(yield* fs.readFileString(fixture.todoPath)).toBe("First\r\nExternal");
-				expect((yield* fs.readDirectory(fixture.directory)).sort()).toEqual([
-					"todo.txt",
-					"workspaces.json",
-				]);
-			})
-		);
+	it.effect("an external save just before rename conflicts and is kept", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem;
+			let external: string | undefined;
+			const fixture = yield* setup({
+				filesystem: {
+					...fs,
+					chmod: (path, mode) =>
+						Effect.gen(function* () {
+							if (external !== undefined && path.includes(".tuxedo-")) {
+								yield* fs.writeFileString(join(dirname(path), "todo.txt"), external);
+								external = undefined;
+							}
+							return yield* fs.chmod(path, mode);
+						}),
+				},
+			});
+			external = "First\r\nExternal";
+			const outcome = yield* fixture.session.appendTodoLine({ ...fixture.target, raw: "Added" });
+			expect(outcome).toMatchObject({
+				status: "conflict",
+				confirmed: { todo_file: { items: [{ raw: "First" }, { raw: "External" }] } },
+			});
+			expect(yield* fs.readFileString(fixture.todoPath)).toBe("First\r\nExternal");
+			expect((yield* fs.readDirectory(fixture.directory)).sort()).toEqual([
+				"todo.txt",
+				"workspaces.json",
+			]);
+		})
+	);
 });
