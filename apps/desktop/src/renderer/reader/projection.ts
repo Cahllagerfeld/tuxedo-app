@@ -7,7 +7,7 @@ import {
 } from "#lib/modules/todo/domain/todo-file-summary.ts";
 import { summarizeTodoFilterFacets } from "#lib/modules/todo/domain/todo-filter-facets.ts";
 import { isDeferred } from "#lib/modules/todo/domain/todo-threshold.ts";
-import { sameTarget, type ReaderFilters, type ReaderState } from "./state";
+import { sameTarget, type ItemTarget, type ReaderFilters, type ReaderState } from "./state";
 
 type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
 export type Workspace = ReadySession["catalogue"]["workspaces"][number];
@@ -72,6 +72,7 @@ function effectiveFilters(
 
 function matcher(filters: ReaderFilters, today: string) {
 	const terms = filters.search.toLowerCase().split(/\s+/).filter(Boolean);
+	const found = (text: string) => terms.every((term) => text.includes(term));
 	return (item: TodoItem) =>
 		(filters.due === null ||
 			(!item.completed && dueCategory(item.metadata.due, today) === filters.due)) &&
@@ -79,7 +80,15 @@ function matcher(filters: ReaderFilters, today: string) {
 		(filters.project === null || item.projects.includes(filters.project)) &&
 		(filters.context === null || item.contexts.includes(filters.context)) &&
 		(filters.priority === null || item.priority === filters.priority) &&
-		(terms.length === 0 || terms.every((term) => searchText(item).includes(term)));
+		(terms.length === 0 || found(searchText(item)));
+}
+
+const targetKey = (target: ItemTarget) => `${target.line}\0${target.raw}`;
+
+function selectedIn(visible: readonly TodoItem[], selected: readonly ItemTarget[]) {
+	if (selected.length === 0) return [];
+	const keys = new Set(selected.map(targetKey));
+	return visible.filter((item) => keys.has(targetKey({ line: item.line_number, raw: item.raw })));
 }
 
 export function projectReader(
@@ -94,6 +103,7 @@ export function projectReader(
 	const sortOrder: TodoSortOrder = workspace.sort_order ?? "file";
 	const showDeferred = workspace.show_deferred ?? false;
 	const items = session.todo_file.items;
+	const { details } = state;
 	const facets = summarizeTodoFilterFacets(
 		items,
 		state.filters.status === "all" ? null : state.filters.status === "completed"
@@ -106,7 +116,6 @@ export function projectReader(
 	const deferredCount = matching.filter((item) => isDeferred(item, today)).length;
 	const visible = showDeferred ? matching : matching.filter((item) => !isDeferred(item, today));
 	if (sortOrder === "due") visible.sort(byDueDate);
-	const target = (item: TodoItem) => ({ line: item.line_number, raw: item.raw });
 	return {
 		workspace,
 		path: session.todo_file.path,
@@ -126,12 +135,11 @@ export function projectReader(
 		facets,
 		invalidDueCount,
 		deferredCount,
-		selected: state.selecting
-			? visible.filter((item) => state.selected.some((key) => sameTarget(key, target(item))))
-			: [],
+		selected: state.selecting ? selectedIn(visible, state.selected) : [],
 		details:
-			state.details === null
+			details === null
 				? null
-				: (items.find((item) => sameTarget(state.details!, target(item))) ?? null),
+				: (items.find((item) => sameTarget(details, { line: item.line_number, raw: item.raw })) ??
+					null),
 	};
 }

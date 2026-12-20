@@ -296,12 +296,7 @@ const SaveViewDialog = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 			return options.change(
 				ReaderAction.RejectedViewName({ message: "A saved view with this name already exists." })
 			);
-		const { filters } = reader;
-		return options.saveView(name, {
-			...filters,
-			priority: filters.status === "completed" ? null : filters.priority,
-			due: filters.status === "completed" ? null : filters.due,
-		});
+		return options.saveView(name, reader.filters);
 	};
 	return Dialog(h, {
 		props: { open: form !== null },
@@ -337,13 +332,13 @@ const SaveViewDialog = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 									view: (formParts) =>
 										formParts.root(h.form.class("grid gap-4")).children(
 											Field(h, {
-												props: { invalid: form?.error != null },
+												props: { invalid: form !== null && form.error !== null },
 												view: (field) =>
 													field.root(h.div.class("grid gap-1.5")).children(
 														field.label(h.label.class("font-medium")).children("View name"),
 														Input(h, {
 															element: field.control(h.input),
-															props: { value: form?.name ?? "", disabled: !options.canWrite },
+															props: { value: form?.name ?? "" },
 															onUpdate: ({ value }) =>
 																options.change(ReaderAction.UpdatedViewName({ name: value })),
 														})

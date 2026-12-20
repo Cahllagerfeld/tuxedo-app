@@ -1,7 +1,7 @@
 import type { SavedView } from "@tuxedo/contracts";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { Collapsible, Input } from "effect/ui/kit";
+import { Input } from "effect/ui/kit";
 import { Check, ChevronDown, Circle, CircleCheck, List, Plus, Search, Trash2, X } from "lucide";
 import { dueLabels } from "#lib/modules/todo/domain/todo-due.ts";
 import { Icon } from "../shell/icon";
@@ -53,28 +53,18 @@ const Section = <M>(
 	forcedOpen = false
 ) => {
 	const open = forcedOpen || !options.state.collapsed.includes(section);
-	return Collapsible(h, {
-		key: section,
-		props: { open },
-		onEmit: {
-			Toggled: ({ open }) => options.change(ReaderAction.ToggledSection({ section, open })),
-			Settled: () => undefined,
-		},
-		view: (collapsible) =>
-			collapsible
-				.root(h.section.class("flex min-w-0 flex-col p-2").attr("aria-label", label))
-				.children(
-					collapsible
-						.trigger(
-							h.button.class(
-								smallButton,
-								"mb-1 w-full justify-between font-medium text-sidebar-foreground/70"
-							)
-						)
-						.children(label, Icon(h, ChevronDown, open ? "size-3.5" : "size-3.5 -rotate-90")),
-					collapsible.panel(h.div.class("min-w-0"))?.children(children())
-				),
-	});
+	return h.section
+		.key(section)
+		.class("flex min-w-0 flex-col p-2")
+		.attr("aria-label", label)
+		.children(
+			h.button
+				.class(smallButton, "mb-1 w-full justify-between font-medium text-sidebar-foreground/70")
+				.attrs({ type: "button", "aria-expanded": `${open}` })
+				.on("click", options.change(ReaderAction.ToggledSection({ section, open: !open })))
+				.children(label, Icon(h, ChevronDown, open ? "size-3.5" : "size-3.5 -rotate-90")),
+			open && h.div.class("min-w-0").children(children())
+		);
 };
 
 const Overview = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) =>
@@ -265,6 +255,7 @@ const FacetSection = <M>(
 								.attrs({
 									type: "button",
 									title: `${prefix}${value}`,
+									"aria-label": `${prefix}${value}`,
 									"aria-pressed": `${selected === value}`,
 								})
 								.on("click", toggle(value))
