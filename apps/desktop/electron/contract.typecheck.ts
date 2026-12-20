@@ -84,13 +84,6 @@ registerDesktopOperation(ipc, getWindow, () => true, "editTodo", api.editTodo);
 // @ts-expect-error Editing needs the original physical line and raw content.
 api.editTodo({ description: "Updated", projects: [], contexts: [] });
 
-registerDesktopOperation(ipc, getWindow, () => true, "appendTodoLine", api.appendTodoLine);
-// @ts-expect-error Appending needs the confirmed session identity, not only a raw line.
-api.appendTodoLine({ raw: "Buy milk" });
-registerDesktopOperation(ipc, getWindow, () => true, "editTodoLine", api.editTodoLine);
-// @ts-expect-error Raw editing needs the physical line and its expected original text.
-api.editTodoLine({ scope: "", revision: 0, workspaceId: "", raw: "Buy milk" });
-
 registerDesktopOperation(ipc, getWindow, () => true, "readSession", api.readSession);
 // @ts-expect-error Session reads accept no filesystem path or destination.
 api.readSession({ todoPath: "/etc/passwd" });

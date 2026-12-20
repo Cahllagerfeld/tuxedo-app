@@ -23,7 +23,7 @@ export function newTodoLine(raw: string, today: Date): string {
 	return `${raw.slice(0, at)}${localTodoDate(today)} ${raw.slice(at)}`;
 }
 
-// Completion follows the Space rules. Editing completed history never generates a successor.
+// Editing completed history never generates a successor.
 export function replaceRawTodoLine(
 	contents: string,
 	item: TodoItem,

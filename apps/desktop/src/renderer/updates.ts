@@ -68,7 +68,6 @@ export const proceed = (intent: GuardedIntent) =>
 		Remove: ({ workspaceId }) => changeWorkspace(WorkspaceAction.RequestedRemoval({ workspaceId })),
 	});
 
-// Never drop or move unsaved text: ask first, and hold everything while a save is pending.
 export const guarded = (intent: GuardedIntent) =>
 	AppDef.update(($) => {
 		switch (draftStatus($.model.draft)) {

@@ -11,7 +11,6 @@ const priorityTokens = (raw: string) =>
 		(match) => match[1]
 	);
 
-// Consumes the completion marker and Completion date exactly as the parser does.
 export function openText(item: TodoItem): string {
 	const rest = item.raw.replace(/^x /, "");
 	return item.completion_date

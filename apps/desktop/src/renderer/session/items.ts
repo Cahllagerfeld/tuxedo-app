@@ -54,7 +54,6 @@ export function requestedBulkCompletion(
 	});
 }
 
-/** `order` lists displayed items in their new order; they swap among their own positions. */
 export function requestedReorder(
 	state: SessionState,
 	identity: Identity | null,

@@ -58,7 +58,6 @@ const changed = (draft: Draft) =>
 
 const saving = (draft: Draft | null) => draft !== null && draft.submitted !== null;
 
-/** An attached inline edit owns its revision, so every other Todo-file write would strand it. */
 export const editing = (draft: Draft | null): draft is Draft & { readonly target: ItemTarget } =>
 	draft !== null && draft.target !== null && !draft.detached;
 
@@ -87,7 +86,6 @@ export const canSubmit = (state: EditorModel) =>
 const detach = (draft: Draft, error: string): Draft | null =>
 	changed(draft) ? { ...draft, detached: true, submitted: null, error } : null;
 
-/** Quick add follows its own file; an inline edit never moves to a new revision. */
 export function reconcileDraft(draft: Draft | null, shown: ConfirmedSession | null): Draft | null {
 	if (draft === null || draft.detached || draft.submitted !== null) return draft;
 	const source = sourceOf(shown);
@@ -107,7 +105,6 @@ function hiddenNotice(model: EditorModel): string | null {
 		: `Added to ${reader.fileName}. The current filters hide it.`;
 }
 
-/** Runs after the session settled operation `id`; a missing reply means the outcome is unknown. */
 export function settleDraft<S extends EditorModel>(
 	model: S,
 	id: number,

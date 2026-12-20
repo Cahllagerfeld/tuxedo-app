@@ -281,7 +281,6 @@ export const AppNoDeps = AppDef.make({
 			...(list && !model.sidebarSheetOpen
 				? [
 						...(identity === null ? [] : shortcut("z", AppMessage.RequestedUndo({ identity }))),
-						// Focus moves between fields without touching drafts; Undo stays with text editing.
 						...shortcut("f", AppMessage.PressedSearchShortcut(), { whileTyping: true }),
 						...shortcut("n", AppMessage.PressedQuickAdd(), { whileTyping: true }),
 						...shortcut("p", workspaceAction(WorkspaceAction.OpenedMenu({ place: "header" }))),

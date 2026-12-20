@@ -35,7 +35,6 @@ const unchangedOnDisk = (path: string, expected: string) =>
 			return yield* new TodoFileChanged();
 	});
 
-// A leading BOM is file metadata, so transforms only see the body.
 const transformBody = (contents: string, transform: (body: string) => TodoTransformResult) =>
 	attempt(() => {
 		const { bom, body } = splitByteOrderMark(contents);

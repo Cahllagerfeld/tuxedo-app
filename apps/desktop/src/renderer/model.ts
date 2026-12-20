@@ -41,7 +41,6 @@ const Identity = Schema.Struct({
 });
 export const ViewsKey = Schema.Struct({ workspaceId: Schema.String, request: Schema.Number });
 
-/** A navigation held back until the user returns to or discards unsaved text. */
 export const GuardedIntent = UiSchema.TaggedEnum({
 	Home: {},
 	Switch: { workspaceId: Schema.String },
