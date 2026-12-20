@@ -18,30 +18,50 @@ const item = (projects: string[], contexts: string[]): TodoItem => ({
 
 const items = [item(["Work", "home"], ["phone"]), item(["work", "writing"], ["Phone", "pc"])];
 
+const today = "2026-12-20";
+
 const at = (template: string) => [template.replace("|", ""), template.indexOf("|")] as const;
+
+const values = (template: string) =>
+	suggestions(items, today, ...at(template)).map(({ value }) => value);
 
 describe("suggestions", () => {
 	it("matches the prefix case-insensitively, keeping distinct spellings", () => {
-		const sorted = (values: string[]) => [...values].sort();
-		expect(sorted(suggestions(items, ...at("call +W|")))).toEqual(["+Work", "+work", "+writing"]);
-		expect(sorted(suggestions(items, ...at("call @|")))).toEqual(["@Phone", "@pc", "@phone"]);
+		const sorted = (found: string[]) => [...found].sort();
+		expect(sorted(values("call +W|"))).toEqual(["+Work", "+work", "+writing"]);
+		expect(sorted(values("call @|"))).toEqual(["@Phone", "@pc", "@phone"]);
 	});
 
 	it("matches up to a mid-line caret and omits the exact current token", () => {
-		expect(suggestions(items, ...at("call +wo|rk today"))).toEqual(["+Work"]);
+		expect(values("call +wo|rk today")).toEqual(["+Work"]);
 	});
 
 	it("ignores embedded sigils", () => {
-		expect(suggestions(items, ...at("mail a@p|"))).toEqual([]);
-		expect(suggestions(items, ...at("2+w|"))).toEqual([]);
+		expect(values("mail a@p|")).toEqual([]);
+		expect(values("2+w|")).toEqual([]);
+	});
+
+	it("offers labelled ISO dates for a standalone lowercase due: or t: key, omitting the exact token", () => {
+		expect(suggestions(items, today, ...at("pay due:tom|"))).toEqual([
+			{ kind: "due:", value: "due:2026-12-21", label: "Tomorrow", date: "2026-12-21" },
+		]);
+		expect(values("pay t:3D| +Bills")).toEqual(["t:2026-12-23"]);
+		expect(values("pay due:2026-12-20|1")).toEqual(["due:2026-12-20"]);
+		expect(values("pay due:2026-12-21|")).toEqual([]);
+		for (const ignored of ["pay Due:|", "pay xdue:|", "pay du|e:", "pay at:|"])
+			expect(values(ignored)).toEqual([]);
 	});
 });
 
 describe("applySuggestion", () => {
-	it("replaces the whole token, preserving surrounding text and spacing", () => {
-		expect(applySuggestion(...at("call  +wo|rk\ttoday"), "+Work")).toEqual({
-			text: "call  +Work\ttoday",
-			caret: 11,
+	it("replaces only the date token with a same-key value, preserving spacing and caret", () => {
+		expect(applySuggestion(...at("pay\t due:to|m  +Bills"), "due:2026-12-21")).toEqual({
+			text: "pay\t due:2026-12-21  +Bills",
+			caret: 19,
+		});
+		expect(applySuggestion(...at("pay t:|"), "due:2026-12-21")).toEqual({
+			text: "pay t:",
+			caret: 6,
 		});
 	});
 });

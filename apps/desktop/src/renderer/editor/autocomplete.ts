@@ -1,25 +1,69 @@
 import type { TodoItem } from "@tuxedo/contracts/todo";
+import { dateSuggestions } from "./dateSuggestions";
 
-/** The whitespace-delimited `+`/`@` token around the caret, when the caret follows its sigil. */
+type Key = "+" | "@" | "due:" | "t:";
+
+/** A completion for the token at the caret. `value` replaces the token; date suggestions also carry a friendly label and their ISO date. */
+export type Suggestion =
+	| {
+			readonly kind: "+" | "@";
+			readonly value: string;
+			readonly label?: undefined;
+			readonly date?: undefined;
+	  }
+	| {
+			readonly kind: "due:" | "t:";
+			readonly value: string;
+			readonly label: string;
+			readonly date: string;
+	  };
+
+const keyOf = (token: string): Key | null =>
+	token.startsWith("due:")
+		? "due:"
+		: token.startsWith("t:")
+			? "t:"
+			: token[0] === "+" || token[0] === "@"
+				? token[0]
+				: null;
+
+/** The whitespace-delimited token around the caret, when the caret follows its `+`/`@` sigil or `due:`/`t:` key. */
 function tokenAt(text: string, caret: number) {
 	if (!Number.isInteger(caret) || caret < 0 || caret > text.length) return null;
 	const start = text.slice(0, caret).search(/[^\p{White_Space}]*$/u);
 	const end = caret + text.slice(caret).search(/\p{White_Space}|$/u);
-	const sigil = text[start];
-	if (start === caret || (sigil !== "+" && sigil !== "@")) return null;
-	return { start, end, sigil, prefix: text.slice(start + 1, caret) };
+	const key = keyOf(text.slice(start, end));
+	if (key === null || caret < start + key.length || start === caret) return null;
+	return { start, end, key, prefix: text.slice(start + key.length, caret) };
 }
 
-export function suggestions(items: readonly TodoItem[], text: string, caret: number): string[] {
+/** Where the completed token starts, for aligning its suggestions. */
+export const tokenStart = (text: string, caret: number) => tokenAt(text, caret)?.start ?? null;
+
+export function suggestions(
+	items: readonly TodoItem[],
+	today: string,
+	text: string,
+	caret: number
+): Suggestion[] {
 	const token = tokenAt(text, caret);
 	if (!token) return [];
+	const current = text.slice(token.start, token.end);
+	const { key } = token;
+	if (key === "due:" || key === "t:")
+		return dateSuggestions(today, token.prefix)
+			.map(({ label, date }) => ({ kind: key, value: key + date, label, date }))
+			.filter(({ value }) => value !== current);
 	const needle = token.prefix.toLowerCase();
 	const matches = new Set<string>();
 	for (const item of items)
-		for (const value of token.sigil === "+" ? item.projects : item.contexts)
-			if (value.toLowerCase().startsWith(needle)) matches.add(token.sigil + value);
-	matches.delete(text.slice(token.start, token.end));
-	return [...matches].sort((left, right) => left.localeCompare(right)).slice(0, 8);
+		for (const value of key === "+" ? item.projects : item.contexts)
+			if (value.toLowerCase().startsWith(needle)) matches.add(key + value);
+	matches.delete(current);
+	return [...matches]
+		.sort((left, right) => left.localeCompare(right))
+		.slice(0, 8)
+		.map((value) => ({ kind: key, value }));
 }
 
 export function applySuggestion(
@@ -28,7 +72,7 @@ export function applySuggestion(
 	suggestion: string
 ): { text: string; caret: number } {
 	const token = tokenAt(text, caret);
-	if (!token || suggestion[0] !== token.sigil) return { text, caret };
+	if (!token || keyOf(suggestion) !== token.key) return { text, caret };
 	return {
 		text: text.slice(0, token.start) + suggestion + text.slice(token.end),
 		caret: token.start + suggestion.length,
