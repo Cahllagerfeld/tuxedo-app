@@ -1,7 +1,16 @@
 import type { ConfirmedSession, ConfirmedTodo, DesktopAPI } from "@tuxedo/contracts";
 
+export type LoaderDesktopInput = Omit<
+	DesktopAPI,
+	"readWorkspace" | "appendTodoLine" | "editTodoLine"
+>;
+
 // UI adapters model persisted backend state; only subsequent loader reads display it.
-export function loaderDesktop(api: Omit<DesktopAPI, "readWorkspace">): DesktopAPI {
+export function loaderDesktop(api: LoaderDesktopInput): DesktopAPI {
+	const rawLineUnsupported = async () => ({
+		status: "rejected" as const,
+		message: "Raw-line operations are not part of the SvelteKit renderer.",
+	});
 	let current: ConfirmedSession | undefined;
 	const views = new Map<string, Awaited<ReturnType<DesktopAPI["readSavedViews"]>>>();
 	const accept = (incoming: ConfirmedSession) => {
@@ -87,6 +96,8 @@ export function loaderDesktop(api: Omit<DesktopAPI, "readWorkspace">): DesktopAP
 		moveTodoOnBoard: (request) => remember(api.moveTodoOnBoard(request)),
 		reorderTodosOnBoard: (request) => remember(api.reorderTodosOnBoard(request)),
 		createTodo: (request) => remember(api.createTodo(request)),
+		appendTodoLine: rawLineUnsupported,
+		editTodoLine: rawLineUnsupported,
 	};
 	return desktop;
 }

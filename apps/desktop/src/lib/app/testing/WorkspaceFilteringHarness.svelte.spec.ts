@@ -3,7 +3,10 @@ import { beforeEach, expect, test } from "vitest";
 import { render } from "vitest-browser-svelte";
 import type { ConfirmedSession, DesktopAPI, TodoFile } from "@tuxedo/contracts";
 import Harness from "./WorkspaceFilteringHarness.svelte";
-import { loaderDesktop } from "#lib/modules/workspace/state/testing/loader-desktop.js";
+import {
+	loaderDesktop,
+	type LoaderDesktopInput,
+} from "#lib/modules/workspace/state/testing/loader-desktop.js";
 import "#lib/../routes/layout.css";
 
 // A narrow viewport lets the Todo reader cover toolbar clicks until they time out.
@@ -180,7 +183,7 @@ const secondWorkspaceSession: ConfirmedSession = {
 
 function adapter(overrides: Partial<DesktopAPI> = {}): DesktopAPI {
 	let current = initial;
-	const desktop: Omit<DesktopAPI, "readWorkspace"> = {
+	const desktop: LoaderDesktopInput = {
 		readSavedViews: async () => ({ status: "applied", workspaceId, views: [] }),
 		saveView: async () => ({ status: "rejected", message: "unused" }),
 		deleteView: async () => ({ status: "rejected", message: "unused" }),
