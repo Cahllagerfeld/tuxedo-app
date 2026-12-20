@@ -2,7 +2,25 @@
 
 This is the plan that moved the desktop app from SvelteKit to Effect UI. [ADR 0009](adr/0009-build-the-desktop-renderer-with-effect-ui.md) describes the runtime and data flow. The [Rust PR](https://github.com/Cahllagerfeld/tuxedo-app/pull/266) informed the keyboard and editing experience.
 
-**Status** — Phases 1 to 4 are complete. Phase 5 made Effect UI the only renderer and removed SvelteKit, Kanban, the form, board and Workspace-read commands, the clipboard operation and temporary build selection. Its benchmarks, accessibility review, clean-install launch and rollback check belong in the delivery PR. The [README](../README.md) describes the current app. The sections below keep the original plan text.
+**All five phases are complete.** Effect UI is the only renderer. The cutover removed SvelteKit, Kanban, the structured editor, their retired desktop commands and the temporary build selector. The [README](../README.md) describes the current app.
+
+## Cutover verification
+
+A clean frozen install built a macOS app that launched from a copy outside the checkout without a dev server. The previous SvelteKit package reopened the same version-1 catalogue, saved views and edited Todo file without rewriting them. Packaged checks covered keyboard navigation, focus after editing and external changes, accessible names, reduced motion and wide light and narrow dark layouts.
+
+On the same Apple silicon Mac, each package opened a 10,000-item file three times with a fresh profile. Times and working sets below are medians. Startup ended when the first row appeared. Search narrowed the List to one match. Both interaction measurements included two animation frames after the result changed.
+
+| Measurement      | SvelteKit | Effect UI |
+| ---------------- | --------: | --------: |
+| Startup          |    805 ms |    743 ms |
+| Idle working set |   541 MiB |   541 MiB |
+| Search           |     44 ms |     44 ms |
+| Clear search     |     68 ms |     50 ms |
+| App size on disk | 254.0 MiB | 253.4 MiB |
+
+Startup varied from 712 to 842 ms for SvelteKit and 534 to 2,558 ms for Effect UI. Three launches are too few to establish a speedup. The working set sums Electron process measurements two seconds after rendering and can count shared memory more than once.
+
+The original plan follows.
 
 ## What changes on screen
 
