@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import type { SavedView, SavedViewFilterValues, TodoSortOrder } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 import { UiSchema } from "effect/ui";
+import type { EditorOptions } from "../editor/state";
 
 export const ReaderStatus = Schema.Literals(["all", "open", "completed"]);
 export type ReaderStatus = typeof ReaderStatus.Type;
@@ -34,6 +35,9 @@ export type FacetKind = typeof FacetKind.Type;
 export const ItemTarget = Schema.Struct({ line: Schema.Number, raw: Schema.String });
 export type ItemTarget = typeof ItemTarget.Type;
 
+export const DeleteRequest = Schema.Union([ItemTarget, Schema.Literal("selection")]);
+export type DeleteRequest = typeof DeleteRequest.Type;
+
 const ClearableFilter = Schema.Literals(["search", "due", "project", "context", "priority"]);
 
 export const ReaderState = Schema.Struct({
@@ -48,6 +52,7 @@ export const ReaderState = Schema.Struct({
 	selecting: Schema.Boolean,
 	selected: Schema.Array(ItemTarget),
 	details: Schema.NullOr(ItemTarget),
+	deleting: Schema.NullOr(DeleteRequest),
 });
 export type ReaderState = typeof ReaderState.Type;
 
@@ -75,6 +80,8 @@ export const ReaderAction = UiSchema.TaggedEnum({
 	ClearedSelection: {},
 	OpenedDetails: { target: ItemTarget },
 	ClosedDetails: {},
+	RequestedDelete: { request: DeleteRequest },
+	ClosedDelete: {},
 });
 export type ReaderAction = typeof ReaderAction.Type;
 
@@ -94,6 +101,7 @@ export type ReaderOptions<M> = {
 	readonly saveView: (name: string, filters: SavedViewFilterValues) => M;
 	readonly deleteView: (viewId: string) => M;
 	readonly dismissSidebarSheet: M;
+	readonly editor: EditorOptions<M>;
 };
 
 export const initialReader: ReaderState = {
@@ -106,6 +114,7 @@ export const initialReader: ReaderState = {
 	selecting: false,
 	selected: [],
 	details: null,
+	deleting: null,
 };
 
 export const targetOf = (item: { readonly line_number: number; readonly raw: string }) => ({
@@ -195,10 +204,12 @@ export const updateReader = (state: ReaderState, action: ReaderAction): ReaderSt
 		ClearedSelection: () => ({ ...state, selected: [] }),
 		OpenedDetails: ({ target }) => ({ ...state, details: target }),
 		ClosedDetails: () => ({ ...state, details: null }),
+		RequestedDelete: ({ request }) => ({ ...state, deleting: request }),
+		ClosedDelete: () => ({ ...state, deleting: null }),
 	});
 };
 
 export const clearTargets = (state: ReaderState): ReaderState =>
-	state.selected.length === 0 && state.details === null
+	state.selected.length === 0 && state.details === null && state.deleting === null
 		? state
-		: { ...state, selected: [], details: null };
+		: { ...state, selected: [], details: null, deleting: null };

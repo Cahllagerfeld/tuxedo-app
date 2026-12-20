@@ -5,6 +5,7 @@ import { dueCategory, validDueDate } from "#lib/modules/todo/domain/todo-due.ts"
 import { recurrenceLabel } from "#lib/modules/todo/domain/todo-recurrence.ts";
 import { isDeferred, showFromDate } from "#lib/modules/todo/domain/todo-threshold.ts";
 import { Icon } from "../shell/icon";
+import { RowMenu, type RowCommand } from "./RowMenu";
 import { iconButton } from "./styles";
 
 const priorityClass: Record<string, string> = {
@@ -121,8 +122,30 @@ const RowDate = <M>(h: Html.H<M>, todo: TodoItem, today: string) => {
 
 const ignore = () => undefined;
 
+export type RowCommands<M> = {
+	readonly toggle: M | null;
+	readonly edit: M | null;
+	readonly remove: M | null;
+	readonly moveUp: M | null;
+	readonly moveDown: M | null;
+};
+
+const rowShortcuts = <M>(commands: RowCommands<M>) =>
+	HtmlKeyboard.shortcuts(
+		[
+			commands.toggle && { key: " ", message: commands.toggle },
+			commands.edit && { key: "Enter", message: commands.edit },
+			commands.edit && { key: "e", message: commands.edit },
+			commands.edit && { key: "E", message: commands.edit },
+			commands.remove && { key: "Delete", message: commands.remove },
+			commands.remove && { key: "Backspace", message: commands.remove },
+			commands.moveUp && { key: "ArrowUp", alt: true, message: commands.moveUp },
+			commands.moveDown && { key: "ArrowDown", alt: true, message: commands.moveDown },
+		].filter((row) => row !== null)
+	);
+
 // Space's keyup could activate another row after a refresh moves focus, so keydown toggles.
-const Completion = <M>(h: Html.H<M>, todo: TodoItem, toggle: M | null) =>
+const Completion = <M>(h: Html.H<M>, todo: TodoItem, commands: RowCommands<M>) =>
 	h.label
 		.class(
 			"relative -m-1 flex size-6 shrink-0 items-center justify-center transition-opacity has-aria-disabled:opacity-60 has-aria-disabled:delay-150"
@@ -135,15 +158,12 @@ const Completion = <M>(h: Html.H<M>, todo: TodoItem, toggle: M | null) =>
 				.attrs({
 					type: "checkbox",
 					"aria-label": todo.description,
-					"aria-disabled": `${toggle === null}`,
+					"aria-disabled": `${commands.toggle === null}`,
+					"aria-keyshortcuts": "Space Enter E Delete Alt+ArrowUp Alt+ArrowDown",
 				})
 				.checked(todo.completed)
-				.on("click", () => toggle ?? undefined, { preventDefault: "always" })
-				.on(
-					"keydown",
-					HtmlKeyboard.shortcuts(toggle === null ? [] : [{ key: " ", message: toggle }]),
-					{ preventDefault: true }
-				)
+				.on("click", () => commands.toggle ?? undefined, { preventDefault: "always" })
+				.on("keydown", rowShortcuts(commands), { preventDefault: true })
 				.on("keyup", ignore, { preventDefault: "always" }),
 			todo.completed &&
 				Icon(h, Check, "pointer-events-none absolute size-3 text-primary-foreground")
@@ -161,12 +181,21 @@ const Selection = <M>(h: Html.H<M>, todo: TodoItem, selected: boolean, toggle: M
 		selected && Icon(h, Check, "pointer-events-none absolute size-3 text-primary-foreground")
 	);
 
-export type RowActions<M> = {
-	readonly toggle: M | null;
+export type RowActions<M> = RowCommands<M> & {
 	readonly details: M;
 	readonly detailsOpen: boolean;
 	readonly selection: { readonly selected: boolean; readonly toggle: M } | null;
 };
+
+const commandMessage = <M>(actions: RowCommands<M>, command: RowCommand) =>
+	({ edit: actions.edit, up: actions.moveUp, down: actions.moveDown, delete: actions.remove })[
+		command
+	] ?? undefined;
+
+const enabledCommands = (actions: RowCommands<unknown>) =>
+	(["edit", "up", "down", "delete"] as const).filter(
+		(command) => commandMessage(actions, command) !== undefined
+	);
 
 export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, actions: RowActions<M>) => {
 	const recurrence = recurrenceLabel(todo.metadata.rec);
@@ -177,7 +206,7 @@ export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, actions:
 		)
 		.children(
 			actions.selection === null
-				? Completion(h, todo, actions.toggle)
+				? Completion(h, todo, actions)
 				: Selection(h, todo, actions.selection.selected, actions.selection.toggle),
 			h.span
 				.class(
@@ -189,6 +218,7 @@ export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, actions:
 				.children(todo.priority ? `(${todo.priority})` : "—"),
 			h.p
 				.class("min-w-16 flex-1 truncate text-sm", todo.completed && "line-through")
+				.on("dblclick", () => actions.edit ?? undefined)
 				.children(
 					todo.completed && h.span.class("sr-only").children("Completed: "),
 					todo.description
@@ -204,6 +234,11 @@ export const TodoRow = <M>(h: Html.H<M>, todo: TodoItem, today: string, actions:
 					),
 			todo.metadata.t !== undefined && ShowFrom(h, todo, today),
 			RowDate(h, todo, today),
+			actions.selection === null &&
+				RowMenu(h, {
+					props: { label: todo.description, enabled: enabledCommands(actions) },
+					onEmit: { Chose: ({ command }) => commandMessage(actions, command) },
+				}),
 			actions.selection === null &&
 				h.button
 					.class(

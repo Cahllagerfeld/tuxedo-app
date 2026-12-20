@@ -7,8 +7,8 @@ import { ArrowDownUp, Check, Clock, ListChecks, Search, X } from "lucide";
 import { dueLabels } from "#lib/modules/todo/domain/todo-due.ts";
 import { Icon } from "../shell/icon";
 import type { ReaderProjection } from "./projection";
-import { ReaderAction, targetOf, type ReaderOptions } from "./state";
-import { chip, iconButton, input, outlineButton, pressed, smallButton } from "./styles";
+import { ReaderAction, type ReaderOptions } from "./state";
+import { chip, iconButton, input, pressed, smallButton } from "./styles";
 
 export const searchRef = Html.ref("TodoSearch", "input");
 
@@ -163,37 +163,16 @@ export const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 			h.div.class("ml-auto flex min-w-0 items-center justify-end gap-1").children(
 				SearchField(h, reader, options),
 				selecting
-					? [
-							h.button
-								.key("select-all")
-								.class(outlineButton)
-								.attr("type", "button")
-								.disabled(count === 0)
-								.on(
-									"click",
-									options.change(
-										ReaderAction.SelectedAll({ targets: reader.visible.map(targetOf) })
-									)
-								)
-								.children("Select all"),
-							h.button
-								.key("clear-selection")
-								.class(outlineButton)
-								.attr("type", "button")
-								.disabled(reader.selected.length === 0)
-								.on("click", options.change(ReaderAction.ClearedSelection()))
-								.children("Clear"),
-							h.button
-								.key("stop-selecting")
-								.class(iconButton)
-								.attrs({
-									type: "button",
-									"aria-label": "Exit selection mode",
-									title: "Exit selection mode (Esc)",
-								})
-								.on("click", options.change(ReaderAction.StoppedSelecting()))
-								.children(Icon(h, X)),
-						]
+					? h.button
+							.key("stop-selecting")
+							.class(iconButton)
+							.attrs({
+								type: "button",
+								"aria-label": "Exit selection mode",
+								title: "Exit selection mode (Esc)",
+							})
+							.on("click", options.change(ReaderAction.StoppedSelecting()))
+							.children(Icon(h, X))
 					: h.button
 							.key("start-selecting")
 							.class(iconButton)

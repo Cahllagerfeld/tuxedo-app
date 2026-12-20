@@ -3,11 +3,15 @@ import type { Html } from "effect/ui/html";
 import { VirtualList } from "effect/ui/kit";
 import { FileText } from "lucide";
 import { isDeferred } from "#lib/modules/todo/domain/todo-threshold.ts";
+import { InlineEditor } from "../editor/Editor";
+import type { EditorOptions } from "../editor/state";
 import { Icon } from "../shell/icon";
 import type { ReaderProjection } from "./projection";
+import { RowNavigation } from "./rowNavigation";
 import { TodoRow, type RowActions } from "./TodoRow";
 
 const ROW_HEIGHT = 40;
+const EDITOR_HEIGHT = 64;
 
 const Empty = <M>(h: Html.H<M>, title: string, description: string) =>
 	h.section
@@ -61,7 +65,9 @@ export const TodoList = <M>(
 	h: Html.H<M>,
 	reader: ReaderProjection,
 	today: string,
-	actions: (item: TodoItem) => RowActions<M>
+	actions: (item: TodoItem, index: number) => RowActions<M>,
+	editor: EditorOptions<M>,
+	editing: number
 ) => {
 	const items = reader.visible;
 	const empty = items.length === 0 && emptyState(h, reader);
@@ -74,6 +80,12 @@ export const TodoList = <M>(
 			measure: false,
 			initialCount: 40,
 			dataset,
+			...(editing < 0
+				? {}
+				: {
+						sizes: items.map((_, index) => (index === editing ? EDITOR_HEIGHT : ROW_HEIGHT)),
+						sticky: [editing],
+					}),
 		},
 		view: (list) =>
 			list
@@ -84,15 +96,20 @@ export const TodoList = <M>(
 							"min-h-0 min-w-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
 							empty && "flex flex-col"
 						)
+						.onMount(RowNavigation({}))
 				)
 				.attr("aria-label", "Todo items")
 				.children(
 					list.list(h.ul.class("w-full")).children(
 						list.items.map((index) => {
 							const todo = items[index]!;
-							const row = actions(todo);
-							return list
-								.item({ element: h.li.key(keys[index]!), index })
+							const item = list.item({ element: h.li.key(keys[index]!), index });
+							if (index === editing)
+								return item
+									.class("flex w-full border-b border-border/50 bg-muted/40")
+									.children(InlineEditor(h, editor, todo.line_number));
+							const row = actions(todo, index);
+							return item
 								.class(
 									"flex w-full items-center border-b border-border/50 transition-colors hover:bg-muted/50 has-[:focus-visible]:bg-muted/50",
 									isDeferred(todo, today) &&
