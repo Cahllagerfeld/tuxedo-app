@@ -1,14 +1,9 @@
 {
+	"extends": "../../tsconfig.base.json",
 	"compilerOptions": {
 		"target": "ES2024",
-		"module": "ESNext",
-		"moduleResolution": "Bundler",
 		"lib": ["ES2024"],
-		"types": ["node"],
-		"strict": true,
-		"noEmit": true,
-		"skipLibCheck": true,
-		"isolatedModules": true
+		"types": ["node"]
 	},
 	"files": ["vite.config.ts", "vitest.backend.config.ts"]
 }
