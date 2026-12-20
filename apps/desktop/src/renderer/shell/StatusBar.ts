@@ -1,7 +1,6 @@
 import type { Html } from "effect/ui/html";
-import { LoaderCircle } from "lucide";
 import type { ReaderProjection } from "../reader/projection";
-import { Icon } from "./icon";
+import { Activity } from "./ui";
 
 export const StatusBar = <M>(h: Html.H<M>, reader: ReaderProjection, activity: string | null) => {
 	const { counts } = reader.summary;
@@ -29,9 +28,6 @@ export const StatusBar = <M>(h: Html.H<M>, reader: ReaderProjection, activity: s
 						h.span.key(`part-${index}`).children(part),
 					])
 				),
-			h.span
-				.class("flex shrink-0 items-center gap-2 whitespace-nowrap")
-				.attr("role", "status")
-				.children(activity !== null && [Icon(h, LoaderCircle, "size-3 animate-spin"), activity])
+			Activity(h, activity)
 		);
 };

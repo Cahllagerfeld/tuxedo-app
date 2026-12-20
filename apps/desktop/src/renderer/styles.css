@@ -9,6 +9,7 @@
 :root {
 	color-scheme: light;
 	--window-toolbar-height: 2.5rem;
+	--list-header-height: 4rem;
 	--sidebar-width: 16rem;
 	--window-background: oklch(0.949119 0 0);
 	--background: oklch(1 0 0);

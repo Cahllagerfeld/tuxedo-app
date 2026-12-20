@@ -1,16 +1,27 @@
-import type { ConfirmedSession } from "@tuxedo/contracts";
+import { Effect, Schema } from "effect";
+import type { Catalogue, ConfirmedSession } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
+import { Mount } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { Button } from "effect/ui/kit";
-import { PanelLeft, Undo2, X } from "lucide";
-import { projectReader, type ReaderProjection } from "../reader/projection";
-import { TodoList } from "../reader/TodoList";
+import { Button, Dismissal } from "effect/ui/kit";
+import { ChevronDown, House, PanelLeft, Undo2, X } from "lucide";
+import { projectReader } from "../reader/projection";
+import { ReaderContent, type ReaderOptions } from "../reader/Reader";
+import { CreationDialog, RemovalDialog } from "./dialogs";
 import { Icon } from "./icon";
 import { Home, Loading, Unavailable } from "./screens";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
+import {
+	SwitcherTrigger,
+	WorkspaceSwitcher,
+	type SwitcherOptions,
+	type WorkspaceMessages,
+} from "./switcher";
+import { ghostButton, ghostIconButton, outlineButton, WorkspaceDot } from "./ui";
+import type { WorkspaceState } from "./workspace";
 
-export type ShellMessages<M> = {
+export type ShellMessages<M> = WorkspaceMessages<M> & {
 	readonly retry: M;
 	readonly toggleSidebar: M;
 	readonly toggleSidebarSheet: M;
@@ -20,27 +31,51 @@ export type ShellMessages<M> = {
 	readonly toggleCompletion: (item: TodoItem) => M;
 };
 
-export type Pending = "completion" | "undo" | null;
-
 export type ShellOptions<M> = {
 	readonly shown: ConfirmedSession | null;
 	readonly reading: boolean;
 	readonly readFailure: string | null;
 	readonly today: string;
+	readonly home: boolean;
 	readonly sidebarOpen: boolean;
 	readonly sidebarSheetOpen: boolean;
 	readonly canWrite: boolean;
-	readonly pending: Pending;
+	readonly canManage: boolean;
+	readonly activity: string | null;
 	readonly notice: string | null;
+	readonly workspace: WorkspaceState;
+	readonly reader: ReaderOptions<NoInfer<M>>;
 	readonly messages: ShellMessages<NoInfer<M>>;
 };
 
-const ghost =
-	"shrink-0 items-center justify-center rounded-[min(var(--radius-md),10px)] text-sm outline-none transition-all select-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50 [app-region:no-drag]";
-const ghostIconButton = `size-8 ${ghost}`;
-const ghostButton = `inline-flex h-8 gap-1.5 px-2.5 ${ghost} data-disabled:cursor-default data-disabled:opacity-50 data-disabled:hover:bg-transparent data-disabled:hover:text-inherit`;
-const outlineButton =
-	"inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-sm font-medium whitespace-nowrap shadow-xs outline-none transition-all hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50";
+type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
+
+const SHEET_TOGGLE = "sidebar-sheet-toggle";
+
+const ReturnFocus = Mount.make(
+	"ReturnFocus",
+	{ args: { to: Schema.String } },
+	(_node: Element, { to }) =>
+		Effect.addFinalizer(() =>
+			Effect.sync(() => {
+				const focused = document.activeElement;
+				if (focused === null || focused === document.body || !focused.isConnected)
+					document.getElementById(to)?.focus();
+			})
+		).pipe(Effect.andThen(Effect.never))
+);
+
+const switcherOf = <M>(
+	options: ShellOptions<M>,
+	catalogue: Catalogue,
+	active: SwitcherOptions<M>["active"]
+): SwitcherOptions<M> => ({
+	catalogue,
+	active,
+	state: options.workspace,
+	disabled: !options.canManage,
+	messages: options.messages,
+});
 
 const Undo = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 	const label = options.shown?.undoLabel;
@@ -54,47 +89,71 @@ const Undo = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 		.children(Icon(h, Undo2), h.span.children(label ?? "Undo"));
 };
 
-const activities = { completion: "Saving…", undo: "Undoing…" } as const;
+const sidebarToggle = <M>(h: Html.H<M>, open: boolean, controls: M, sheet: boolean) =>
+	h.button
+		.key(sheet ? "sidebar-sheet" : "sidebar")
+		.class(ghostIconButton, sheet ? "md:hidden" : "hidden md:inline-flex")
+		.attrs({
+			type: "button",
+			"aria-label": "Toggle Sidebar",
+			"aria-controls": "workspace-sidebar",
+			"aria-expanded": open ? "true" : "false",
+			...(sheet ? { id: SHEET_TOGGLE } : {}),
+		})
+		.on("click", controls);
 
-// The traffic lights sit over the left of this header, hence its fixed inset.
-const Header = <M>(h: Html.H<M>, options: ShellOptions<M>, ready: boolean) =>
+// The header switcher stays laid out but invisible beside an open sidebar, so a shortcut can still anchor the menu.
+const headerSwitcherClass = ({ sidebarOpen, sidebarSheetOpen }: ShellOptions<unknown>) =>
+	sidebarSheetOpen
+		? "invisible w-0 overflow-hidden px-0"
+		: sidebarOpen
+			? "md:invisible md:w-0 md:overflow-hidden md:px-0"
+			: "";
+
+const ReadyHeader = <M>(h: Html.H<M>, options: ShellOptions<M>, switcher: SwitcherOptions<M>) => [
+	sidebarToggle(h, options.sidebarOpen, options.messages.toggleSidebar, false).children(
+		Icon(h, PanelLeft)
+	),
+	sidebarToggle(h, options.sidebarSheetOpen, options.messages.toggleSidebarSheet, true).children(
+		Icon(h, PanelLeft)
+	),
+	h.button
+		.key("home")
+		.class(ghostIconButton)
+		.attrs({ type: "button", "aria-label": "Home", title: "All workspaces" })
+		.disabled(!options.canManage)
+		.on("click", options.messages.home)
+		.children(Icon(h, House)),
+	SwitcherTrigger(
+		h,
+		switcher,
+		"header",
+		`${ghostButton} max-w-48 min-w-0 data-popup-open:bg-muted ${headerSwitcherClass(options)}`
+	)
+		.key("switcher")
+		.children(
+			WorkspaceDot(h, switcher.active, "size-2"),
+			h.span.class("sr-only").children("Switch Workspace, current: "),
+			h.span.class("truncate").children(switcher.active.name),
+			Icon(h, ChevronDown, "size-3.5 text-muted-foreground")
+		),
+	Undo(h, options),
+];
+
+const Header = <M>(h: Html.H<M>, options: ShellOptions<M>, switcher: SwitcherOptions<M> | null) =>
 	h.header
 		.class(
-			"flex h-(--window-toolbar-height) shrink-0 items-center bg-window-background pl-24 text-sm font-medium text-muted-foreground select-none [app-region:drag]"
+			"flex h-(--window-toolbar-height) shrink-0 items-center gap-0.5 bg-window-background pl-24 text-sm font-medium text-muted-foreground select-none [app-region:drag]"
 		)
 		.children(
-			ready
-				? [
-						h.button
-							.key("sidebar")
-							.class(ghostIconButton, "hidden md:inline-flex")
-							.attrs({
-								type: "button",
-								"aria-label": "Toggle Sidebar",
-								"aria-controls": "workspace-sidebar",
-								"aria-expanded": `${options.sidebarOpen}`,
-							})
-							.on("click", options.messages.toggleSidebar)
-							.children(Icon(h, PanelLeft)),
-						h.button
-							.key("sidebar-sheet")
-							.class(ghostIconButton, "inline-flex md:hidden")
-							.attrs({
-								type: "button",
-								"aria-label": "Toggle Sidebar",
-								"aria-controls": "workspace-sidebar-sheet",
-								"aria-expanded": `${options.sidebarSheetOpen}`,
-							})
-							.on("click", options.messages.toggleSidebarSheet)
-							.children(Icon(h, PanelLeft)),
-						Undo(h, options),
-					]
+			switcher !== null
+				? ReadyHeader(h, options, switcher)
 				: h.span.class("pl-2 text-xs font-semibold tracking-wide").children("Tuxedo")
 		);
 
 const RefreshFailure = <M>(h: Html.H<M>, reason: string, reading: boolean, retry: M) =>
 	h.div
-		.class("flex shrink-0 flex-wrap items-center gap-3 border-b p-3 text-sm")
+		.class("flex shrink-0 flex-wrap items-center gap-3 p-3 text-sm")
 		.attr("role", "alert")
 		.children(
 			h.span
@@ -110,91 +169,84 @@ const RefreshFailure = <M>(h: Html.H<M>, reason: string, reading: boolean, retry
 				.children("Retry")
 		);
 
-const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection) => {
-	const count = reader.visible.length;
-	return h.div
-		.class("flex h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b px-5 py-3")
-		.children(
-			h.div.children(
-				h.p.class("text-sm font-medium").children("Todo items"),
-				h.p
-					.class("text-xs text-muted-foreground")
-					.children(
-						`${count} ${count === 1 ? "item" : "items"}`,
-						reader.hiddenDeferred > 0 && ` · ${reader.hiddenDeferred} deferred hidden`
-					)
-			)
-		);
-};
-
-const Reader = <M>(h: Html.H<M>, options: ShellOptions<M>, reader: ReaderProjection) =>
-	h.div.class("relative flex min-h-0 min-w-0 flex-1 overflow-hidden").children(
-		options.sidebarOpen &&
-			h.div
-				.key("sidebar")
-				.class("hidden min-h-0 shrink-0 md:flex")
-				.children(Sidebar(h, reader, "workspace-sidebar")),
-		options.sidebarSheetOpen && [
+const WorkspaceView = <M>(
+	h: Html.H<M>,
+	options: ShellOptions<M>,
+	session: ReadySession,
+	switcher: SwitcherOptions<M>
+) => {
+	const projection = projectReader(session, options.reader.today, options.reader.state);
+	const { messages } = options;
+	const sheet = options.sidebarSheetOpen;
+	const sidebar = (h: Html.H<M>, className: string) =>
+		h.div
+			.key("sidebar")
+			.class(className)
+			.children(Sidebar(h, projection, options.reader, switcher));
+	return h.div.class("relative flex min-h-0 min-w-0 flex-1 overflow-hidden").children(
+		sheet &&
 			h.div
 				.key("sidebar-backdrop")
 				.class(
 					"fixed inset-x-0 top-(--window-toolbar-height) bottom-0 z-40 bg-black/10 supports-backdrop-filter:backdrop-blur-xs md:hidden"
 				)
 				.attr("aria-hidden", "true")
-				.on("click", options.messages.dismissSidebarSheet),
-			h.div
-				.key("sidebar-sheet")
-				.class("fixed top-(--window-toolbar-height) bottom-0 left-0 z-50 flex shadow-lg md:hidden")
-				.children(Sidebar(h, reader, "workspace-sidebar-sheet")),
-		],
+				.onMount(ReturnFocus({ to: SHEET_TOGGLE }))
+				.on("click", messages.dismissSidebarSheet),
+		sheet
+			? sidebar(
+					h,
+					"fixed top-(--window-toolbar-height) bottom-0 left-0 z-50 flex shadow-lg md:hidden"
+				).onMount(
+					Dismissal.TrackDismissal({ reasons: ["escape-key"] }).pipe(
+						Mount.map(() => messages.dismissSidebarSheet)
+					)
+				)
+			: options.sidebarOpen && sidebar(h, "hidden min-h-0 shrink-0 md:flex"),
 		h.main
 			.key("content")
 			.class(
 				"flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
-				options.sidebarSheetOpen && "max-md:[interactivity:inert]"
+				sheet && "max-md:[interactivity:inert]"
 			)
 			.children(
+				ReaderContent(h, projection, options.reader),
 				options.readFailure !== null &&
-					RefreshFailure(h, options.readFailure, options.reading, options.messages.retry),
-				Toolbar(h, reader),
-				TodoList(
-					h,
-					reader,
-					options.today,
-					options.canWrite ? options.messages.toggleCompletion : null
-				),
-				StatusBar(
-					h,
-					reader,
-					options.pending !== null
-						? activities[options.pending]
-						: options.reading
-							? "Refreshing…"
-							: null
-				)
+					RefreshFailure(h, options.readFailure, options.reading, messages.retry).class("border-t"),
+				StatusBar(h, projection, options.activity)
 			)
 	);
+};
 
-const Content = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
-	const { shown } = options;
+const Content = <M>(
+	h: Html.H<M>,
+	options: ShellOptions<M>,
+	switcher: SwitcherOptions<M> | null
+) => {
+	const { shown, messages } = options;
 	if (shown === null)
 		return options.readFailure === null
 			? Loading(h)
 			: Unavailable(h, {
 					title: "Could not load your Workspaces",
 					message: options.readFailure,
-					retry: options.messages.retry,
+					retry: messages.retry,
 					reading: options.reading,
 				});
 	const session = shown.session;
-	switch (session.status) {
-		case "unavailable":
-			return Unavailable(h, { title: "Workspaces unavailable", message: session.error });
-		case "empty":
-			return Home(h, session.catalogue, session.warning);
-		case "ready":
-			return Reader(h, options, projectReader(session, options.today));
-	}
+	if (session.status === "unavailable")
+		return Unavailable(h, { title: "Workspaces unavailable", message: session.error });
+	if (session.status === "ready" && switcher !== null && !options.home)
+		return WorkspaceView(h, options, session, switcher);
+	return Home(h, {
+		catalogue: session.catalogue,
+		warning: session.status === "empty" ? session.warning : null,
+		back: switcher?.active ?? null,
+		state: options.workspace,
+		canManage: options.canManage,
+		activity: options.activity,
+		messages,
+	});
 };
 
 // The live region stays mounted so each new notice is announced.
@@ -215,36 +267,59 @@ const Notice = <M>(h: Html.H<M>, notice: string | null, ready: boolean, dismiss:
 					.children(
 						h.p.class("min-w-0 flex-1 py-1 break-words").children(notice),
 						h.button
-							.class(ghostIconButton, "inline-flex size-7")
+							.class(ghostIconButton, "size-7")
 							.attrs({ type: "button", "aria-label": "Dismiss" })
 							.on("click", dismiss)
 							.children(Icon(h, X))
 					)
 		);
 
+const activeOf = (catalogue: Catalogue) =>
+	catalogue.workspaces.find(({ id }) => id === catalogue.active_workspace_id);
+
 export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
-	const ready = options.shown?.session.status === "ready";
+	const session = options.shown?.session;
+	const catalogue =
+		session !== undefined && session.status !== "unavailable" ? session.catalogue : null;
+	const active = session?.status === "ready" ? activeOf(session.catalogue) : undefined;
+	const switcher =
+		catalogue !== null && active !== undefined ? switcherOf(options, catalogue, active) : null;
+	const reader = switcher !== null && !options.home ? switcher : null;
+	const dialogs = catalogue !== null && {
+		catalogue,
+		state: options.workspace,
+		canManage: options.canManage,
+		activity: options.activity,
+		messages: options.messages,
+	};
 	return h.div
 		.class(
 			"flex h-dvh min-h-0 flex-col overflow-hidden bg-window-background font-normal antialiased"
 		)
 		.children(
-			Header(h, options, ready),
+			Header(h, options, reader),
 			h.div
 				.class(
 					"relative m-1 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-background shadow-sm"
 				)
 				.attr("data-slot", "app-inset")
 				.children(
-					options.shown !== null && !ready && options.readFailure !== null
+					options.shown !== null && reader === null && options.readFailure !== null
 						? h.div
 								.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")
 								.children(
-									RefreshFailure(h, options.readFailure, options.reading, options.messages.retry),
-									Content(h, options)
+									RefreshFailure(
+										h,
+										options.readFailure,
+										options.reading,
+										options.messages.retry
+									).class("border-b"),
+									Content(h, options, switcher)
 								)
-						: Content(h, options),
-					Notice(h, options.notice, ready, options.messages.dismissNotice)
-				)
+						: Content(h, options, switcher),
+					Notice(h, options.notice, reader !== null, options.messages.dismissNotice)
+				),
+			reader !== null && WorkspaceSwitcher(h, reader),
+			dialogs && [CreationDialog(h, dialogs), RemovalDialog(h, dialogs)]
 		);
 };

@@ -1,15 +1,22 @@
 import type { Catalogue } from "@tuxedo/contracts";
 import type { Html } from "effect/ui/html";
-import { FolderOpen, LoaderCircle, TriangleAlert } from "lucide";
-import { workspaceColorClasses } from "#lib/modules/workspace/ui/workspace-colors.ts";
+import { ArrowLeft, FolderOpen, LoaderCircle, Plus, TriangleAlert } from "lucide";
 import { Icon } from "./icon";
+import { WorkspaceOptions, type WorkspaceMessages } from "./switcher";
+import {
+	Activity,
+	byCreation,
+	outlineButton,
+	primaryButton,
+	WorkspaceDot,
+	type Workspace,
+} from "./ui";
+import { WorkspaceAction, type WorkspaceState } from "./workspace";
 
 const emptyRoot =
 	"flex min-h-full w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 p-12 text-center text-balance";
 const emptyMedia =
 	"flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground";
-const outlineButton =
-	"inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-sm font-medium whitespace-nowrap shadow-xs outline-none transition-all hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50";
 
 export const Loading = <M>(h: Html.H<M>) =>
 	h.section
@@ -59,81 +66,151 @@ export const Unavailable = <M>(
 					.children("Retry")
 		);
 
-export const Home = <M>(h: Html.H<M>, catalogue: Catalogue, warning: string | null) => {
-	const { workspaces } = catalogue;
+export type HomeOptions<M> = {
+	readonly catalogue: Catalogue;
+	readonly warning: string | null;
+	readonly back: Workspace | null;
+	readonly state: WorkspaceState;
+	readonly canManage: boolean;
+	readonly activity: string | null;
+	readonly messages: WorkspaceMessages<M>;
+};
+
+const rowBadge = (workspace: Workspace, { catalogue, back, warning }: HomeOptions<unknown>) =>
+	workspace.id !== catalogue.active_workspace_id
+		? null
+		: back !== null
+			? "Open now"
+			: warning !== null
+				? "Unavailable"
+				: "Last opened";
+
+const WorkspaceRow = <M>(h: Html.H<M>, workspace: Workspace, options: HomeOptions<M>) => {
+	const badge = rowBadge(workspace, options);
+	const disabled = !options.canManage;
+	return h.li
+		.key(workspace.id)
+		.class(
+			"flex min-w-0 items-center gap-2 rounded-xl border bg-background pr-3 transition-colors hover:bg-muted/40"
+		)
+		.children(
+			h.button
+				.class(
+					"flex min-w-0 flex-1 items-center gap-4 rounded-xl p-5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 sm:gap-5"
+				)
+				.attrs({
+					type: "button",
+					"aria-label": `${workspace.id === options.back?.id ? "Back to" : "Open"} ${workspace.name}`,
+				})
+				.disabled(disabled)
+				.on("click", options.messages.switchWorkspace(workspace.id))
+				.children(
+					WorkspaceDot(h, workspace, "size-4"),
+					h.span
+						.class("flex min-w-0 flex-1 flex-col gap-1.5")
+						.children(
+							h.span.class("truncate text-base font-semibold").children(workspace.name),
+							h.span
+								.class("truncate font-mono text-xs text-muted-foreground")
+								.attr("title", workspace.todo_path)
+								.children(workspace.todo_path)
+						),
+					badge !== null &&
+						h.span
+							.class(
+								"hidden shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground sm:inline",
+								badge === "Unavailable" && "bg-destructive/10 text-destructive"
+							)
+							.children(badge)
+				),
+			WorkspaceOptions(h, workspace, {
+				state: options.state,
+				disabled,
+				messages: options.messages,
+			})
+		);
+};
+
+export const Home = <M>(h: Html.H<M>, options: HomeOptions<M>) => {
+	const { catalogue, warning, back, messages } = options;
+	const workspaces = byCreation(catalogue.workspaces);
+	const disabled = !options.canManage;
+	const create = h.button
+		.class(primaryButton, "h-9 gap-2 px-4")
+		.attr("type", "button")
+		.disabled(disabled)
+		.on("click", messages.workspace(WorkspaceAction.StartedCreation()))
+		.children(Icon(h, Plus), "New workspace");
 	return h.div.class("min-h-0 min-w-0 flex-1 overflow-auto").children(
 		h.section
 			.class("mx-auto flex w-full max-w-4xl flex-col px-6 py-12 sm:px-12 sm:py-20")
 			.attr("aria-label", "Workspace home")
 			.children(
+				back !== null &&
+					h.button
+						.class(outlineButton, "mb-8 self-start")
+						.attr("type", "button")
+						.disabled(disabled)
+						.on("click", messages.switchWorkspace(back.id))
+						.children(Icon(h, ArrowLeft), `Back to ${back.name}`),
 				h.header
-					.class("mb-10")
+					.class("mb-10 flex flex-wrap items-end justify-between gap-6")
 					.children(
-						h.p
-							.class("mb-4 text-xs font-semibold tracking-[0.18em] text-muted-foreground uppercase")
-							.children("A place for your Todo files"),
-						h.h1
-							.class("text-4xl font-semibold tracking-tight sm:text-5xl")
-							.children("Your workspaces."),
-						h.p
-							.class("mt-4 max-w-md text-base leading-relaxed text-muted-foreground")
-							.children(
-								workspaces.length
-									? "No Workspace is open. These are your saved Workspaces."
-									: "No Workspace is open and none are saved yet."
-							)
+						h.div.children(
+							h.p
+								.class(
+									"mb-4 text-xs font-semibold tracking-[0.18em] text-muted-foreground uppercase"
+								)
+								.children("A place for your Todo files"),
+							h.h1
+								.class("text-4xl font-semibold tracking-tight sm:text-5xl")
+								.children("Your workspaces."),
+							h.p
+								.class("mt-4 max-w-md text-base leading-relaxed text-muted-foreground")
+								.children(
+									workspaces.length
+										? "Pick a Workspace and get back to what matters."
+										: "A clearer view of what’s next. Start fresh or bring your own Todo file."
+								)
+						),
+						workspaces.length > 0 && create
 					),
+				h.div
+					.class("mb-4 min-h-5 text-xs text-muted-foreground")
+					.children(Activity(h, options.activity)),
 				warning !== null &&
 					h.div
-						.class("mb-6 grid w-full gap-0.5 rounded-lg border px-4 py-3 text-left text-sm")
+						.class(
+							"mb-6 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 px-4 py-3 text-left text-sm"
+						)
 						.attr("role", "alert")
 						.children(
-							h.p.class("font-medium").children("Workspace unavailable"),
-							h.p.class("text-muted-foreground").children(warning)
+							h.div
+								.class("grid min-w-0 flex-1 gap-0.5")
+								.children(
+									h.p.class("font-medium text-destructive").children("Workspace unavailable"),
+									h.p.class("text-muted-foreground").children(warning)
+								),
+							catalogue.active_workspace_id !== null &&
+								h.button
+									.class(outlineButton)
+									.attr("type", "button")
+									.disabled(disabled)
+									.on("click", messages.refresh)
+									.children("Try again")
 						),
 				workspaces.length
 					? [
 							h.h2
 								.key("heading")
+								.id("saved-workspaces")
 								.class("mb-3 text-xs font-medium text-muted-foreground")
 								.children("Saved workspaces"),
 							h.ul
 								.key("workspaces")
 								.class("flex flex-col gap-3")
-								.attr("aria-label", "Saved workspaces")
-								.children(
-									workspaces.map((workspace) =>
-										h.li
-											.key(workspace.id)
-											.class(
-												"flex min-w-0 items-center gap-4 rounded-xl border bg-background p-5 sm:gap-5"
-											)
-											.children(
-												h.span
-													.class(
-														"size-4 shrink-0 rounded-full",
-														workspaceColorClasses[workspace.color]
-													)
-													.attr("aria-hidden", "true"),
-												h.span
-													.class("flex min-w-0 flex-1 flex-col gap-1.5")
-													.children(
-														h.span
-															.class("truncate text-base font-semibold")
-															.children(workspace.name),
-														h.span
-															.class("truncate font-mono text-xs text-muted-foreground")
-															.children(workspace.todo_path)
-													),
-												workspace.id === catalogue.active_workspace_id &&
-													h.span
-														.class(
-															"hidden shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground sm:inline"
-														)
-														.children("Last opened")
-											)
-									)
-								),
+								.attr("aria-labelledby", "saved-workspaces")
+								.children(workspaces.map((workspace) => WorkspaceRow(h, workspace, options))),
 						]
 					: h.div
 							.class(
@@ -148,7 +225,10 @@ export const Home = <M>(h: Html.H<M>, catalogue: Catalogue, warning: string | nu
 								h.h2.class("text-xl font-semibold tracking-tight").children("No workspace open"),
 								h.p
 									.class("mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground")
-									.children("Workspaces you create will appear here.")
+									.children(
+										"Create a Todo file or open an existing one. Give your Workspace a name and a color."
+									),
+								h.div.class("mt-7").children(create)
 							)
 			)
 	);
