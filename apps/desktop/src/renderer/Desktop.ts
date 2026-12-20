@@ -1,14 +1,21 @@
 import { Context, Data, Effect, Layer, Queue, Stream } from "effect";
 import {
-	confirmedSessionSchema,
+	desktopContract,
 	todoFileChangeEvent,
 	type ConfirmedSession,
 	type DesktopAPI,
+	type DesktopRequest,
+	type DesktopResponse,
 	type TodoFileChange,
 	type TodoFileObservation,
 } from "@tuxedo/contracts";
 
-/** A desktop request that was rejected, failed in transport or returned an invalid response. */
+/**
+ * A desktop request that failed in transport, was refused by the bridge or
+ * returned an invalid response. A mutation may still have been committed, so
+ * recover through a read and never resubmit it. Application rejections and
+ * conflicts are not failures: they arrive as `status` outcomes.
+ */
 export class DesktopError extends Data.TaggedError("DesktopError")<{
 	readonly operation: string;
 	readonly message: string;
@@ -22,11 +29,33 @@ export class DesktopError extends Data.TaggedError("DesktopError")<{
 export type ObservationSignal =
 	{ readonly _tag: "Listening" } | { readonly _tag: "Changed"; readonly change: TodoFileChange };
 
+type Operation = "readSession" | "refreshSession" | "setTodoCompletion" | "undoTodo";
+
 /** The part of the preload bridge this renderer phase uses. */
-export type DesktopBridge = Pick<DesktopAPI, "readSession"> & TodoFileObservation;
+export type DesktopBridge = Pick<DesktopAPI, Operation> & TodoFileObservation;
 
 const describe = (error: unknown) =>
 	error instanceof Error && error.message.trim() !== "" ? error.message : String(error);
+
+const call = <K extends Operation>(
+	operation: K,
+	send: () => Promise<DesktopResponse<K>>
+): Effect.Effect<DesktopResponse<K>, DesktopError> =>
+	Effect.tryPromise({
+		try: send,
+		catch: (error) => new DesktopError({ operation, message: describe(error) }),
+	}).pipe(
+		Effect.flatMap((response) =>
+			Effect.try({
+				try: () => desktopContract[operation].response.parse(response) as DesktopResponse<K>,
+				catch: (error) =>
+					new DesktopError({
+						operation,
+						message: `Invalid desktop response: ${describe(error)}`,
+					}),
+			})
+		)
+	);
 
 /**
  * The renderer's only path to main. Responses and events are validated again
@@ -37,6 +66,14 @@ export class Desktop extends Context.Service<
 	Desktop,
 	{
 		readonly readSession: Effect.Effect<ConfirmedSession, DesktopError>;
+		/** Reconciles disk for read-only recovery; unchanged contents keep revision and Undo. */
+		readonly refreshSession: Effect.Effect<ConfirmedSession, DesktopError>;
+		readonly setTodoCompletion: (
+			request: DesktopRequest<"setTodoCompletion">
+		) => Effect.Effect<DesktopResponse<"setTodoCompletion">, DesktopError>;
+		readonly undoTodo: (
+			request: DesktopRequest<"undoTodo">
+		) => Effect.Effect<DesktopResponse<"undoTodo">, DesktopError>;
 		readonly observeTodoFiles: Stream.Stream<ObservationSignal>;
 	}
 >()("tuxedo/renderer/Desktop") {
@@ -44,22 +81,11 @@ export class Desktop extends Context.Service<
 		Layer.succeed(
 			Desktop,
 			Desktop.of({
-				readSession: Effect.tryPromise({
-					try: () => bridge.readSession({}),
-					catch: (error) =>
-						new DesktopError({ operation: "readSession", message: describe(error) }),
-				}).pipe(
-					Effect.flatMap((response) =>
-						Effect.try({
-							try: () => confirmedSessionSchema.parse(response),
-							catch: (error) =>
-								new DesktopError({
-									operation: "readSession",
-									message: `Invalid desktop response: ${describe(error)}`,
-								}),
-						})
-					)
-				),
+				readSession: call("readSession", () => bridge.readSession({})),
+				refreshSession: call("refreshSession", () => bridge.refreshSession({})),
+				setTodoCompletion: (request) =>
+					call("setTodoCompletion", () => bridge.setTodoCompletion(request)),
+				undoTodo: (request) => call("undoTodo", () => bridge.undoTodo(request)),
 				observeTodoFiles: Stream.callback<ObservationSignal>((queue) =>
 					Effect.acquireRelease(
 						Effect.sync(() => {
