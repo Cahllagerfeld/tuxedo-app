@@ -15,6 +15,7 @@ import {
 	focusOf,
 	pressedQuickAdd,
 	settleDraft,
+	completionOf,
 } from "./editor/transitions";
 import { localDates } from "./localDates";
 import { answeredUi, AppMessage, GuardedIntent, inlineNotice, itemsOf, showsList } from "./model";
@@ -238,6 +239,7 @@ export const AppNoDeps = AppDef.make({
 				dismissSidebarSheet: AppMessage.DismissedSidebarSheet(),
 				editor: {
 					draft: model.draft,
+					...completionOf(model),
 					saving: draftStatus(model.draft) === "saving",
 					canSubmit: canSubmit(model),
 					send: editorAction,

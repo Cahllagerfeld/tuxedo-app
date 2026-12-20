@@ -16,6 +16,8 @@ The sidebar holds the All, Open and Completed overview, the Workspace's saved vi
 
 Press ⌘N to focus Quick add, type a line and press Enter to append it. Tuxedo adds today's Creation date when the line has none and keeps the rest as typed. The field clears once the save is confirmed. If the current filters or deferral hide the new item, a notice says where it went. Pasting several lines shows a message instead of joining them.
 
+While you type a `+Project` or `@Context` in Quick add or the inline editor, a list suggests matching Projects and Contexts from every Todo item in the file, including hidden and completed ones. Matching ignores case, and spellings that differ only by case appear separately. A bare `+` or `@` starts the list, and `+` or `@` inside a word, as in `sam@example.com` or `2+2`, does not. ↑ and ↓ move the highlight, and Tab or a click inserts the highlighted token as written. Enter still saves the line exactly as typed. Escape closes the list first, and the next Escape discards the draft.
+
 With a Todo item focused, use ↑ and ↓ to move and Enter or E to edit its complete stored line in place. Enter saves, Escape discards and leaving the field keeps the text. If a search or filter hides the item, its editor stays pinned above the List. Space or the checkbox completes or reopens an item. Delete or Backspace asks before removing it. ⌥↑ and ⌥↓ move it while the List is sorted by file order. Select items in the toolbar to complete, reopen or delete several at once, and press Escape to leave selection mode. Press ⌘Z outside text fields, or use the header Undo button, to undo the last file change.
 
 ## Todo-file behavior

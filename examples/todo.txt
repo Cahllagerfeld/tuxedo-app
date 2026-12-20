@@ -109,3 +109,9 @@ Sort by file order and press ⌥↑ or ⌥↓ to move this line among its neighb
 Press Delete, confirm, then press ⌘Z to bring this line back with its exact bytes +RawEdit
 Select this and the next line, then Complete them together and undo both in one step +RawEdit
 Complete this with the line above from selection mode, then Reopen both together +RawEdit
+
+Press ⌘N and type tux after a plus sign to see +TuxedoApp and +tuxedoapp suggested separately, then press Tab to insert the highlighted one +Autocomplete +tuxedoapp @review
+Edit this line, type a space and a plus sign at the end, and press ↓ then Tab to insert another Project from anywhere in the file +Autocomplete @review
+Type gro after an at sign in Quick add, press Escape to close the list and Escape again to discard the draft +Autocomplete @review
+Mail ops@example.com about 3+4; neither embedded sign starts a suggestion +Autocomplete @review
+x 2026-12-19 Type arch after a plus sign while editing any line to see this completed item's Project suggested +ArchivedAutocomplete @review

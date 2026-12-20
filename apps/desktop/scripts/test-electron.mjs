@@ -234,9 +234,38 @@ try {
 		"Sandboxed preload exposes only current operations, rejects untrusted senders and malformed data, and forwards signals."
 	);
 
+	const suggestions = page.getByRole("listbox");
+	const suggestion = (name) => suggestions.getByRole("option", { name, exact: true });
+	const accepted = async (field, value, offset = value.length) => {
+		await suggestions.waitFor({ state: "detached" });
+		const expected = [value, offset, offset];
+		await page
+			.waitForFunction(
+				([field, [value, start, end]]) =>
+					field.value === value && field.selectionStart === start && field.selectionEnd === end,
+				[await field.elementHandle(), expected],
+				{ timeout: 2000 }
+			)
+			.catch(() => {});
+		const state = (field) => [field.value, field.selectionStart, field.selectionEnd];
+		assert.deepEqual(await field.evaluate(state), expected);
+	};
+
 	await page.keyboard.press("ControlOrMeta+n");
 	await focused("Add a Todo item");
-	await quickAdd.fill("(B) Call Sam +Launch @phone due:2027-01-18");
+	await quickAdd.fill("(B) Call Sam ");
+	await quickAdd.pressSequentially("+la");
+	await suggestion("+Launch").waitFor();
+	await quickAdd.press("Tab");
+	await focused("Add a Todo item");
+	await accepted(quickAdd, "(B) Call Sam +Launch");
+	await quickAdd.pressSequentially(" @");
+	await suggestion("@phone").click();
+	await focused("Add a Todo item");
+	await accepted(quickAdd, "(B) Call Sam +Launch @phone");
+	await page.keyboard.insertText(" due:2027-01-18 ");
+	await quickAdd.pressSequentially("+Lau");
+	await suggestion("+Launch").waitFor();
 	await page
 		.getByRole("button", { name: "Add", exact: true })
 		.and(page.locator(":enabled"))
@@ -248,11 +277,24 @@ try {
 	assert(added.startsWith(initial));
 	assert.match(
 		added.slice(initial.length),
-		/^\(B\) \d{4}-\d{2}-\d{2} Call Sam \+Launch @phone due:2027-01-18\r\n$/
+		/^\(B\) \d{4}-\d{2}-\d{2} Call Sam \+Launch @phone due:2027-01-18 \+Lau\r\n$/,
+		"Enter saves the typed text"
 	);
 	await undo("Undo creation").click();
 	await undo().waitFor();
 	assert.equal(await readFile(todoPath, "utf8"), initial);
+
+	await quickAdd.fill("Draft ");
+	await quickAdd.pressSequentially("+Fam");
+	await suggestion("+Family").waitFor();
+	await quickAdd.press("Escape");
+	await suggestions.waitFor({ state: "detached" });
+	assert.equal(await quickAdd.inputValue(), "Draft +Fam", "The first Escape only dismisses");
+	await quickAdd.press("Escape");
+	await page
+		.getByRole("button", { name: "Discard draft", exact: true })
+		.waitFor({ state: "detached" });
+	assert.equal(await quickAdd.inputValue(), "");
 
 	await row("Call Mom").focus();
 	await page.keyboard.press("Enter");
@@ -260,10 +302,23 @@ try {
 	const editor = page.getByRole("textbox", { name: "Edit line 1", exact: true });
 	const original = "(A) Call Mom +Family @phone board:todo";
 	assert.equal(await editor.inputValue(), original);
-	await editor.fill(`${original} @desk`);
+	const middle = original.indexOf(" board:todo");
+	await editor.evaluate((field, offset) => field.setSelectionRange(offset, offset), middle);
+	await editor.pressSequentially(" +La");
+	await suggestion("+Launch").waitFor();
+	await editor.press("Tab");
+	const completed = original.replace(" board:todo", " +Launch board:todo");
+	await accepted(editor, completed, completed.indexOf(" board:todo"));
+	await editor.pressSequentially(" +");
+	await suggestion("+Family").waitFor();
+	const offered = await suggestions.getByRole("option").allTextContents();
+	await editor.press("ArrowDown");
+	await editor.press("Tab");
+	const navigated = completed.replace(" board:todo", ` ${offered[1].trim()} board:todo`);
+	await accepted(editor, navigated, navigated.indexOf(" board:todo"));
 	await editor.press("Enter");
 	await editor.waitFor({ state: "detached" });
-	const edited = initial.replace(original, `${original} @desk`);
+	const edited = initial.replace(original, navigated);
 	assert.equal(await readFile(todoPath, "utf8"), edited);
 
 	await row("Plan sprint").focus();
@@ -277,7 +332,9 @@ try {
 	await page.keyboard.press("ControlOrMeta+z");
 	await undo().waitFor();
 	assert.equal(await readFile(todoPath, "utf8"), edited);
-	console.log("Quick add, inline raw edit, Space completion and Undo kept every other byte.");
+	console.log(
+		"Quick add and inline edit with Project and Context autocomplete, Space completion and Undo kept every other byte."
+	);
 
 	const external = "(B) External insertion +Observed @desk\r\nPlan sprint +Launch board:doing\n";
 	await writeFile(todoPath, external);

@@ -3,7 +3,11 @@ import { UiSchema } from "effect/ui";
 import { ItemTarget } from "../reader/state";
 
 export const EditorAction = UiSchema.TaggedEnum({
-	ChangedText: { text: Schema.String },
+	ChangedText: { text: Schema.String, caret: Schema.NullOr(Schema.Number) },
+	MovedCaret: { caret: Schema.NullOr(Schema.Number) },
+	HighlightedSuggestion: { index: Schema.Number },
+	AcceptedSuggestion: { suggestion: Schema.String },
+	DismissedSuggestions: {},
 	StartedEdit: { target: ItemTarget },
 	Submitted: {},
 	Discarded: {},
@@ -23,6 +27,9 @@ export const DraftSource = Schema.Struct({
 });
 export type DraftSource = typeof DraftSource.Type;
 
+export const Completion = Schema.Struct({ caret: Schema.Number, highlighted: Schema.Number });
+export type Completion = typeof Completion.Type;
+
 export const Draft = Schema.Struct({
 	target: Schema.NullOr(ItemTarget),
 	text: Schema.String,
@@ -30,6 +37,7 @@ export const Draft = Schema.Struct({
 	detached: Schema.Boolean,
 	source: DraftSource,
 	submitted: Schema.NullOr(Schema.Number),
+	completion: Schema.NullOr(Completion),
 });
 export type Draft = typeof Draft.Type;
 
@@ -40,6 +48,9 @@ export type EditorOptions<M> = {
 		readonly error: string | null;
 		readonly detached: boolean;
 	} | null;
+	readonly completing: boolean;
+	readonly suggestions: readonly string[];
+	readonly highlighted: number;
 	readonly saving: boolean;
 	readonly canSubmit: boolean;
 	readonly send: (action: EditorAction) => M;
