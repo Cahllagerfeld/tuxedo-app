@@ -394,6 +394,10 @@ export function sessionLayer(
 					operation("bulkSetTodoCompletion", "", todos.bulkSetTodoCompletion(request)),
 				reorderTodo: (request) =>
 					operation("reorderTodo", "Cannot reorder Todo items: ", todos.reorderTodo(request)),
+				appendTodoLine: (request) =>
+					operation("appendTodoLine", "Cannot create Todo item: ", todos.appendTodoLine(request)),
+				editTodoLine: (request) =>
+					operation("editTodoLine", "Cannot edit Todo item: ", todos.editTodoLine(request)),
 			});
 		})
 	);

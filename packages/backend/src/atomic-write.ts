@@ -3,7 +3,12 @@ import { FileSystem } from "effect/FileSystem";
 import { dirname, join } from "node:path";
 import { Identity } from "./identity";
 
-export const atomicWrite = (path: string, contents: string, mode = 0o600) =>
+export const atomicWrite = <E = never, R = never>(
+	path: string,
+	contents: string,
+	mode = 0o600,
+	beforeRename: Effect.Effect<void, E, R> = Effect.void
+) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem;
 		const identity = yield* Identity;
@@ -27,6 +32,7 @@ export const atomicWrite = (path: string, contents: string, mode = 0o600) =>
 				yield* handle.sync;
 			})
 		);
+		yield* beforeRename;
 		yield* fs.rename(temporary, path);
 		committed = true;
 	}).pipe(Effect.scoped, Effect.uninterruptible);
