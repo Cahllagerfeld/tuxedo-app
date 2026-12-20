@@ -193,6 +193,7 @@ export type RowActions<M> = RowCommands<M> & {
 const RowActionsMenu = <M>(
 	h: Html.H<M>,
 	key: string,
+	label: string,
 	actions: RowActions<M>,
 	row: Html.Element<M, never, Html.EventsOf<"div">, HTMLDivElement, "div">
 ) => {
@@ -205,7 +206,10 @@ const RowActionsMenu = <M>(
 	};
 	return RowMenu(h, {
 		key,
-		props: { enabled: RowCommand.literals.filter((command) => menu[command] !== null) },
+		props: {
+			label,
+			enabled: RowCommand.literals.filter((command) => menu[command] !== null),
+		},
 		onEmit: { Chose: ({ command }) => menu[command] ?? undefined },
 		slots: { row },
 	});
@@ -261,5 +265,5 @@ export const TodoRow = <M>(
 					RowDate(h, todo, today)
 				)
 		);
-	return actions.selection === null ? RowActionsMenu(h, key, actions, row) : row;
+	return actions.selection === null ? RowActionsMenu(h, key, todo.description, actions, row) : row;
 };

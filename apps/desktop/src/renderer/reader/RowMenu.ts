@@ -1,10 +1,11 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ContextMenu } from "effect/ui/kit";
-import { ArrowDown, ArrowUp, PanelRight, Pencil, Trash, type IconNode } from "lucide";
+import { Menu } from "effect/ui/kit";
+import { ArrowDown, ArrowUp, Ellipsis, PanelRight, Pencil, Trash, type IconNode } from "lucide";
 import { Icon } from "../shell/icon";
 import { menuItem, menuPopup, menuPositioner } from "../shell/ui";
+import { iconButton } from "./styles";
 
 export const RowCommand = Schema.Literals(["details", "edit", "up", "down", "delete"]);
 export type RowCommand = typeof RowCommand.Type;
@@ -29,11 +30,11 @@ const RowMenuMessage = UiSchema.TaggedEnum({
 });
 const RowMenuEvents = UiSchema.TaggedEnum({ Chose: { command: RowCommand } });
 
-// A right click, the Menu key or Shift+F10 anywhere on the row opens its actions.
-// The row stays out of the tab order: its checkbox remains the row's focus stop.
+// The row's trailing button, a right click, the Menu key or Shift+F10 anywhere on the row opens its actions.
+// The row itself stays out of the tab order: its checkbox remains the row's focus stop.
 export const RowMenu = Html.component({
 	name: "RowMenu",
-	props: Schema.Struct({ enabled: Schema.Array(RowCommand) }),
+	props: Schema.Struct({ label: Schema.String, enabled: Schema.Array(RowCommand) }),
 	model: Schema.Struct({ open: Schema.Boolean }),
 	message: RowMenuMessage,
 	events: RowMenuEvents,
@@ -53,9 +54,10 @@ export const RowMenu = Html.component({
 		},
 	},
 	view: (h, model) =>
-		ContextMenu(h, {
+		Menu(h, {
 			props: {
 				open: model.open,
+				align: "end",
 				items: entries.map(({ value, label }) => ({
 					value,
 					label,
@@ -67,14 +69,25 @@ export const RowMenu = Html.component({
 				RequestedClose: () => RowMenuMessage.RequestedClose(),
 				Picked: ({ value }) => RowMenuMessage.Picked({ value }),
 				Highlighted: () => undefined,
+				RequestedQuery: () => undefined,
 				Settled: () => undefined,
 			},
 			view: (menu) =>
 				h.div.class("contents").children(
 					menu
-						.trigger(h.div.class("flex min-w-0 flex-1 outline-none"))
+						.contextTrigger(h.div.class("group/row flex min-w-0 flex-1 items-center outline-none"))
 						.attr("tabindex", "-1")
-						.children(h.slots.row),
+						.children(
+							h.slots.row,
+							menu
+								.trigger({ element: h.button })
+								.class(
+									iconButton,
+									"mr-2 size-7 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-popup-open:bg-muted data-popup-open:opacity-100"
+								)
+								.attrs({ "aria-label": `More actions for ${h.props.label}`, title: "More actions" })
+								.children(Icon(h, Ellipsis, "size-3.5"))
+						),
 					menu.positioner(h.div.class(menuPositioner)).children(
 						menu.popup(h.div.class(menuPopup, "min-w-44")).children(
 							entries.map(({ value, label, icon, keys }) =>
