@@ -14,7 +14,6 @@
 		"check:boundaries": "node scripts/turbo.mjs run check:boundaries",
 		"test:electron": "node scripts/turbo.mjs run test:electron",
 		"test:electron:visible": "node scripts/turbo.mjs run test:electron:visible",
-		"test:electron:dev": "node scripts/turbo.mjs run test:electron:dev",
 		"package:macos": "node scripts/turbo.mjs run package:macos",
 		"test:package": "node scripts/turbo.mjs run test:package",
 		"check": "node scripts/turbo.mjs run check:effect check",

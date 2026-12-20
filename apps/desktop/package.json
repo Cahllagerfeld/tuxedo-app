@@ -16,7 +16,6 @@
 		"check:boundaries": "node scripts/check-desktop-boundaries.mjs",
 		"test:electron": "node scripts/test-electron.mjs",
 		"test:electron:visible": "node scripts/test-electron.mjs --visible",
-		"test:electron:dev": "node scripts/test-electron.mjs --dev",
 		"package:macos": "node scripts/package-macos.mjs",
 		"test:package": "node scripts/test-package.mjs"
 	},

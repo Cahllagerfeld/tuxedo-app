@@ -1,7 +1,6 @@
 .DS_Store
 node_modules
 /apps/desktop/build
-/apps/desktop/.svelte-kit
 .env
 .env.*
 !.env.example
@@ -23,7 +22,6 @@ reference
 /apps/desktop/dist-electron
 
 /apps/desktop/out
-/apps/desktop/effect-out
 
 # Turborepo local cache and task logs
 .turbo
