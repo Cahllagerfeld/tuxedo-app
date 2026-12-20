@@ -78,6 +78,11 @@ app.on("before-quit", (event) => {
 		return;
 	}
 	quitting = true;
+	// Shutdown destroys windows after draining, so text typed meanwhile would be lost silently.
+	for (const window of BrowserWindow.getAllWindows()) {
+		window.setEnabled(false);
+		window.hide();
+	}
 	void backend.shutdown().then((result) => {
 		if (result !== "complete") {
 			app.exit(1);
@@ -200,7 +205,7 @@ const startup = Effect.gen(function* () {
 				() => powerMonitor.removeListener("resume", resumed)
 			);
 			window.once("ready-to-show", () => {
-				if (process.env.TUXEDO_TEST_HIDDEN === "1") return;
+				if (quitting || process.env.TUXEDO_TEST_HIDDEN === "1") return;
 				window.maximize();
 				window.show();
 			});
