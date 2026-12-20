@@ -95,7 +95,6 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 					},
 				]);
 
-				// Committed, then changed externally before the reply arrives.
 				disk = confirmed(2, [
 					item(1, "x 2026-12-20 Call Sam", true),
 					item(2, "Water plants", false),
@@ -104,7 +103,6 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 					_tag: "Changed",
 					change: { scope, revision: 2, workspaceId, todoPath: path },
 				});
-				// No read overlaps the pending write.
 				yield* play.expect(callSam).toBeChecked(false);
 				expect(reads).toEqual({ read: 1, refresh: 0 });
 

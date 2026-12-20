@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { desktopElectron } from "./vite.electron.ts";
 
-// Mirrors the default `build` and `dist-electron` pair, so main finds its renderer at `../build`.
+// Mirrors the default output pair, so main finds its renderer at `../build`.
 const desktop = fileURLToPath(new URL(".", import.meta.url));
 const output = join(desktop, "effect-out");
 

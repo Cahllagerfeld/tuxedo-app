@@ -10,16 +10,12 @@ import {
 	type TodoFileObservation,
 } from "@tuxedo/contracts";
 
-/**
- * A lost, refused, late or invalid reply. A write may still have committed, so recover through a
- * read and never resubmit. Rejections and conflicts arrive as `status` outcomes instead.
- */
+/** A write may still have committed, so recover through a read and never resubmit. */
 export class DesktopError extends Data.TaggedError("DesktopError")<{
 	readonly operation: string;
 	readonly message: string;
 }> {}
 
-/** `Listening` precedes any `Changed`, so a read started after it cannot miss a change. */
 export type ObservationSignal =
 	{ readonly _tag: "Listening" } | { readonly _tag: "Changed"; readonly change: TodoFileChange };
 
@@ -57,7 +53,6 @@ const call = <K extends Operation>(
 		)
 	);
 
-/** Revalidates replies and events, so an invalid payload is never displayed. */
 export class Desktop extends Context.Service<
 	Desktop,
 	{
@@ -98,6 +93,5 @@ export class Desktop extends Context.Service<
 			})
 		);
 
-	/** Reads `window.desktop` when the Layer is built, not on import. */
 	static readonly layer = Layer.unwrap(Effect.sync(() => Desktop.fromBridge(window.desktop)));
 }

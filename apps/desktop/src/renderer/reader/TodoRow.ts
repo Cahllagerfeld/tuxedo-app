@@ -17,7 +17,6 @@ const badge =
 const overflowBadge =
 	"inline-flex h-4 shrink-0 items-center rounded-4xl border border-current/20 bg-current/5 px-1.5 text-xs font-normal text-inherit tabular-nums";
 
-// Not a focusable tooltip trigger: a warning has no action.
 const Warning = <M>(h: Html.H<M>, label: string) =>
 	h.span
 		.class("shrink-0 rounded text-destructive")
@@ -121,8 +120,7 @@ const RowDate = <M>(h: Html.H<M>, todo: TodoItem, today: string) => {
 
 const ignore = () => undefined;
 
-// The browser activates a checkbox on Space's keyup, after a refresh may have moved focus to
-// another row, so keyup is cancelled and keydown toggles. `checked` shows only the confirmed file.
+// Space's keyup could activate another row after a refresh moves focus, so keydown toggles.
 const Completion = <M>(h: Html.H<M>, todo: TodoItem, toggle: M | null) =>
 	h.label
 		.class(

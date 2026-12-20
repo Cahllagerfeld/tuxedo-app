@@ -42,7 +42,6 @@ const ghostButton = `inline-flex h-8 gap-1.5 px-2.5 ${ghost} data-disabled:curso
 const outlineButton =
 	"inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-sm font-medium whitespace-nowrap shadow-xs outline-none transition-all hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50";
 
-// A focused Undo keeps focus while it runs.
 const Undo = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 	const label = options.shown?.undoLabel;
 	return Button(h, {
@@ -152,7 +151,6 @@ const Reader = <M>(h: Html.H<M>, options: ShellOptions<M>, reader: ReaderProject
 			.key("content")
 			.class(
 				"flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
-				// The narrow sheet covers the List, so keep focus out of it.
 				options.sidebarSheetOpen && "max-md:[interactivity:inert]"
 			)
 			.children(

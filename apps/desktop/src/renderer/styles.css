@@ -4,7 +4,6 @@
 
 @source "../lib/modules/workspace/ui/workspace-colors.ts";
 
-/* Electron follows the system appearance through prefers-color-scheme. */
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
 :root {

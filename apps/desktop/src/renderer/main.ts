@@ -11,5 +11,4 @@ const Main = Layer.suspend(() =>
 
 const running = Effect.runFork(Layer.launch(Main));
 
-// Interrupting the mount removes the Todo-file change listener before the page goes away.
 window.addEventListener("pagehide", () => Effect.runFork(Fiber.interrupt(running)), { once: true });

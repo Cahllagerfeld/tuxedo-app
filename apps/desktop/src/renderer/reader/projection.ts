@@ -32,7 +32,6 @@ export function projectReader(session: ReadySession, today: string): ReaderProje
 	const workspace = session.catalogue.workspaces.find(
 		(candidate) => candidate.id === session.catalogue.active_workspace_id
 	);
-	// The contract guarantees a ready session's file belongs to its Active workspace.
 	if (!workspace) throw new Error("Ready session has no Active workspace");
 	const sortOrder: TodoSortOrder = workspace.sort_order ?? "file";
 	const showDeferred = workspace.show_deferred ?? false;

@@ -15,7 +15,6 @@ export type PendingWrite =
 	| { readonly kind: "completion"; readonly request: CompletionRequest }
 	| { readonly kind: "undo"; readonly request: UndoRequest };
 
-/** `setTodoCompletion` and `undoTodo` share the Todo outcome. */
 export type TodoOutcome = DesktopResponse<"setTodoCompletion">;
 
 export type SessionState = {
@@ -25,7 +24,6 @@ export type SessionState = {
 	readonly reading: boolean;
 	readonly readFailure: string | null;
 	readonly pending: PendingWrite | null;
-	/** Owes a `refreshSession` before writes: a write was rejected or its outcome is unknown. */
 	readonly recovering: boolean;
 	readonly notice: string | null;
 };
@@ -91,14 +89,12 @@ export function observedChange(state: SessionState, change: ObservedRevision): S
 	const { observed } = state;
 	const newer =
 		observed === null || observed.scope !== change.scope || change.revision > observed.revision;
-	// A repeated or older notification adds nothing, so it cannot restart a failed read.
 	return newer ? next({ ...state, observed: change }) : stay(state);
 }
 
 export function readSucceeded(state: SessionState, confirmed: ConfirmedSession): SessionStep {
 	const { shown } = state;
-	// A recovery finding the catalogue unavailable keeps the last display read-only. Both refusals
-	// keep any owed recovery and offer Retry rather than rereading in a loop.
+	// Refusals keep the owed recovery and offer Retry instead of rereading in a loop.
 	if (
 		state.recovering &&
 		shown?.session.status === "ready" &&
@@ -108,7 +104,7 @@ export function readSucceeded(state: SessionState, confirmed: ConfirmedSession):
 	const accepted =
 		shown === null || shown.scope !== confirmed.scope || confirmed.revision >= shown.revision;
 	if (!accepted) return readFailed(state, "The Workspace session answered with an older revision.");
-	// Scope is fixed per backend, so another scope's notification is obsolete once this one answers.
+	// Scope is fixed per backend, so another scope's notification is obsolete.
 	const observed = state.observed?.scope === confirmed.scope ? state.observed : null;
 	return next({
 		...state,
@@ -173,7 +169,6 @@ function submit(state: SessionState, write: PendingWrite): SessionStep {
 
 export type CompletionTarget = Pick<CompletionRequest, "lineNumber" | "expectedRaw" | "completed">;
 
-// Rebuilds the request from the confirmed snapshot, never from the rendered row.
 export function requestedCompletion(
 	state: SessionState,
 	identity: Identity | null,
@@ -205,8 +200,7 @@ export function requestedUndo(state: SessionState, identity: Identity | null): S
 const isPending = ({ pending }: SessionState, write: PendingWrite) =>
 	pending?.kind === write.kind && sameIdentity(pending.request, write.request);
 
-// The shown identity must still be the request's, so a late result cannot land on another
-// Workspace that shares the path.
+// A late result must not land on another Workspace that shares the path.
 function merge(
 	shown: ConfirmedSession | null,
 	request: PendingWrite["request"],
@@ -226,7 +220,6 @@ function merge(
 		scope: shown.scope,
 		revision: confirmed.revision,
 		session: { ...shown.session, todo_file: confirmed.todo_file },
-		// An absent label means the backend cleared Undo.
 		...(confirmed.undoLabel ? { undoLabel: confirmed.undoLabel } : {}),
 	};
 }

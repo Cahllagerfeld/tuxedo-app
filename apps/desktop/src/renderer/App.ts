@@ -25,7 +25,7 @@ import {
 } from "./session";
 import { Shell } from "./shell/Shell";
 
-// Validated by the Desktop Layer at the bridge; the Model only carries them.
+// Validated at the Desktop bridge.
 const Confirmed = Schema.declare(
 	(value: unknown): value is ConfirmedSession => typeof value === "object" && value !== null
 );
@@ -172,7 +172,6 @@ const session = (transition: (state: SessionState) => SessionStep) =>
 		}
 	});
 
-// Binds to the rendered identity, so a message from an outdated render is refused, not retargeted.
 const completionMessage = (shown: ConfirmedSession | null) => {
 	const identity = identityOf(shown);
 	return (item: TodoItem) =>
@@ -239,13 +238,11 @@ export const AppNoDeps = AppDef.make({
 		return [
 			Subscription.make("todo-file-changes", todoFileChanges),
 			Subscription.make("local-date", localDates),
-			// The sheet exists only below `md`.
 			model.sidebarSheetOpen &&
 				HtmlSubscription.onMediaQuery("(min-width: 48rem)", (wide) =>
 					wide ? AppMessage.DismissedSidebarSheet() : undefined
 				),
-			// Keys match case-sensitively, so "Z" covers Caps Lock. Busy or stale presses are refused by
-			// `requestedUndo` yet still swallow the browser's Undo. The sheet holds focus like a modal.
+			// "Z" covers Caps Lock; refused presses still swallow the browser's Undo.
 			identity !== null &&
 				!model.sidebarSheetOpen &&
 				HtmlSubscription.shortcuts(
