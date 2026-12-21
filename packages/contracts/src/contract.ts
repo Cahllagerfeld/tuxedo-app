@@ -10,9 +10,9 @@ import {
 	appendTodoLineRequestSchema,
 	bulkDeleteTodosRequestSchema,
 	bulkSetTodoCompletionRequestSchema,
-	editTodoLineRequestSchema,
 	reorderTodoRequestSchema,
 	setTodoCompletionRequestSchema,
+	todoLineEditRequestSchema,
 	todoMutationRequestSchema,
 	todoOutcomeSchema,
 	undoTodoRequestSchema,
@@ -46,7 +46,9 @@ export {
 	bulkSetTodoCompletionRequestSchema,
 	editTodoLineRequestSchema,
 	reorderTodoRequestSchema,
+	scheduleTodoLineRequestSchema,
 	setTodoCompletionRequestSchema,
+	todoLineEditRequestSchema,
 	todoMutationRequestSchema,
 	undoTodoRequestSchema,
 } from "./todo-operations";
@@ -139,7 +141,7 @@ export const desktopContract = {
 	},
 	editTodoLine: {
 		channel: "tuxedo:edit-todo-line",
-		request: editTodoLineRequestSchema,
+		request: todoLineEditRequestSchema,
 		response: todoOutcomeSchema,
 	},
 	switchWorkspace: {

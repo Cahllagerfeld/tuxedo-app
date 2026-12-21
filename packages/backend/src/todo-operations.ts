@@ -7,7 +7,7 @@ import {
 	bulkDeleteTodosRequestSchema,
 	undoTodoRequestSchema,
 	appendTodoLineRequestSchema,
-	editTodoLineRequestSchema,
+	todoLineEditRequestSchema,
 	type DesktopRequest,
 } from "@tuxedo/contracts";
 
@@ -19,6 +19,7 @@ import { attempt, readContents } from "./operation";
 import { appendTodoLine, newTodoLine, replaceRawTodoLine } from "./raw-todo-line";
 import { recurringCompletion } from "./recurrence";
 import { replaceTodoLines } from "./replace-todo-lines";
+import { scheduledTodoLine } from "./schedule-todo";
 import type { SessionState } from "./session";
 import { parseTodoFile, parseTodoLine } from "./todo-file";
 import { createTodoMutations } from "./todo-mutation";
@@ -138,12 +139,21 @@ export function createTodoOperations(state: SessionState) {
 			}),
 		editTodoLine: (request: DesktopRequest<"editTodoLine">) =>
 			Effect.gen(function* () {
-				const { raw, ...target } = yield* attempt(() => editTodoLineRequestSchema.parse(request));
+				const input = yield* attempt(() => todoLineEditRequestSchema.parse(request));
+				const { scope, revision, workspaceId, lineNumber, expectedRaw } = input;
 				const today = new Date((yield* Identity).now());
 				return yield* mutateTodo(
-					target,
+					{ scope, revision, workspaceId, lineNumber, expectedRaw },
 					"Undo edit",
-					(contents, item) => replaceRawTodoLine(contents, item, raw, today),
+					(contents, item) =>
+						replaceRawTodoLine(
+							contents,
+							item,
+							"raw" in input
+								? input.raw
+								: scheduledTodoLine(item, input.schedule.field, input.schedule.date),
+							today
+						),
 					true
 				);
 			}),

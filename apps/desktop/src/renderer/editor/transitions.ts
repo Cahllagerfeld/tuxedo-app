@@ -1,6 +1,7 @@
 import {
 	appendTodoLineRequestSchema,
 	editTodoLineRequestSchema,
+	scheduleTodoLineRequestSchema,
 	type ConfirmedSession,
 	type DesktopRequest,
 	type DesktopResponse,
@@ -27,9 +28,8 @@ import {
 	type SessionState,
 	type SessionStep,
 } from "../session/state";
-import { isDeferred, validDueDate } from "../todoMetadata";
+import { isDeferred } from "../todoMetadata";
 import { applySuggestion, suggestions, tokenStart } from "./autocomplete";
-import { scheduledLine } from "./scheduledLine";
 import { EditorAction, type Completion, type Draft, type DraftSource } from "./state";
 
 export type EditorModel = SessionState & {
@@ -315,7 +315,8 @@ function moved(state: EditorModel, target: ItemTarget, direction: "up" | "down")
 	return requestedReorder(state, identityOf(state.shown), order);
 }
 
-// Rewrites one displayed open item's `due:` or `t:` through the same checked edit as the inline editor.
+// Sets or clears one displayed open item's `due:` or `t:` through the checked raw-line edit.
+// The backend derives the Raw line and rejects changes beyond that field.
 function scheduled(
 	state: EditorModel,
 	target: ItemTarget,
@@ -326,16 +327,15 @@ function scheduled(
 	const item = current?.shown.session.todo_file.items.find((item) =>
 		sameTarget(targetOf(item), target)
 	);
-	if (!current || !item || item.completed || (date !== null && !validDueDate(date)))
+	if (!current || !item || item.completed || item.metadata[field] === (date ?? undefined))
 		return stay(state);
-	const raw = scheduledLine(item, field, date);
-	const parsed = editTodoLineRequestSchema.safeParse({
+	const parsed = scheduleTodoLineRequestSchema.safeParse({
 		...current.identity,
 		lineNumber: item.line_number,
 		expectedRaw: item.raw,
-		raw,
+		schedule: { field, date },
 	});
-	return raw !== item.raw && parsed.success
+	return parsed.success
 		? submit(state, { kind: "editTodoLine", request: parsed.data })
 		: stay(state);
 }

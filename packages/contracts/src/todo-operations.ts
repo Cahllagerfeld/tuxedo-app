@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { effectValidator } from "./effect-validation";
-import { TodoFileSchema, TodoItemSchema } from "./todo";
+import { TodoDate, TodoFileSchema, TodoItemSchema } from "./todo";
 import { Rejected, Revision, sessionTarget, UndoLabel, UUID } from "./workspace";
 
 const TodoMutationRequest = Schema.Struct({
@@ -22,8 +22,16 @@ const RawTodoLine = Schema.String.check(
 export const appendTodoLineRequestSchema = effectValidator(
 	Schema.Struct({ ...sessionTarget, raw: RawTodoLine })
 );
-export const editTodoLineRequestSchema = effectValidator(
-	Schema.Struct({ ...TodoMutationRequest.fields, raw: RawTodoLine })
+const EditTodoLineRequest = Schema.Struct({ ...TodoMutationRequest.fields, raw: RawTodoLine });
+export const editTodoLineRequestSchema = effectValidator(EditTodoLineRequest);
+// Sets or clears one item's effective `due:` or `t:`; the backend derives the Raw line.
+const ScheduleTodoLineRequest = Schema.Struct({
+	...TodoMutationRequest.fields,
+	schedule: Schema.Struct({ field: Schema.Literals(["due", "t"]), date: Schema.NullOr(TodoDate) }),
+});
+export const scheduleTodoLineRequestSchema = effectValidator(ScheduleTodoLineRequest);
+export const todoLineEditRequestSchema = effectValidator(
+	Schema.Union([EditTodoLineRequest, ScheduleTodoLineRequest])
 );
 const ConfirmedTodoSchema = Schema.Struct({
 	scope: Schema.mutableKey(UUID),
