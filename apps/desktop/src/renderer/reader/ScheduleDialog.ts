@@ -7,6 +7,7 @@ import { EditorAction } from "../editor/state";
 import { Icon } from "../shell/icon";
 import { dialogBackdrop, dialogViewport, outlineButton, primaryButton } from "../shell/ui";
 import type { ReaderProjection } from "./projection";
+import { ReturnDialogFocus } from "./rowNavigation";
 import { ReaderAction, sameTarget, targetOf, type ReaderOptions } from "./state";
 import { ghost, input } from "./styles";
 
@@ -64,6 +65,7 @@ export const ScheduleDialog = <M>(
 									"grid w-full max-w-xs gap-4 rounded-xl border border-border bg-background p-4 text-sm text-foreground shadow-lg outline-none [app-region:no-drag]"
 								)
 							)
+							.onMount(ReturnDialogFocus({ line: scheduling?.target.line ?? -1 }))
 							.children(
 								h.div.class("grid min-w-0 gap-1").children(
 									dialog.title(h.h2.class("text-base font-medium")).children(text.title),

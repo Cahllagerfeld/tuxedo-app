@@ -345,19 +345,27 @@ try {
 			.join("-");
 	};
 	const schedule = async (key, title, settle = "Enter") => {
-		await row("Plan sprint").focus();
 		await page.keyboard.press(key);
 		const picker = page.getByRole("dialog", { name: title, exact: true });
 		await picker.waitFor();
 		await page.keyboard.press(settle);
 		await picker.waitFor({ state: "detached" });
 	};
+	const focusedRow = () =>
+		page.evaluate(() => document.activeElement?.closest("[data-virtual-list-item]")?.dataset.raw);
+	// One click on the description opens Details and focuses the row; the keyboard does the rest.
+	await page
+		.locator("[data-virtual-list-item]")
+		.filter({ has: row("Plan sprint") })
+		.getByText("Plan sprint")
+		.click();
 	await schedule("d", "Set due date", "Escape");
 	assert.equal(await readFile(todoPath, "utf8"), edited);
 	await schedule("d", "Set due date");
 	await undo("Undo edit").waitFor();
 	const dated = edited.replace("board:doing", `board:doing due:${localDate(0)}`);
 	assert.equal(await readFile(todoPath, "utf8"), dated);
+	assert.match((await focusedRow()) ?? "", /Plan sprint/, "Focus stays on the rewritten row");
 	await schedule("s", "Defer until");
 	await row("Plan sprint").waitFor({ state: "detached" });
 	assert.equal(
@@ -365,6 +373,7 @@ try {
 		dated.replace(/due:\S+/, (due) => `${due} t:${localDate(1)}`),
 		"Deferring keeps the Due date"
 	);
+	assert.ok(await focusedRow(), "Focus moves to the next row once the deferred one hides");
 	console.log("D then Enter set today's Due date and S then Enter deferred until tomorrow.");
 
 	const external = "(B) External insertion +Observed @desk\r\nPlan sprint +Launch board:doing\n";

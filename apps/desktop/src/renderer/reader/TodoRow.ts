@@ -11,7 +11,7 @@ import {
 	isDeferred,
 	showFromDate,
 } from "../todoMetadata";
-import { RowCommand, RowMenu } from "./RowMenu";
+import { RowCommand, RowMenu, rowKeys } from "./RowMenu";
 
 const priorityClass: Record<string, string> = {
 	A: "bg-(--priority-a-muted) text-(--priority-a)",
@@ -137,23 +137,24 @@ export type RowCommands<M> = {
 	readonly moveDown: M | null;
 };
 
-const rowShortcuts = <M>(commands: RowCommands<M>) =>
-	HtmlKeyboard.shortcuts(
-		[
-			commands.toggle && { key: " ", message: commands.toggle },
-			commands.edit && { key: "Enter", message: commands.edit },
-			commands.edit && { key: "e", message: commands.edit },
-			commands.edit && { key: "E", message: commands.edit },
-			commands.due && { key: "d", message: commands.due },
-			commands.due && { key: "D", message: commands.due },
-			commands.defer && { key: "s", message: commands.defer },
-			commands.defer && { key: "S", message: commands.defer },
-			commands.remove && { key: "Delete", message: commands.remove },
-			commands.remove && { key: "Backspace", message: commands.remove },
-			commands.moveUp && { key: "ArrowUp", alt: true, message: commands.moveUp },
-			commands.moveDown && { key: "ArrowDown", alt: true, message: commands.moveDown },
-		].filter((row) => row !== null)
-	);
+const rowShortcuts = <M>(commands: RowCommands<M>) => {
+	const message: Record<RowCommand, M | null> = {
+		details: null,
+		edit: commands.edit,
+		due: commands.due,
+		defer: commands.defer,
+		up: commands.moveUp,
+		down: commands.moveDown,
+		delete: commands.remove,
+	};
+	return HtmlKeyboard.shortcuts([
+		...(commands.toggle === null ? [] : [{ key: " ", message: commands.toggle }]),
+		...rowKeys.flatMap(({ key, alt, command }) => {
+			const sent = message[command];
+			return sent === null ? [] : [{ key, alt, message: sent }];
+		}),
+	]);
+};
 
 // Space's keyup could activate another row after a refresh moves focus, so keydown toggles.
 const Completion = <M>(h: Html.H<M>, todo: TodoItem, commands: RowCommands<M>) =>

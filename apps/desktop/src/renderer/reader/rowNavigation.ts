@@ -31,6 +31,11 @@ function neighbour(viewport: HTMLElement, from: EventTarget | null, step: number
 	return viewport.querySelector<HTMLElement>(`${ITEM}[data-index="${index}"]`);
 }
 
+const focusLost = () => {
+	const active = document.activeElement;
+	return active === null || active === document.body || !active.isConnected;
+};
+
 function moveFocus(viewport: HTMLElement, event: KeyboardEvent) {
 	const step = delta(event);
 	if (
@@ -53,23 +58,82 @@ function moveFocus(viewport: HTMLElement, event: KeyboardEvent) {
 	item.scrollIntoView({ block: "nearest" });
 }
 
+const rowControl = (item: Element | null) =>
+	item === null || item.hasAttribute(EDITOR_SLOT)
+		? null
+		: item.querySelector<HTMLElement>(ROW_CONTROL);
+
+// The row on `line`, else the one now at `index` or just above it, else the List itself.
+function focusRow(viewport: HTMLElement, line: number, index: number) {
+	const control =
+		rowControl(viewport.querySelector(`${ITEM}[data-line="${line}"]`)) ??
+		rowControl(viewport.querySelector(`${ITEM}[data-index="${index}"]`)) ??
+		rowControl(viewport.querySelector(`${ITEM}[data-index="${index - 1}"]`));
+	(control ?? viewport).focus({ preventScroll: true });
+}
+
+type Focused = { readonly item: HTMLElement; readonly line: number; readonly index: number };
+
+// A write rebuilds its row, keyed by raw line, so focus there would fall to the page or the List.
+// It returns to the row on the same line, or the row that took its place once it was hidden.
+function followRows(viewport: HTMLElement, signal: AbortSignal) {
+	let focused: Focused | null = null;
+	viewport.addEventListener(
+		"focusin",
+		({ target }) => {
+			const item = target instanceof Element ? target.closest<HTMLElement>(ITEM) : null;
+			focused =
+				item === null || item.hasAttribute(EDITOR_SLOT)
+					? null
+					: { item, line: Number(item.dataset.line), index: Number(item.dataset.index) };
+		},
+		{ signal }
+	);
+	const observer = new MutationObserver(() => {
+		if (focused === null || focused.item.isConnected) return;
+		const active = document.activeElement;
+		const lost =
+			focusLost() ||
+			(active instanceof HTMLElement && viewport.contains(active) && active.closest(ITEM) === null);
+		const { line, index } = focused;
+		focused = null;
+		if (lost) focusRow(viewport, line, index);
+	});
+	observer.observe(viewport, { childList: true, subtree: true });
+	signal.addEventListener("abort", () => observer.disconnect());
+}
+
 export const RowNavigation = Mount.make("RowNavigation", { args: {} }, (viewport: HTMLElement) =>
 	Effect.acquireRelease(
 		Effect.sync(() => {
-			const listener = (event: KeyboardEvent) => moveFocus(viewport, event);
-			viewport.addEventListener("keydown", listener);
-			return listener;
+			const controller = new AbortController();
+			viewport.addEventListener("keydown", (event) => moveFocus(viewport, event), {
+				signal: controller.signal,
+			});
+			followRows(viewport, controller.signal);
+			return controller;
 		}),
-		(listener) => Effect.sync(() => viewport.removeEventListener("keydown", listener))
+		(controller) => Effect.sync(() => controller.abort())
 	).pipe(Effect.andThen(Effect.never))
 );
 
-type Slot = { readonly line: number; readonly raw: string };
+// A dialog about one row returns focus to that row when it closes and nothing else holds focus,
+// as after a menu that opened it has gone.
+export const ReturnDialogFocus = Mount.make(
+	"ReturnDialogFocus",
+	{ args: { line: Schema.Number } },
+	(_node: HTMLElement, args) =>
+		Effect.acquireRelease(Effect.void, () =>
+			Effect.sync(() =>
+				queueMicrotask(() => {
+					const viewport = document.querySelector<HTMLElement>(VIEWPORT);
+					if (viewport !== null && focusLost()) focusRow(viewport, args.line, -1);
+				})
+			)
+		).pipe(Effect.andThen(Effect.never))
+);
 
-const focusLost = () => {
-	const active = document.activeElement;
-	return active === null || active === document.body || !active.isConnected;
-};
+type Slot = { readonly line: number; readonly raw: string };
 
 function restoreFocus(viewport: HTMLElement | null, slot: Slot, closed: string | null) {
 	if (viewport === null || !viewport.isConnected || !focusLost()) return;
