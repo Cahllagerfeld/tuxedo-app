@@ -168,4 +168,28 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 			}).pipe(Effect.provideService(Desktop, desktop));
 		})
 	);
+
+	it.effect("chooses Today from the keyboard while a Quick add draft is being typed", () =>
+		Effect.gen(function* () {
+			const disk = confirmed(0, [item(1, "Call Sam", false)]);
+			const desktop = stubDesktop({
+				readSession: Effect.succeed(disk),
+				refreshSession: Effect.succeed(disk),
+			});
+			yield* Effect.gen(function* () {
+				const play = yield* HtmlPlay.make(App, { today: "2026-12-21" });
+				const quickAdd = HtmlLocator.label("Add a Todo item");
+				yield* play.focus(quickAdd);
+				yield* play.type(quickAdd, "Water plants");
+
+				yield* play.press("1", { meta: true });
+				yield* play.expect(Locator.text("Nothing left for today")).toExist();
+				yield* play.expect(Locator.text("Mon 21 December · 0 items")).toExist();
+				yield* play.expect(quickAdd).toHaveValue("Water plants");
+
+				yield* play.press("2", { meta: true });
+				yield* play.expect(callSam).toExist();
+			}).pipe(Effect.provideService(Desktop, desktop));
+		})
+	);
 });

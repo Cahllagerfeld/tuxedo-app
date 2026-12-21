@@ -4,7 +4,7 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 export type TodoDueCategory = "overdue" | "today" | "upcoming" | "none" | "invalid";
 export const dueLabels: Record<TodoDueCategory, string> = {
 	overdue: "Overdue",
-	today: "Today",
+	today: "Due today",
 	upcoming: "Upcoming",
 	none: "No due date",
 	invalid: "Invalid due date",
