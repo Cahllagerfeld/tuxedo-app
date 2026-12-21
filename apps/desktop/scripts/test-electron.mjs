@@ -371,13 +371,24 @@ try {
 	const next = new Date(now.getFullYear(), now.getMonth() + 1, 15);
 	const picked = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-15`;
 	await page.keyboard.press("d");
-	const calendar = page.getByRole("dialog", { name: "Set due date", exact: true });
+	const picker = page.getByRole("dialog", { name: "Set due date", exact: true });
+	const calendar = page.getByRole("dialog", { name: "Due date", exact: true });
+	const dateButton = picker.getByRole("button", {
+		name: new RegExp(`^Due date: .*${localDate(0)}$`),
+	});
+	// Escape closes only the calendar popup, and the displayed date opens it again.
+	await dateButton.click();
+	await page.keyboard.press("Escape");
+	await calendar.waitFor({ state: "detached" });
+	await picker.waitFor();
+	await dateButton.click();
 	await calendar.getByRole("button", { name: "Next month", exact: true }).click();
 	await calendar
 		.getByRole("grid")
 		.locator("button:not([data-outside-month])")
 		.filter({ hasText: /^15$/ })
 		.click();
+	await picker.waitFor({ state: "detached" });
 	await page.locator(`[data-virtual-list-item][data-raw$="due:${picked}"]`).waitFor();
 	const rescheduled = dated.replace(`due:${localDate(0)}`, `due:${picked}`);
 	assert.equal(await readFile(todoPath, "utf8"), rescheduled, "The calendar writes the local date");

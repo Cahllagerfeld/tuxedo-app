@@ -8,19 +8,17 @@ import { Icon } from "../shell/icon";
 import { dialogBackdrop, dialogViewport, outlineButton } from "../shell/ui";
 import type { ReaderProjection } from "./projection";
 import { ReturnDialogFocus } from "./rowNavigation";
-import { ScheduleCalendar } from "./ScheduleCalendar";
+import { ScheduleCalendar, weekdayOf } from "./ScheduleCalendar";
 import { ReaderAction, sameTarget, targetOf, type ReaderOptions } from "./state";
 import { ghost } from "./styles";
 
 const DAY_MS = 86_400_000;
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
-const weekdayOf = (date: string) => weekday.format(new Date(`${date}T00:00:00Z`));
 const nextDay = (date: string) =>
 	new Date(Date.parse(`${date}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
 
 const copy = {
-	due: { title: "Set due date", current: "Due", clear: "Clear due date" },
-	t: { title: "Defer until", current: "Show from", clear: "Clear Show from" },
+	due: { title: "Set due date", label: "Due date", clear: "Clear due date" },
+	t: { title: "Defer until", label: "Show from date", clear: "Clear Show from" },
 } as const;
 
 // Open from a row's D or S, or its menu. The first suggestion takes focus, so D then Enter sets
@@ -74,11 +72,7 @@ export const ScheduleDialog = <M>(
 									dialog
 										.description(h.p.class("truncate text-muted-foreground"))
 										.attr("title", item?.raw ?? "")
-										.children(
-											item?.description ?? "",
-											current !== undefined &&
-												h.span.class("block text-xs").children(`${text.current} ${current}`)
-										)
+										.children(item?.description ?? "")
 								),
 								Toolbar(h, {
 									key: "schedule-suggestions",
@@ -132,6 +126,7 @@ export const ScheduleDialog = <M>(
 									key: `${scheduling?.target.line}:${scheduling?.target.raw}:${field}`,
 									props: {
 										value: current ?? null,
+										label: text.label,
 										today,
 										min: earliest,
 										disabled,
