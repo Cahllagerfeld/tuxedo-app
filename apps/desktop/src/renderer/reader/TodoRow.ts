@@ -131,6 +131,8 @@ export type RowCommands<M> = {
 	readonly toggle: M | null;
 	readonly edit: M | null;
 	readonly remove: M | null;
+	readonly due: M | null;
+	readonly defer: M | null;
 	readonly moveUp: M | null;
 	readonly moveDown: M | null;
 };
@@ -142,6 +144,10 @@ const rowShortcuts = <M>(commands: RowCommands<M>) =>
 			commands.edit && { key: "Enter", message: commands.edit },
 			commands.edit && { key: "e", message: commands.edit },
 			commands.edit && { key: "E", message: commands.edit },
+			commands.due && { key: "d", message: commands.due },
+			commands.due && { key: "D", message: commands.due },
+			commands.defer && { key: "s", message: commands.defer },
+			commands.defer && { key: "S", message: commands.defer },
 			commands.remove && { key: "Delete", message: commands.remove },
 			commands.remove && { key: "Backspace", message: commands.remove },
 			commands.moveUp && { key: "ArrowUp", alt: true, message: commands.moveUp },
@@ -164,7 +170,7 @@ const Completion = <M>(h: Html.H<M>, todo: TodoItem, commands: RowCommands<M>) =
 					type: "checkbox",
 					"aria-label": todo.description,
 					"aria-disabled": `${commands.toggle === null}`,
-					"aria-keyshortcuts": "Space Enter E Delete Alt+ArrowUp Alt+ArrowDown",
+					"aria-keyshortcuts": "Space Enter E D S Delete Alt+ArrowUp Alt+ArrowDown",
 				})
 				.checked(todo.completed)
 				.on("click", () => commands.toggle ?? undefined, { preventDefault: "always" })
@@ -202,6 +208,8 @@ const RowActionsMenu = <M>(
 	const menu: Record<RowCommand, M | null> = {
 		details: actions.details,
 		edit: actions.edit,
+		due: actions.due,
+		defer: actions.defer,
 		up: actions.moveUp,
 		down: actions.moveDown,
 		delete: actions.remove,

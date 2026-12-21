@@ -337,6 +337,36 @@ try {
 		"Quick add and inline edit with Project and Context autocomplete, Space completion and Undo kept every other byte."
 	);
 
+	const localDate = (offset) => {
+		const date = new Date();
+		date.setDate(date.getDate() + offset);
+		return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+			.map((part) => String(part).padStart(2, "0"))
+			.join("-");
+	};
+	const schedule = async (key, title, settle = "Enter") => {
+		await row("Plan sprint").focus();
+		await page.keyboard.press(key);
+		const picker = page.getByRole("dialog", { name: title, exact: true });
+		await picker.waitFor();
+		await page.keyboard.press(settle);
+		await picker.waitFor({ state: "detached" });
+	};
+	await schedule("d", "Set due date", "Escape");
+	assert.equal(await readFile(todoPath, "utf8"), edited);
+	await schedule("d", "Set due date");
+	await undo("Undo edit").waitFor();
+	const dated = edited.replace("board:doing", `board:doing due:${localDate(0)}`);
+	assert.equal(await readFile(todoPath, "utf8"), dated);
+	await schedule("s", "Defer until");
+	await row("Plan sprint").waitFor({ state: "detached" });
+	assert.equal(
+		await readFile(todoPath, "utf8"),
+		dated.replace(/due:\S+/, (due) => `${due} t:${localDate(1)}`),
+		"Deferring keeps the Due date"
+	);
+	console.log("D then Enter set today's Due date and S then Enter deferred until tomorrow.");
+
 	const external = "(B) External insertion +Observed @desk\r\nPlan sprint +Launch board:doing\n";
 	await writeFile(todoPath, external);
 	await row("External insertion").waitFor();

@@ -7,8 +7,15 @@ import {
 } from "@tuxedo/contracts";
 
 import { projectReader } from "../reader/projection";
-import { sameTarget, targetOf, type ItemTarget, type ReaderState } from "../reader/state";
+import {
+	sameTarget,
+	targetOf,
+	type ItemTarget,
+	type ReaderState,
+	type ScheduleField,
+} from "../reader/state";
 import { requestedBulkCompletion, requestedDeletion, requestedReorder } from "../session/items";
+import { currentReady } from "../session/requests";
 import {
 	canWrite,
 	identityOf,
@@ -20,8 +27,9 @@ import {
 	type SessionState,
 	type SessionStep,
 } from "../session/state";
-import { isDeferred } from "../todoMetadata";
+import { isDeferred, validDueDate } from "../todoMetadata";
 import { applySuggestion, suggestions, tokenStart } from "./autocomplete";
+import { scheduledLine } from "./scheduledLine";
 import { EditorAction, type Completion, type Draft, type DraftSource } from "./state";
 
 export type EditorModel = SessionState & {
@@ -307,6 +315,31 @@ function moved(state: EditorModel, target: ItemTarget, direction: "up" | "down")
 	return requestedReorder(state, identityOf(state.shown), order);
 }
 
+// Rewrites one displayed open item's `due:` or `t:` through the same checked edit as the inline editor.
+function scheduled(
+	state: EditorModel,
+	target: ItemTarget,
+	field: ScheduleField,
+	date: string | null
+): SessionStep {
+	const current = currentReady(state, identityOf(state.shown));
+	const item = current?.shown.session.todo_file.items.find((item) =>
+		sameTarget(targetOf(item), target)
+	);
+	if (!current || !item || item.completed || (date !== null && !validDueDate(date)))
+		return stay(state);
+	const raw = scheduledLine(item, field, date);
+	const parsed = editTodoLineRequestSchema.safeParse({
+		...current.identity,
+		lineNumber: item.line_number,
+		expectedRaw: item.raw,
+		raw,
+	});
+	return raw !== item.raw && parsed.success
+		? submit(state, { kind: "editTodoLine", request: parsed.data })
+		: stay(state);
+}
+
 export function pressedQuickAdd<S extends EditorModel>(state: S): EditorStep<S> {
 	const { draft } = state;
 	if (draft === null || (editing(draft) && draftStatus(draft) === "clean"))
@@ -356,5 +389,11 @@ export function changedEditor<S extends EditorModel>(
 		SetSelectionCompletion: ({ completed }) =>
 			write(() => requestedBulkCompletion(state, identity, selectedTargets(state), completed)),
 		Moved: ({ target, direction }) => write(() => moved(state, target, direction)),
+		Scheduled: ({ target, field, date }) => {
+			// The picker closes whether or not anything is written.
+			const step = write(() => scheduled(state, target, field, date));
+			const reader = { ...step.state.reader, scheduling: null };
+			return { ...step, state: { ...step.state, reader } };
+		},
 	});
 }

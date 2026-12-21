@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 
-import { ItemTarget } from "../reader/state";
+import { ItemTarget, ScheduleField } from "../reader/state";
 import type { Suggestion } from "./autocomplete";
 
 export const EditorAction = UiSchema.TaggedEnum({
@@ -19,6 +19,8 @@ export const EditorAction = UiSchema.TaggedEnum({
 	DeletedSelection: {},
 	SetSelectionCompletion: { completed: Schema.Boolean },
 	Moved: { target: ItemTarget, direction: Schema.Literals(["up", "down"]) },
+	/** Sets or clears (`null`) one open item's `due:` or `t:` date, as `YYYY-MM-DD`. */
+	Scheduled: { target: ItemTarget, field: ScheduleField, date: Schema.NullOr(Schema.String) },
 });
 export type EditorAction = typeof EditorAction.Type;
 
