@@ -95,7 +95,7 @@ Collapse the sidebar with ⌘B and switch Workspaces from the header +TuxedoApp 
 Apply Launch calls from the sidebar to replace the current search and filters +Launch @phone
 Apply a view saved with +Launch in a Workspace without it to see its absent filter match nothing +Launch @desk
 Search for invoice and turn on Show deferred to find this deferred invoice before its Show from date +Launch @desk t:2099-01-01
-Leave the window open past midnight or wake from sleep to see this move from Today to Overdue +Launch @desk due:2026-12-21
+Leave the window open past midnight or wake from sleep to see this change from Due today to Overdue +Launch @desk due:2026-12-21
 
 (A) Press ⌘N, type a line without a date and press Enter to see today's Creation date added +RawEdit @review
 Quick add a line with a future t: date to see where the hidden item went +RawEdit @review
