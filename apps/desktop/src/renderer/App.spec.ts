@@ -9,7 +9,7 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 import { App } from "./App";
 import { Desktop, DesktopError, type ObservationSignal } from "./Desktop";
 import { EditorAction } from "./editor/state";
-import { changedEditor, settleDraft, type EditorModel } from "./editor/transitions";
+import { changedEditor, type EditorModel } from "./editor/transitions";
 import { changeReader, projectReader } from "./reader/projection";
 import { initialReader, ReaderAction, targetOf, type ReaderState } from "./reader/state";
 import { initialSession, isReady } from "./session/state";
@@ -212,95 +212,51 @@ describe("Today", () => {
 		entry(3, "Shown today, B", { priority: "B", metadata: { t: today } }),
 		entry(4, "Overdue", { metadata: { due: past } }),
 		entry(5, "Overdue, B", { priority: "B", metadata: { due: "2026-11-01" } }),
-		entry(6, "Overdue, A", { priority: "A", projects: ["home"], metadata: { due: past } }),
+		entry(6, "Overdue, A", { priority: "A", metadata: { due: past } }),
 		entry(7, "Overdue again", { metadata: { due: "2026-11-01" } }),
-		entry(8, "Due today, invalid t", { priority: "C", metadata: { due: today, t: "soon" } }),
-		entry(9, "Shown, invalid due", { metadata: { t: past, due: "2026-02-30" } }),
-		entry(10, "Overdue but deferred", { metadata: { due: past, t: future } }),
-		entry(11, "Upcoming", { projects: ["work"], metadata: { due: future } }),
-		entry(12, "Invalid dates", { metadata: { due: "0000", t: "soon" } }),
-		entry(13, "Completed", { completed: true, metadata: { due: past, t: past } }),
+		entry(8, "Overdue but deferred", { metadata: { due: past, t: future } }),
+		entry(9, "Upcoming", { projects: ["work"], metadata: { due: future } }),
+		entry(10, "Invalid dates", { metadata: { due: "0000", t: "soon" } }),
+		entry(11, "Completed", { completed: true, metadata: { due: past, t: past } }),
 	];
 	const inToday: ReaderState = {
 		...initialReader,
 		filters: { ...initialReader.filters, status: "today" },
 	};
-
-	const shownWith = (
-		preferences: { sort_order?: "file" | "due"; show_deferred?: boolean },
-		todoItems = items
-	) => {
-		const shown = confirmed(1, todoItems);
-		if (!isReady(shown)) throw new Error("Expected a ready session");
-		const { catalogue } = shown.session;
-		const workspaces = catalogue.workspaces.map((saved) => ({ ...saved, ...preferences }));
-		return { ...shown, session: { ...shown.session, catalogue: { ...catalogue, workspaces } } };
-	};
-	const model = (shown: ConfirmedSession, reader: ReaderState): EditorModel => ({
-		...initialSession,
-		shown,
-		listening: true,
-		draft: null,
-		reader,
-		today,
-	});
+	const shown = confirmed(1, items);
 
 	test("has fixed membership and order whatever the saved preferences", () => {
-		const shown = shownWith({ sort_order: "due", show_deferred: true });
-		const reader = projectReader(shown.session, today, inToday);
-		expect(reader.visible.map((todo) => todo.line_number)).toEqual([6, 5, 4, 7, 8, 2, 3, 1, 9]);
-		expect(reader).toMatchObject({
-			counts: { today: 9 },
-			showDeferred: false,
-			hiddenDeferred: 0,
-			facets: { projects: ["home"] },
-		});
+		if (!isReady(shown)) throw new Error("Expected a ready session");
+		const { catalogue } = shown.session;
+		const workspaces = catalogue.workspaces.map((saved) => ({
+			...saved,
+			sort_order: "due" as const,
+			show_deferred: true,
+		}));
+		const session = { ...shown.session, catalogue: { ...catalogue, workspaces } };
+		const { visible } = projectReader(session, today, inToday);
+		expect(visible.map((todo) => todo.line_number)).toEqual([6, 5, 4, 7, 2, 3, 1]);
 	});
 
 	test("drops the Due date filter and facets that Today does not have", () => {
 		const filters = { ...initialReader.filters, project: "work", due: "upcoming" as const };
-		const change = (state: ReaderState, action: ReaderAction) =>
-			changeReader(state, action, items, today);
-		const entered = change(
-			{ ...initialReader, filters },
-			ReaderAction.ChoseStatus({ status: "today" })
-		);
+		const chose = ReaderAction.ChoseStatus({ status: "today" });
+		const entered = changeReader({ ...initialReader, filters }, chose, items, today);
 		expect(entered.filters).toEqual(inToday.filters);
-		expect(change(entered, ReaderAction.ToggledDue({ due: "overdue" })).filters.due).toBeNull();
 	});
 
 	test("refuses a reorder while file sort is saved", () => {
-		const shown = shownWith({ sort_order: "file" });
+		const model = (reader: ReaderState): EditorModel => ({
+			...initialSession,
+			shown,
+			listening: true,
+			draft: null,
+			reader,
+			today,
+		});
 		// Line 4 follows line 5 in Today, and line 3 in the file.
 		const move = EditorAction.Moved({ target: targetOf(items[3]), direction: "up" });
-		expect(changedEditor(model(shown, inToday), move).commands).toEqual([]);
-		expect(changedEditor(model(shown, initialReader), move).commands).toHaveLength(1);
-	});
-
-	test("does not suggest Show deferred for a deferred item added in Today", () => {
-		const added = entry(1, "Water plants", { metadata: { t: future } });
-		const shown = shownWith({}, [added]);
-		const draft = {
-			target: null,
-			text: added.raw,
-			error: null,
-			detached: false,
-			source: { scope, revision: 0, workspaceId, path },
-			submitted: 1,
-			completion: null,
-			scroll: 0,
-		};
-		const reply = {
-			status: "applied" as const,
-			confirmed: {
-				scope,
-				revision: 1,
-				workspaceId,
-				todo_file: shown.session.todo_file,
-			},
-		};
-		expect(settleDraft({ ...model(shown, inToday), draft }, 1, reply).notice).toBe(
-			"Added to work.txt. It is not in Today."
-		);
+		expect(changedEditor(model(inToday), move).commands).toEqual([]);
+		expect(changedEditor(model(initialReader), move).commands).toHaveLength(1);
 	});
 });

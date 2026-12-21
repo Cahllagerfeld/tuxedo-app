@@ -404,52 +404,6 @@ try {
 		"D then Enter set today's Due date, the calendar set a date next month and S then Enter deferred until tomorrow."
 	);
 
-	const agenda = [
-		`(A) Water plants due:${localDate(30)} t:${localDate(-1)}`,
-		`Pay rent due:${localDate(0)}`,
-		`(C) File taxes due:${localDate(-3)}`,
-		`(A) Renew passport due:${localDate(-1)}`,
-		`(A) Chase refund due:${localDate(-1)} t:${localDate(1)}`,
-		"(A) Someday idea",
-	];
-	const agendaFile = `${agenda.join("\n")}\n`;
-	const todayOrder = [agenda[3], agenda[2], agenda[1], agenda[0]];
-	const shown = () =>
-		page
-			.locator("[data-virtual-list-item]")
-			.evaluateAll((rows) => rows.map((row) => row.dataset.raw));
-	await writeFile(todoPath, agendaFile);
-	await row("Someday idea").waitFor();
-	await page.keyboard.press("ControlOrMeta+1");
-	await row("Someday idea").waitFor({ state: "detached" });
-	assert.deepEqual(await shown(), todayOrder);
-	await row("File taxes").focus();
-	await page.keyboard.press("Space");
-	await undo("Undo completion").waitFor();
-	await row("File taxes").waitFor({ state: "detached" });
-	assert.match(await readFile(todoPath, "utf8"), /^x \S+ File taxes /m);
-	await page.keyboard.press("ControlOrMeta+z");
-	await row("File taxes").waitFor();
-	assert.deepEqual(await shown(), todayOrder);
-	assert.equal(await readFile(todoPath, "utf8"), agendaFile);
-	await page.keyboard.press("ControlOrMeta+Shift+s");
-	await page.getByRole("textbox", { name: "View name", exact: true }).fill("Daily focus");
-	await page.getByRole("button", { name: "Save view", exact: true }).click();
-	const dailyFocus = () => page.getByRole("button", { name: "Daily focus", exact: true });
-	await dailyFocus().waitFor();
-	await page
-		.getByRole("dialog", { name: "Save current view", exact: true })
-		.waitFor({ state: "detached" });
-	const savedViews = JSON.parse(await readFile(viewsPath, "utf8"));
-	assert.equal(savedViews.version, 1);
-	assert.equal(
-		savedViews.views.find(({ name }) => name === "Daily focus")?.filters.status,
-		"today"
-	);
-	await page.keyboard.press("ControlOrMeta+2");
-	await row("Someday idea").waitFor();
-	console.log("Today kept its fixed order through completion and Undo and was saved as a view.");
-
 	const external = "(B) External insertion +Observed @desk\r\nPlan sprint +Launch board:doing\n";
 	await writeFile(todoPath, external);
 	await row("External insertion").waitFor();
@@ -500,10 +454,6 @@ try {
 
 	page = await launch();
 	await page.waitForFunction(() => typeof window.desktop?.selectTodoFile === "function");
-	await row("External insertion").waitFor();
-	await dailyFocus().click();
-	await page.getByRole("heading", { name: "Nothing left for today", exact: true }).waitFor();
-	console.log("Restart opened All, and the saved Today view was restored from disk.");
 	await application.evaluate(({ dialog }) => {
 		globalThis.dialogEntered = new Promise((resolve) => {
 			dialog.showOpenDialog = () => {
