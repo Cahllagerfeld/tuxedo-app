@@ -12,7 +12,7 @@ import { EditorAction } from "./editor/state";
 import { changedEditor, type EditorModel } from "./editor/transitions";
 import { changeReader, projectReader } from "./reader/projection";
 import { initialReader, ReaderAction, targetOf, type ReaderState } from "./reader/state";
-import { initialSession, isReady } from "./session/state";
+import { initialSession } from "./session/state";
 
 const scope = "6f1c2c1e-3a4b-4c5d-8e6f-7a8b9c0d1e2f";
 const workspaceId = "0b9c8d7e-6f5a-4b3c-9d2e-1f0a9b8c7d6e";
@@ -35,7 +35,16 @@ const item = (line_number: number, raw: string, completed: boolean): TodoItem =>
 	};
 };
 
-const confirmed = (revision: number, items: Array<TodoItem>): ConfirmedSession => ({
+type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
+type Preferences = Partial<
+	Pick<ReadySession["catalogue"]["workspaces"][number], "sort_order" | "show_deferred">
+>;
+
+const confirmed = (
+	revision: number,
+	items: Array<TodoItem>,
+	preferences: Preferences = {}
+): ConfirmedSession & { readonly session: ReadySession } => ({
 	scope,
 	revision,
 	session: {
@@ -50,6 +59,7 @@ const confirmed = (revision: number, items: Array<TodoItem>): ConfirmedSession =
 					color: "blue",
 					todo_path: path,
 					created_at: "2026-12-01T09:00:00Z",
+					...preferences,
 				},
 			],
 		},
@@ -176,11 +186,9 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 
 	it.effect("chooses Today from the keyboard while a Quick add draft is being typed", () =>
 		Effect.gen(function* () {
-			const disk = confirmed(0, [item(1, "Call Sam", false)]);
 			const added: Array<string> = [];
 			const desktop = stubDesktop({
-				readSession: Effect.succeed(disk),
-				refreshSession: Effect.succeed(disk),
+				readSession: Effect.succeed(confirmed(0, [item(1, "Call Sam", false)])),
 				appendTodoLine: ({ raw }) => (added.push(raw), Effect.never),
 			});
 			yield* Effect.gen(function* () {
@@ -226,14 +234,7 @@ describe("Today", () => {
 	const shown = confirmed(1, items);
 
 	test("has fixed membership and order whatever the saved preferences", () => {
-		if (!isReady(shown)) throw new Error("Expected a ready session");
-		const { catalogue } = shown.session;
-		const workspaces = catalogue.workspaces.map((saved) => ({
-			...saved,
-			sort_order: "due" as const,
-			show_deferred: true,
-		}));
-		const session = { ...shown.session, catalogue: { ...catalogue, workspaces } };
+		const { session } = confirmed(1, items, { sort_order: "due", show_deferred: true });
 		const { visible } = projectReader(session, today, inToday);
 		expect(visible.map((todo) => todo.line_number)).toEqual([6, 5, 4, 7, 2, 3, 1]);
 	});
