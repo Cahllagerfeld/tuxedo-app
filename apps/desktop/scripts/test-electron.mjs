@@ -366,15 +366,32 @@ try {
 	const dated = edited.replace("board:doing", `board:doing due:${localDate(0)}`);
 	assert.equal(await readFile(todoPath, "utf8"), dated);
 	assert.match((await focusedRow()) ?? "", /Plan sprint/, "Focus stays on the rewritten row");
+	// The calendar picks the 15th of next month; its row appears once the write is confirmed.
+	const now = new Date();
+	const next = new Date(now.getFullYear(), now.getMonth() + 1, 15);
+	const picked = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-15`;
+	await page.keyboard.press("d");
+	const calendar = page.getByRole("dialog", { name: "Set due date", exact: true });
+	await calendar.getByRole("button", { name: "Next month", exact: true }).click();
+	await calendar
+		.getByRole("grid")
+		.locator("button:not([data-outside-month])")
+		.filter({ hasText: /^15$/ })
+		.click();
+	await page.locator(`[data-virtual-list-item][data-raw$="due:${picked}"]`).waitFor();
+	const rescheduled = dated.replace(`due:${localDate(0)}`, `due:${picked}`);
+	assert.equal(await readFile(todoPath, "utf8"), rescheduled, "The calendar writes the local date");
 	await schedule("s", "Defer until");
 	await row("Plan sprint").waitFor({ state: "detached" });
 	assert.equal(
 		await readFile(todoPath, "utf8"),
-		dated.replace(/due:\S+/, (due) => `${due} t:${localDate(1)}`),
+		rescheduled.replace(/due:\S+/, (due) => `${due} t:${localDate(1)}`),
 		"Deferring keeps the Due date"
 	);
 	assert.ok(await focusedRow(), "Focus moves to the next row once the deferred one hides");
-	console.log("D then Enter set today's Due date and S then Enter deferred until tomorrow.");
+	console.log(
+		"D then Enter set today's Due date, the calendar set a date next month and S then Enter deferred until tomorrow."
+	);
 
 	const external = "(B) External insertion +Observed @desk\r\nPlan sprint +Launch board:doing\n";
 	await writeFile(todoPath, external);

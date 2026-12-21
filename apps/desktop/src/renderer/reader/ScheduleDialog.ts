@@ -5,11 +5,12 @@ import { Check } from "lucide";
 import { dateSuggestions } from "../editor/dateSuggestions";
 import { EditorAction } from "../editor/state";
 import { Icon } from "../shell/icon";
-import { dialogBackdrop, dialogViewport, outlineButton, primaryButton } from "../shell/ui";
+import { dialogBackdrop, dialogViewport, outlineButton } from "../shell/ui";
 import type { ReaderProjection } from "./projection";
 import { ReturnDialogFocus } from "./rowNavigation";
+import { ScheduleCalendar } from "./ScheduleCalendar";
 import { ReaderAction, sameTarget, targetOf, type ReaderOptions } from "./state";
-import { ghost, input } from "./styles";
+import { ghost } from "./styles";
 
 const DAY_MS = 86_400_000;
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
@@ -23,7 +24,8 @@ const copy = {
 } as const;
 
 // Open from a row's D or S, or its menu. The first suggestion takes focus, so D then Enter sets
-// today and S then Enter defers until tomorrow. Arrow keys move through the suggestions.
+// today and S then Enter defers until tomorrow. Arrow keys move through the suggestions, and the
+// calendar below them chooses any other date.
 export const ScheduleDialog = <M>(
 	h: Html.H<M>,
 	reader: ReaderProjection,
@@ -62,7 +64,7 @@ export const ScheduleDialog = <M>(
 						dialog
 							.popup(
 								h.div.class(
-									"grid w-full max-w-xs gap-4 rounded-xl border border-border bg-background p-4 text-sm text-foreground shadow-lg outline-none [app-region:no-drag]"
+									"grid max-h-full w-full max-w-xs gap-3 overflow-y-auto rounded-xl border border-border bg-background p-4 text-sm text-foreground shadow-lg outline-none [app-region:no-drag]"
 								)
 							)
 							.onMount(ReturnDialogFocus({ line: scheduling?.target.line ?? -1 }))
@@ -126,32 +128,16 @@ export const ScheduleDialog = <M>(
 												})
 											),
 								}),
-								h.form
-									.class("flex items-center gap-2")
-									// The browser checks required and min before submitting, and yields only full dates.
-									.on("submit", ({ fields }) =>
-										fields.date === undefined || fields.date === ""
-											? undefined
-											: schedule(fields.date)
-									)
-									.children(
-										h.input
-											.class(input, "h-8 flex-1 tabular-nums")
-											.attrs({
-												type: "date",
-												name: "date",
-												required: "",
-												"aria-label": `Custom ${field === "t" ? "Show from date" : "due date"}`,
-												...(earliest === null ? {} : { min: earliest }),
-												max: "9999-12-31",
-											})
-											.disabled(disabled),
-										h.button
-											.class(primaryButton)
-											.attr("type", "submit")
-											.disabled(disabled)
-											.children("Set")
-									),
+								ScheduleCalendar(h, {
+									key: `${scheduling?.target.line}:${scheduling?.target.raw}:${field}`,
+									props: {
+										value: current ?? null,
+										today,
+										min: earliest,
+										disabled,
+									},
+									onEmit: { Chose: ({ date }) => schedule(date) },
+								}),
 								h.div.class("flex justify-end gap-2").children(
 									current !== undefined &&
 										h.button

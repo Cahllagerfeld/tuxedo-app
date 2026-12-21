@@ -36,7 +36,7 @@ Show an actionable Todo item after its Show from date +TuxedoApp @computer t:202
 Focus this line and press S then Enter to defer it until tomorrow, keeping its Due date, then press ⌘Z to bring it back +Scheduling @computer due:2027-01-15
 Press D then Enter to make this line due today, or press D and Escape to leave it unchanged +Scheduling @computer
 Open this line's row menu, choose Set due date and clear its Due date +Scheduling @computer due:2027-01-15
-Choose Defer until from the row menu and enter a custom date to replace only the last Show from token +Scheduling @computer t:2026-10-14 t:2026-10-20
+Choose Defer until from the row menu, press Page Down in the calendar and pick a day next month to replace only the last Show from token +Scheduling @computer t:2026-10-14 t:2026-10-20
 Inspect an unsupported relative Show from value through its warning tooltip +Imported @review t:+2d
 Repair an impossible Show from date by editing this line +Imported @review t:2026-02-30
 Edit only the words and keep both Show from tokens as written +TuxedoApp @computer t:2026-10-14 t:2099-01-01
