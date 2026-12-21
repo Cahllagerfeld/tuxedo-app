@@ -1,5 +1,5 @@
-import { DateTime, Schema } from "effect";
-import { UiSchema } from "effect/ui";
+import { DateTime, Effect, Schema } from "effect";
+import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Calendar, Popover } from "effect/ui/kit";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide";
@@ -31,6 +31,37 @@ const opening = ({ value, today, min }: Props) =>
 		? value
 		: (min ?? today);
 const monthOf = (props: Props) => DateTime.startOf(day(opening(props)), "month");
+
+// A short window caps the popup, which then scrolls: keep the focused day and its ring in view,
+// once the popup has its size and whenever focus moves to another day.
+const RING = 4;
+const RevealFocus = Mount.make("RevealFocus", { args: {} }, (popup: HTMLElement) =>
+	Effect.acquireRelease(
+		Effect.sync(() => {
+			const reveal = () => {
+				const day = document.activeElement;
+				if (!(day instanceof HTMLElement) || day === popup || !popup.contains(day)) return;
+				const box = popup.getBoundingClientRect();
+				const rect = day.getBoundingClientRect();
+				const below = rect.bottom + RING - (box.bottom - popup.clientTop);
+				const above = box.top + popup.clientTop - (rect.top - RING);
+				if (below > 0) popup.scrollTop += below;
+				else if (above > 0) popup.scrollTop -= above;
+			};
+			const controller = new AbortController();
+			popup.addEventListener("focusin", () => requestAnimationFrame(reveal), {
+				signal: controller.signal,
+			});
+			const frame = requestAnimationFrame(reveal);
+			return { controller, frame };
+		}),
+		({ controller, frame }) =>
+			Effect.sync(() => {
+				cancelAnimationFrame(frame);
+				controller.abort();
+			})
+	).pipe(Effect.andThen(Effect.never))
+);
 
 const ScheduleCalendarMessage = UiSchema.TaggedEnum({
 	RequestedOpen: {},
@@ -113,6 +144,7 @@ export const ScheduleCalendar = Html.component({
 									)
 								)
 								.attr("aria-label", label)
+								.onMount(RevealFocus({}))
 								.children(
 									Calendar(h, {
 										props: {
