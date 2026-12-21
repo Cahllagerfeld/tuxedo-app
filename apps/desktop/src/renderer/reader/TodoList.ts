@@ -10,10 +10,16 @@ import { Icon } from "../shell/icon";
 import { scrollbarThumb, scrollbarTrack, scrollContent } from "../shell/scroll";
 import { isDeferred } from "../todoMetadata";
 import type { ReaderProjection } from "./projection";
-import { EDITOR_SLOT, LIST_VIEWPORT, ReturnRowFocus, RowNavigation } from "./rowNavigation";
+import {
+	EDITOR_SLOT,
+	LIST_LINES,
+	LIST_VIEWPORT,
+	ReturnRowFocus,
+	ROW_HEIGHT,
+	RowNavigation,
+} from "./rowNavigation";
 import { TodoRow, type RowActions } from "./TodoRow";
 
-const ROW_HEIGHT = 40;
 const EDITOR_HEIGHT = 64;
 
 let editedSizes: { count: number; editing: number; sizes: readonly number[] } | null = null;
@@ -108,7 +114,11 @@ export const TodoList = <M>(
 									.class(
 										"min-h-0 min-w-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
 									)
-									.attrs({ "aria-label": "Todo items", [LIST_VIEWPORT]: "" })
+									.attrs({
+										"aria-label": "Todo items",
+										[LIST_VIEWPORT]: "",
+										[LIST_LINES]: items.map((todo) => todo.line_number).join(" "),
+									})
 									.onMount(RowNavigation({}))
 							)
 							.children(

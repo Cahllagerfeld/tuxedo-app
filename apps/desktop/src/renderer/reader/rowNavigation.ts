@@ -8,6 +8,9 @@ export const LIST_VIEWPORT = "data-todo-viewport";
 const VIEWPORT = `[${LIST_VIEWPORT}]`;
 const ROW_CONTROL = "input[type=checkbox]";
 export const EDITOR_SLOT = "data-editor-slot";
+// The viewport lists the line of every visible row, rendered or not, in List order.
+export const LIST_LINES = "data-lines";
+export const ROW_HEIGHT = 40;
 
 const delta = ({ key }: KeyboardEvent) => (key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0);
 
@@ -74,13 +77,21 @@ function focusRow(viewport: HTMLElement, line: number, index: number) {
 
 type Focused = { readonly item: HTMLElement; readonly line: number; readonly index: number };
 
-// A write rebuilds its row, keyed by raw line, so focus there would fall to the page or the List.
-// It returns to the row on the same line, or the row that took its place once it was hidden.
+const listed = (viewport: HTMLElement) =>
+	(viewport.getAttribute(LIST_LINES) ?? "").split(" ").map(Number);
+
+// A write rebuilds its row, keyed by raw line, and the List hands focus to the row now at its index.
+// Focus follows the same line instead, scrolling to it when sorting moved it out of the rendered rows,
+// and stays with the row that took its place only once the line is hidden.
 function followRows(viewport: HTMLElement, signal: AbortSignal) {
 	let focused: Focused | null = null;
+	let pending: number | null = null;
 	viewport.addEventListener(
 		"focusin",
 		({ target }) => {
+			if (target !== viewport) pending = null;
+			// The List's own fallback focus after removal is not a new choice of row.
+			if (focused !== null && !focused.item.isConnected) return;
 			const item = target instanceof Element ? target.closest<HTMLElement>(ITEM) : null;
 			focused =
 				item === null || item.hasAttribute(EDITOR_SLOT)
@@ -89,15 +100,34 @@ function followRows(viewport: HTMLElement, signal: AbortSignal) {
 		},
 		{ signal }
 	);
+	const focusLine = (control: HTMLElement) => {
+		control.focus({ preventScroll: true });
+		control.closest(ITEM)?.scrollIntoView({ block: "nearest" });
+	};
 	const observer = new MutationObserver(() => {
+		if (pending !== null) {
+			const control = rowControl(viewport.querySelector(`${ITEM}[data-line="${pending}"]`));
+			if (document.activeElement !== viewport) pending = null;
+			else if (control !== null) {
+				pending = null;
+				focusLine(control);
+			}
+		}
 		if (focused === null || focused.item.isConnected) return;
-		const active = document.activeElement;
-		const lost =
-			focusLost() ||
-			(active instanceof HTMLElement && viewport.contains(active) && active.closest(ITEM) === null);
 		const { line, index } = focused;
 		focused = null;
-		if (lost) focusRow(viewport, line, index);
+		const active = document.activeElement;
+		if (!focusLost() && !(active instanceof HTMLElement && viewport.contains(active))) return;
+		const position = listed(viewport).indexOf(line);
+		if (position < 0) {
+			if (focusLost() || active?.closest(ITEM) == null) focusRow(viewport, line, index);
+			return;
+		}
+		const control = rowControl(viewport.querySelector(`${ITEM}[data-line="${line}"]`));
+		if (control !== null) return focusLine(control);
+		pending = line;
+		viewport.focus({ preventScroll: true });
+		viewport.scrollTop = position * ROW_HEIGHT - (viewport.clientHeight - ROW_HEIGHT) / 2;
 	});
 	observer.observe(viewport, { childList: true, subtree: true });
 	signal.addEventListener("abort", () => observer.disconnect());
