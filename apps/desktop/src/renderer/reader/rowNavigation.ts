@@ -101,15 +101,17 @@ function follow(before: Listed, after: Listed, row: Row): Row | undefined {
 	const kept = copies.find(({ line }) => line === row.line);
 	if (kept !== undefined) return kept;
 	if (copies.length === 1 && rowsOf(before).filter(same).length === 1) return copies[0];
-	return before.external === after.external
-		? rows.find(({ line }) => line === row.line)
-		: undefined;
+	if (before.external !== after.external) return undefined;
+	// Text that was already listed belongs to an item that moved here, as after a delete above it.
+	const here = rows.find(({ line }) => line === row.line);
+	const count = (list: readonly Row[]) => list.filter(({ raw }) => raw === here?.raw).length;
+	return count(rows) > count(rowsOf(before)) ? here : undefined;
 }
 
 // A write rebuilds its row, keyed by raw line, and the List hands focus to the row now at its index.
 // Focus follows the same item instead, scrolling to it when it moved out of the rendered rows. Once the
-// item is hidden, focus stays with the row that took its place, or after an external change moves to the
-// List itself.
+// item is hidden, focus moves to the checkbox of the row that took its place, or after an external change
+// to the List itself.
 function followRows(viewport: HTMLElement, signal: AbortSignal) {
 	let focused: HTMLElement | null = null;
 	let pending: Row | null = null;
@@ -153,8 +155,7 @@ function followRows(viewport: HTMLElement, signal: AbortSignal) {
 		const row = follow(before, shown, { line: Number(line), raw });
 		if (row === undefined) {
 			if (before.external !== shown.external) viewport.focus({ preventScroll: true });
-			else if (focusLost() || active?.closest(ITEM) == null)
-				focusRow(viewport, Number(line), Number(index));
+			else focusRow(viewport, -1, Number(index));
 			return;
 		}
 		const control = rendered(row);
@@ -186,8 +187,8 @@ export const RowNavigation = Mount.make("RowNavigation", { args: {} }, (viewport
 	).pipe(Effect.andThen(Effect.never))
 );
 
-// A dialog about one row returns focus to that row when it closes and nothing else holds focus,
-// as after a menu that opened it has gone.
+// A dialog about one row returns focus to that row, or to the one that took its place after our own
+// write, when it closes and nothing else holds focus, as after a menu that opened it has gone.
 export const ReturnDialogFocus = Mount.make(
 	"ReturnDialogFocus",
 	{ args: { line: Schema.Number, raw: Schema.String } },
@@ -202,7 +203,12 @@ export const ReturnDialogFocus = Mount.make(
 					queueMicrotask(() => {
 						const viewport = document.querySelector<HTMLElement>(VIEWPORT);
 						if (viewport === null || before === null || !focusLost()) return;
-						focusRow(viewport, follow(before, listed(viewport), args)?.line ?? -1, -1);
+						const after = listed(viewport);
+						const index =
+							before.external === after.external
+								? rowsOf(before).findIndex(({ line }) => line === args.line)
+								: -1;
+						focusRow(viewport, follow(before, after, args)?.line ?? -1, index);
 					})
 				)
 		).pipe(Effect.andThen(Effect.never))

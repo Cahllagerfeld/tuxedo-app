@@ -399,7 +399,11 @@ try {
 		rescheduled.replace(/due:\S+/, (due) => `${due} t:${localDate(1)}`),
 		"Deferring keeps the Due date"
 	);
-	assert.ok(await focusedRow(), "Focus moves to the next row once the deferred one hides");
+	assert.equal(
+		await page.evaluate(() => document.activeElement?.type),
+		"checkbox",
+		"Focus moves to the next row's checkbox once the deferred one hides"
+	);
 	console.log(
 		"D then Enter set today's Due date, the calendar set a date next month and S then Enter deferred until tomorrow."
 	);
@@ -456,7 +460,6 @@ try {
 	await row("External insertion").waitFor();
 	// Move the top row further down than the List renders ahead; the rows above it must still render.
 	await writeFile(todoPath, `One\nTwo\nThree\nFour\n${external}`);
-	await row("One").waitFor();
 	// Another program moves the focused item beyond the rendered rows; Space must still complete it.
 	await row("One").focus();
 	const others = Array.from({ length: 60 }, (_, index) => `Other ${index}\n`).join("");
