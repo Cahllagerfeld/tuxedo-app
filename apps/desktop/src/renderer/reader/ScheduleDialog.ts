@@ -65,7 +65,7 @@ export const ScheduleDialog = <M>(
 									"grid max-h-full w-full max-w-xs gap-3 overflow-y-auto rounded-xl border border-border bg-background p-4 text-sm text-foreground shadow-lg outline-none [app-region:no-drag]"
 								)
 							)
-							.onMount(ReturnDialogFocus({ line: scheduling?.target.line ?? -1 }))
+							.onMount(ReturnDialogFocus(scheduling?.target ?? { line: -1, raw: "" }))
 							.children(
 								h.div.class("grid min-w-0 gap-1").children(
 									dialog.title(h.h2.class("text-base font-medium")).children(text.title),

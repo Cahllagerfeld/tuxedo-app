@@ -12,7 +12,8 @@ import { isDeferred } from "../todoMetadata";
 import type { ReaderProjection } from "./projection";
 import {
 	EDITOR_SLOT,
-	LIST_LINES,
+	LIST_EXTERNAL,
+	LIST_ROWS,
 	LIST_VIEWPORT,
 	ReturnRowFocus,
 	ROW_HEIGHT,
@@ -93,6 +94,7 @@ export const TodoList = <M>(
 	h: Html.H<M>,
 	reader: ReaderProjection,
 	today: string,
+	external: number,
 	actions: (item: TodoItem, index: number) => RowActions<M>,
 	editor: EditorOptions<M>,
 	editing: number
@@ -127,7 +129,8 @@ export const TodoList = <M>(
 									.attrs({
 										"aria-label": "Todo items",
 										[LIST_VIEWPORT]: "",
-										[LIST_LINES]: items.map((todo) => todo.line_number).join(" "),
+										[LIST_ROWS]: items.map((todo) => `${todo.line_number} ${todo.raw}`).join("\n"),
+										[LIST_EXTERNAL]: `${external}`,
 									})
 									.onMount(RowNavigation({}))
 							)

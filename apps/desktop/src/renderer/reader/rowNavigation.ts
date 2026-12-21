@@ -8,8 +8,10 @@ export const LIST_VIEWPORT = "data-todo-viewport";
 const VIEWPORT = `[${LIST_VIEWPORT}]`;
 const ROW_CONTROL = "input[type=checkbox]";
 export const EDITOR_SLOT = "data-editor-slot";
-// The viewport lists the line of every visible row, rendered or not, in List order.
-export const LIST_LINES = "data-lines";
+// The viewport lists the line and raw text of every visible row, rendered or not, in List order.
+export const LIST_ROWS = "data-rows";
+// Changes when the rows may include changes made outside this app.
+export const LIST_EXTERNAL = "data-external";
 export const ROW_HEIGHT = 40;
 
 const delta = ({ key }: KeyboardEvent) => (key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0);
@@ -75,28 +77,51 @@ function focusRow(viewport: HTMLElement, line: number, index: number) {
 	(control ?? viewport).focus({ preventScroll: true });
 }
 
-type Focused = { readonly item: HTMLElement; readonly line: number; readonly index: number };
+type Row = { readonly line: number; readonly raw: string };
+type Listed = { readonly rows: string; readonly external: string | null };
 
-const listed = (viewport: HTMLElement) =>
-	(viewport.getAttribute(LIST_LINES) ?? "").split(" ").map(Number);
+const listed = (viewport: HTMLElement): Listed => ({
+	rows: viewport.getAttribute(LIST_ROWS) ?? "",
+	external: viewport.getAttribute(LIST_EXTERNAL),
+});
+
+const rowsOf = ({ rows }: Listed): readonly Row[] =>
+	rows.split("\n").map((row) => {
+		const space = row.indexOf(" ");
+		return { line: Number(row.slice(0, space)), raw: row.slice(space + 1) };
+	});
+
+// Where `row` went: its exact raw line, unless copies make that a guess. Our own write rewrites a raw
+// line in place, so then its line number still names it. After an external change that line may hold
+// another item, and Space must not reach it.
+function follow(before: Listed, after: Listed, row: Row): Row | undefined {
+	const same = ({ raw }: Row) => raw === row.raw;
+	const rows = rowsOf(after);
+	const copies = rows.filter(same);
+	const kept = copies.find(({ line }) => line === row.line);
+	if (kept !== undefined) return kept;
+	if (copies.length === 1 && rowsOf(before).filter(same).length === 1) return copies[0];
+	return before.external === after.external
+		? rows.find(({ line }) => line === row.line)
+		: undefined;
+}
 
 // A write rebuilds its row, keyed by raw line, and the List hands focus to the row now at its index.
-// Focus follows the same line instead, scrolling to it when sorting moved it out of the rendered rows,
-// and stays with the row that took its place only once the line is hidden.
+// Focus follows the same item instead, scrolling to it when it moved out of the rendered rows. Once the
+// item is hidden, focus stays with the row that took its place, or after an external change moves to the
+// List itself.
 function followRows(viewport: HTMLElement, signal: AbortSignal) {
-	let focused: Focused | null = null;
-	let pending: number | null = null;
+	let focused: HTMLElement | null = null;
+	let pending: Row | null = null;
+	let shown = listed(viewport);
 	viewport.addEventListener(
 		"focusin",
 		({ target }) => {
 			if (target !== viewport) pending = null;
 			// The List's own fallback focus after removal is not a new choice of row.
-			if (focused !== null && !focused.item.isConnected) return;
+			if (focused !== null && !focused.isConnected) return;
 			const item = target instanceof Element ? target.closest<HTMLElement>(ITEM) : null;
-			focused =
-				item === null || item.hasAttribute(EDITOR_SLOT)
-					? null
-					: { item, line: Number(item.dataset.line), index: Number(item.dataset.index) };
+			focused = item?.hasAttribute(EDITOR_SLOT) ? null : item;
 		},
 		{ signal }
 	);
@@ -104,32 +129,46 @@ function followRows(viewport: HTMLElement, signal: AbortSignal) {
 		control.focus({ preventScroll: true });
 		control.closest(ITEM)?.scrollIntoView({ block: "nearest" });
 	};
+	const rendered = ({ line, raw }: Row) => {
+		const item = viewport.querySelector<HTMLElement>(`${ITEM}[data-line="${line}"]`);
+		return item?.dataset.raw === raw ? rowControl(item) : null;
+	};
 	const observer = new MutationObserver(() => {
+		const before = shown;
+		shown = listed(viewport);
 		if (pending !== null) {
-			const control = rowControl(viewport.querySelector(`${ITEM}[data-line="${pending}"]`));
+			const control = rendered(pending);
 			if (document.activeElement !== viewport) pending = null;
 			else if (control !== null) {
 				pending = null;
 				focusLine(control);
 			}
 		}
-		if (focused === null || focused.item.isConnected) return;
-		const { line, index } = focused;
+		if (focused === null || focused.isConnected) return;
+		// The removed row still says where it was last shown.
+		const { line, raw = "", index } = focused.dataset;
 		focused = null;
 		const active = document.activeElement;
 		if (!focusLost() && !(active instanceof HTMLElement && viewport.contains(active))) return;
-		const position = listed(viewport).indexOf(line);
-		if (position < 0) {
-			if (focusLost() || active?.closest(ITEM) == null) focusRow(viewport, line, index);
+		const row = follow(before, shown, { line: Number(line), raw });
+		if (row === undefined) {
+			if (before.external !== shown.external) viewport.focus({ preventScroll: true });
+			else if (focusLost() || active?.closest(ITEM) == null)
+				focusRow(viewport, Number(line), Number(index));
 			return;
 		}
-		const control = rowControl(viewport.querySelector(`${ITEM}[data-line="${line}"]`));
+		const control = rendered(row);
 		if (control !== null) return focusLine(control);
-		pending = line;
+		pending = row;
+		const position = rowsOf(shown).findIndex((other) => other.line === row.line);
 		viewport.focus({ preventScroll: true });
 		viewport.scrollTop = position * ROW_HEIGHT - (viewport.clientHeight - ROW_HEIGHT) / 2;
 	});
-	observer.observe(viewport, { childList: true, subtree: true });
+	observer.observe(viewport, {
+		childList: true,
+		subtree: true,
+		attributeFilter: [LIST_ROWS, LIST_EXTERNAL],
+	});
 	signal.addEventListener("abort", () => observer.disconnect());
 }
 
@@ -151,15 +190,21 @@ export const RowNavigation = Mount.make("RowNavigation", { args: {} }, (viewport
 // as after a menu that opened it has gone.
 export const ReturnDialogFocus = Mount.make(
 	"ReturnDialogFocus",
-	{ args: { line: Schema.Number } },
+	{ args: { line: Schema.Number, raw: Schema.String } },
 	(_node: HTMLElement, args) =>
-		Effect.acquireRelease(Effect.void, () =>
-			Effect.sync(() =>
-				queueMicrotask(() => {
-					const viewport = document.querySelector<HTMLElement>(VIEWPORT);
-					if (viewport !== null && focusLost()) focusRow(viewport, args.line, -1);
-				})
-			)
+		Effect.acquireRelease(
+			Effect.sync(() => {
+				const viewport = document.querySelector<HTMLElement>(VIEWPORT);
+				return viewport === null ? null : listed(viewport);
+			}),
+			(before) =>
+				Effect.sync(() =>
+					queueMicrotask(() => {
+						const viewport = document.querySelector<HTMLElement>(VIEWPORT);
+						if (viewport === null || before === null || !focusLost()) return;
+						focusRow(viewport, follow(before, listed(viewport), args)?.line ?? -1, -1);
+					})
+				)
 		).pipe(Effect.andThen(Effect.never))
 );
 

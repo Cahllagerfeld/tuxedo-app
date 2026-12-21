@@ -102,6 +102,7 @@ export const ReaderContent = <M>(
 								h,
 								reader,
 								options.today,
+								options.external,
 								rowActions(reader, options),
 								options.editor,
 								editing

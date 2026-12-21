@@ -97,6 +97,7 @@ export type ReaderAction = typeof ReaderAction.Type;
 
 export type ReaderOptions<M> = {
 	readonly state: ReaderState;
+	readonly external: number;
 	readonly today: string;
 	readonly canWrite: boolean;
 	readonly canWriteViews: boolean;

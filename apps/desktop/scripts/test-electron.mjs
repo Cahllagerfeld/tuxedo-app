@@ -457,7 +457,18 @@ try {
 	// Move the top row further down than the List renders ahead; the rows above it must still render.
 	await writeFile(todoPath, `One\nTwo\nThree\nFour\n${external}`);
 	await row("One").waitFor();
-	console.log("Rows inserted above the top row rendered.");
+	// Another program moves the focused item beyond the rendered rows; Space must still complete it.
+	await row("One").focus();
+	const others = Array.from({ length: 60 }, (_, index) => `Other ${index}\n`).join("");
+	await writeFile(todoPath, `${others}One\n`);
+	await page.getByText("61 matching items", { exact: true }).waitFor();
+	await page.waitForFunction(() => document.activeElement?.type === "checkbox");
+	await page.keyboard.press("Space");
+	await undo("Undo completion").waitFor();
+	const moved = await readFile(todoPath, "utf8");
+	assert(moved.startsWith(others), "Space must not complete the item now on the old line");
+	assert.match(moved.slice(others.length), /^x \S+ One\n$/);
+	console.log("External inserts rendered every row, and focus followed an item moved externally.");
 	await application.evaluate(({ dialog }) => {
 		globalThis.dialogEntered = new Promise((resolve) => {
 			dialog.showOpenDialog = () => {

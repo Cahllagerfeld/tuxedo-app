@@ -225,6 +225,7 @@ export const AppNoDeps = AppDef.make({
 						},
 			reader: {
 				state: model.reader,
+				external: model.external,
 				today: model.today,
 				canWrite: writable,
 				canWriteViews: viewsWritable(model, workspaceId),

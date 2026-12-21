@@ -60,8 +60,9 @@ function answeredTodo(
 		return next({ ...settle(state), recovering: true, notice: reply.message });
 	const shown = merge(state.shown, request, reply.confirmed);
 	if (shown === null) return uncertain(state, "the reply did not match the request");
-	const notice = reply.status === "conflict" ? reply.message : (reply.notice ?? null);
-	return next({ ...settle(state), shown, notice });
+	if (reply.status === "conflict")
+		return next({ ...settle(state), shown, external: shown.revision, notice: reply.message });
+	return next({ ...settle(state), shown, notice: reply.notice ?? null });
 }
 
 function answeredSession(
