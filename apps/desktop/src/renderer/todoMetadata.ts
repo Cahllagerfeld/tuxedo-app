@@ -26,6 +26,16 @@ export function isDeferred(item: TodoItem, today: string): boolean {
 	return !item.completed && date !== null && date > today;
 }
 
+/** Open, not deferred, and either due by today or past its Show from date. */
+export function isInToday(item: TodoItem, today: string): boolean {
+	const due = validDueDate(item.metadata.due);
+	return (
+		!item.completed &&
+		!isDeferred(item, today) &&
+		((due !== null && due <= today) || showFromDate(item) !== null)
+	);
+}
+
 export function recurrenceLabel(value: string | undefined): string | null {
 	if (!value || !todoRepeatRuleSchema.safeParse(value).success) return null;
 	const interval = value.slice(0, -1);
