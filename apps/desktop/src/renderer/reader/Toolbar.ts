@@ -218,8 +218,7 @@ export const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 					.on("click", options.showDeferred(!reader.showDeferred))
 					.children(
 						Icon(h, Clock),
-						!today &&
-							reader.deferredCount > 0 &&
+						reader.deferredCount > 0 &&
 							h.span
 								.class(
 									"absolute -top-1 -right-1 rounded-full bg-muted px-1 text-[10px] leading-4 text-muted-foreground tabular-nums"
