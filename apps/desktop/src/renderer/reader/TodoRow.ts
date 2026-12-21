@@ -11,7 +11,7 @@ import {
 	isDeferred,
 	showFromDate,
 } from "../todoMetadata";
-import { RowCommand, RowMenu } from "./RowMenu";
+import { RowCommand, RowMenu, rowKeys } from "./RowMenu";
 
 const priorityClass: Record<string, string> = {
 	A: "bg-(--priority-a-muted) text-(--priority-a)",
@@ -131,23 +131,30 @@ export type RowCommands<M> = {
 	readonly toggle: M | null;
 	readonly edit: M | null;
 	readonly remove: M | null;
+	readonly due: M | null;
+	readonly defer: M | null;
 	readonly moveUp: M | null;
 	readonly moveDown: M | null;
 };
 
-const rowShortcuts = <M>(commands: RowCommands<M>) =>
-	HtmlKeyboard.shortcuts(
-		[
-			commands.toggle && { key: " ", message: commands.toggle },
-			commands.edit && { key: "Enter", message: commands.edit },
-			commands.edit && { key: "e", message: commands.edit },
-			commands.edit && { key: "E", message: commands.edit },
-			commands.remove && { key: "Delete", message: commands.remove },
-			commands.remove && { key: "Backspace", message: commands.remove },
-			commands.moveUp && { key: "ArrowUp", alt: true, message: commands.moveUp },
-			commands.moveDown && { key: "ArrowDown", alt: true, message: commands.moveDown },
-		].filter((row) => row !== null)
-	);
+const rowShortcuts = <M>(commands: RowCommands<M>) => {
+	const message: Record<RowCommand, M | null> = {
+		details: null,
+		edit: commands.edit,
+		due: commands.due,
+		defer: commands.defer,
+		up: commands.moveUp,
+		down: commands.moveDown,
+		delete: commands.remove,
+	};
+	return HtmlKeyboard.shortcuts([
+		...(commands.toggle === null ? [] : [{ key: " ", message: commands.toggle }]),
+		...rowKeys.flatMap(({ key, alt, command }) => {
+			const sent = message[command];
+			return sent === null ? [] : [{ key, alt, message: sent }];
+		}),
+	]);
+};
 
 // Space's keyup could activate another row after a refresh moves focus, so keydown toggles.
 const Completion = <M>(h: Html.H<M>, todo: TodoItem, commands: RowCommands<M>) =>
@@ -164,7 +171,7 @@ const Completion = <M>(h: Html.H<M>, todo: TodoItem, commands: RowCommands<M>) =
 					type: "checkbox",
 					"aria-label": todo.description,
 					"aria-disabled": `${commands.toggle === null}`,
-					"aria-keyshortcuts": "Space Enter E Delete Alt+ArrowUp Alt+ArrowDown",
+					"aria-keyshortcuts": "Space Enter E D S Delete Alt+ArrowUp Alt+ArrowDown",
 				})
 				.checked(todo.completed)
 				.on("click", () => commands.toggle ?? undefined, { preventDefault: "always" })
@@ -202,6 +209,8 @@ const RowActionsMenu = <M>(
 	const menu: Record<RowCommand, M | null> = {
 		details: actions.details,
 		edit: actions.edit,
+		due: actions.due,
+		defer: actions.defer,
 		up: actions.moveUp,
 		down: actions.moveDown,
 		delete: actions.remove,

@@ -40,6 +40,11 @@ export type ItemTarget = typeof ItemTarget.Type;
 export const DeleteRequest = Schema.Union([ItemTarget, Schema.Literal("selection")]);
 export type DeleteRequest = typeof DeleteRequest.Type;
 
+export const ScheduleField = Schema.Literals(["due", "t"]);
+export type ScheduleField = typeof ScheduleField.Type;
+
+const ScheduleRequest = Schema.Struct({ target: ItemTarget, field: ScheduleField });
+
 const ClearableFilter = Schema.Literals(["search", "due", "project", "context", "priority"]);
 
 export const ReaderState = Schema.Struct({
@@ -55,6 +60,7 @@ export const ReaderState = Schema.Struct({
 	selected: Schema.Array(ItemTarget),
 	details: Schema.NullOr(ItemTarget),
 	deleting: Schema.NullOr(DeleteRequest),
+	scheduling: Schema.NullOr(ScheduleRequest),
 });
 export type ReaderState = typeof ReaderState.Type;
 
@@ -84,6 +90,8 @@ export const ReaderAction = UiSchema.TaggedEnum({
 	ClosedDetails: {},
 	RequestedDelete: { request: DeleteRequest },
 	ClosedDelete: {},
+	RequestedSchedule: { target: ItemTarget, field: ScheduleField },
+	ClosedSchedule: {},
 });
 export type ReaderAction = typeof ReaderAction.Type;
 
@@ -117,6 +125,7 @@ export const initialReader: ReaderState = {
 	selected: [],
 	details: null,
 	deleting: null,
+	scheduling: null,
 };
 
 export const targetOf = (item: { readonly line_number: number; readonly raw: string }) => ({
@@ -208,10 +217,15 @@ export const updateReader = (state: ReaderState, action: ReaderAction): ReaderSt
 		ClosedDetails: () => ({ ...state, details: null }),
 		RequestedDelete: ({ request }) => ({ ...state, deleting: request }),
 		ClosedDelete: () => ({ ...state, deleting: null }),
+		RequestedSchedule: (scheduling) => ({ ...state, scheduling }),
+		ClosedSchedule: () => ({ ...state, scheduling: null }),
 	});
 };
 
 export const clearTargets = (state: ReaderState): ReaderState =>
-	state.selected.length === 0 && state.details === null && state.deleting === null
+	state.selected.length === 0 &&
+	state.details === null &&
+	state.deleting === null &&
+	state.scheduling === null
 		? state
-		: { ...state, selected: [], details: null, deleting: null };
+		: { ...state, selected: [], details: null, deleting: null, scheduling: null };

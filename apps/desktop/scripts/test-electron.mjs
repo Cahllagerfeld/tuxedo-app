@@ -337,6 +337,73 @@ try {
 		"Quick add and inline edit with Project and Context autocomplete, Space completion and Undo kept every other byte."
 	);
 
+	const localDate = (offset) => {
+		const date = new Date();
+		date.setDate(date.getDate() + offset);
+		return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+			.map((part) => String(part).padStart(2, "0"))
+			.join("-");
+	};
+	const schedule = async (key, title, settle = "Enter") => {
+		await page.keyboard.press(key);
+		const picker = page.getByRole("dialog", { name: title, exact: true });
+		await picker.waitFor();
+		await page.keyboard.press(settle);
+		await picker.waitFor({ state: "detached" });
+	};
+	const focusedRow = () =>
+		page.evaluate(() => document.activeElement?.closest("[data-virtual-list-item]")?.dataset.raw);
+	// One click on the description opens Details and focuses the row; the keyboard does the rest.
+	await page
+		.locator("[data-virtual-list-item]")
+		.filter({ has: row("Plan sprint") })
+		.getByText("Plan sprint")
+		.click();
+	await schedule("d", "Set due date", "Escape");
+	assert.equal(await readFile(todoPath, "utf8"), edited);
+	await schedule("d", "Set due date");
+	await undo("Undo edit").waitFor();
+	const dated = edited.replace("board:doing", `board:doing due:${localDate(0)}`);
+	assert.equal(await readFile(todoPath, "utf8"), dated);
+	assert.match((await focusedRow()) ?? "", /Plan sprint/, "Focus stays on the rewritten row");
+	// The calendar picks the 15th of next month; its row appears once the write is confirmed.
+	const now = new Date();
+	const next = new Date(now.getFullYear(), now.getMonth() + 1, 15);
+	const picked = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-15`;
+	await page.keyboard.press("d");
+	const picker = page.getByRole("dialog", { name: "Set due date", exact: true });
+	const calendar = page.getByRole("dialog", { name: "Due date", exact: true });
+	const dateButton = picker.getByRole("button", {
+		name: new RegExp(`^Due date: .*${localDate(0)}$`),
+	});
+	// Escape closes only the calendar popup, and the displayed date opens it again.
+	await dateButton.click();
+	await page.keyboard.press("Escape");
+	await calendar.waitFor({ state: "detached" });
+	await picker.waitFor();
+	await dateButton.click();
+	await calendar.getByRole("button", { name: "Next month", exact: true }).click();
+	await calendar
+		.getByRole("grid")
+		.locator("button:not([data-outside-month])")
+		.filter({ hasText: /^15$/ })
+		.click();
+	await picker.waitFor({ state: "detached" });
+	await page.locator(`[data-virtual-list-item][data-raw$="due:${picked}"]`).waitFor();
+	const rescheduled = dated.replace(`due:${localDate(0)}`, `due:${picked}`);
+	assert.equal(await readFile(todoPath, "utf8"), rescheduled, "The calendar writes the local date");
+	await schedule("s", "Defer until");
+	await row("Plan sprint").waitFor({ state: "detached" });
+	assert.equal(
+		await readFile(todoPath, "utf8"),
+		rescheduled.replace(/due:\S+/, (due) => `${due} t:${localDate(1)}`),
+		"Deferring keeps the Due date"
+	);
+	assert.ok(await focusedRow(), "Focus moves to the next row once the deferred one hides");
+	console.log(
+		"D then Enter set today's Due date, the calendar set a date next month and S then Enter deferred until tomorrow."
+	);
+
 	const external = "(B) External insertion +Observed @desk\r\nPlan sprint +Launch board:doing\n";
 	await writeFile(todoPath, external);
 	await row("External insertion").waitFor();

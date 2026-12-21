@@ -205,6 +205,39 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Effect Todo-item edi
 		})
 	);
 
+	it.effect("scheduling rewrites only the effective date and refuses to complete the item", () =>
+		Effect.gen(function* () {
+			const line = "(A) Call  Sam due:2030-01-01 +Launch due:soon\tt:2030-02-01 t:x";
+			const unsafe = "due:2030-01-10 x Check mail rec:1w";
+			const { fs, todoPath, session, target } = yield* setup({ initial: `${line}\n${unsafe}\n` });
+			const edit = { ...target, lineNumber: 1, expectedRaw: line };
+			const due = yield* session.editTodoLine({
+				...edit,
+				schedule: { field: "due", date: "2030-03-01" },
+			});
+			if (due.status !== "applied") throw Error(JSON.stringify(due));
+			const scheduled = "(A) Call  Sam due:2030-01-01 +Launch due:2030-03-01\tt:2030-02-01 t:x";
+			const cleared = yield* session.editTodoLine({
+				...edit,
+				revision: due.confirmed.revision,
+				expectedRaw: scheduled,
+				schedule: { field: "t", date: null },
+			});
+			if (cleared.status !== "applied") throw Error(JSON.stringify(cleared));
+			const kept = `(A) Call  Sam due:2030-01-01 +Launch due:2030-03-01\n${unsafe}\n`;
+			expect(yield* fs.readFileString(todoPath)).toBe(kept);
+			const refused = yield* session.editTodoLine({
+				...target,
+				revision: cleared.confirmed.revision,
+				lineNumber: 2,
+				expectedRaw: unsafe,
+				schedule: { field: "due", date: null },
+			});
+			expect(refused).toMatchObject({ status: "rejected" });
+			expect(yield* fs.readFileString(todoPath)).toBe(kept);
+		})
+	);
+
 	it.effect("an external save just before rename conflicts and is kept", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem;

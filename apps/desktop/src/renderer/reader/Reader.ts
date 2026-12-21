@@ -9,8 +9,15 @@ import { Details } from "./Details";
 import type { ReaderProjection } from "./projection";
 import { ReturnRowFocus } from "./rowNavigation";
 import { SaveViewDialog } from "./SaveViewDialog";
+import { ScheduleDialog } from "./ScheduleDialog";
 import { SelectionBar } from "./SelectionBar";
-import { ReaderAction, sameTarget, targetOf, type ReaderOptions } from "./state";
+import {
+	ReaderAction,
+	sameTarget,
+	targetOf,
+	type ReaderOptions,
+	type ScheduleField,
+} from "./state";
 import { TodoList } from "./TodoList";
 import type { RowActions } from "./TodoRow";
 import { ActiveFilters, Toolbar } from "./Toolbar";
@@ -26,6 +33,10 @@ const rowActions = <M>(reader: ReaderProjection, options: ReaderOptions<M>) => {
 	const movable = canWrite && reader.sortOrder === "file";
 	return (item: TodoItem, index: number): RowActions<M> => {
 		const target = targetOf(item);
+		const schedule = (field: ScheduleField) =>
+			canWrite && !item.completed && !state.selecting
+				? options.change(ReaderAction.RequestedSchedule({ target, field }))
+				: null;
 		const move = (direction: "up" | "down") =>
 			editor.send(EditorAction.Moved({ target, direction }));
 		return {
@@ -33,6 +44,8 @@ const rowActions = <M>(reader: ReaderProjection, options: ReaderOptions<M>) => {
 			edit:
 				state.selecting || editor.saving ? null : editor.send(EditorAction.StartedEdit({ target })),
 			remove: canWrite ? options.change(ReaderAction.RequestedDelete({ request: target })) : null,
+			due: schedule("due"),
+			defer: schedule("t"),
 			moveUp: movable && index > 0 ? move("up") : null,
 			moveDown: movable && index < last ? move("down") : null,
 			details: options.change(ReaderAction.OpenedDetails({ target })),
@@ -97,6 +110,7 @@ export const ReaderContent = <M>(
 					Details(h, reader, options)
 				),
 			SaveViewDialog(h, reader, options),
-			DeleteDialog(h, reader, options)
+			DeleteDialog(h, reader, options),
+			ScheduleDialog(h, reader, options)
 		);
 };

@@ -1,15 +1,52 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlKeyboard } from "effect/ui/html";
 import { Menu } from "effect/ui/kit";
-import { ArrowDown, ArrowUp, Ellipsis, PanelRight, Pencil, Trash, type IconNode } from "lucide";
+import {
+	ArrowDown,
+	ArrowUp,
+	CalendarClock,
+	CalendarDays,
+	Ellipsis,
+	PanelRight,
+	Pencil,
+	Trash,
+	type IconNode,
+} from "lucide";
 
 import { Icon } from "../shell/icon";
 import { menuItem, menuPopup, menuPositioner } from "../shell/ui";
 import { iconButton } from "./styles";
 
-export const RowCommand = Schema.Literals(["details", "edit", "up", "down", "delete"]);
+export const RowCommand = Schema.Literals([
+	"details",
+	"edit",
+	"due",
+	"defer",
+	"up",
+	"down",
+	"delete",
+]);
 export type RowCommand = typeof RowCommand.Type;
+
+// The keys a focused row answers, from its checkbox or, after a click, the row itself.
+export const rowKeys: ReadonlyArray<{
+	readonly key: string;
+	readonly alt?: true;
+	readonly command: RowCommand;
+}> = [
+	{ key: "Enter", command: "edit" },
+	{ key: "e", command: "edit" },
+	{ key: "E", command: "edit" },
+	{ key: "d", command: "due" },
+	{ key: "D", command: "due" },
+	{ key: "s", command: "defer" },
+	{ key: "S", command: "defer" },
+	{ key: "Delete", command: "delete" },
+	{ key: "Backspace", command: "delete" },
+	{ key: "ArrowUp", alt: true, command: "up" },
+	{ key: "ArrowDown", alt: true, command: "down" },
+];
 
 const entries: ReadonlyArray<{
 	readonly value: RowCommand;
@@ -19,6 +56,8 @@ const entries: ReadonlyArray<{
 }> = [
 	{ value: "details", label: "Show details", icon: PanelRight, keys: "" },
 	{ value: "edit", label: "Edit line", icon: Pencil, keys: "↵" },
+	{ value: "due", label: "Set due date…", icon: CalendarDays, keys: "D" },
+	{ value: "defer", label: "Defer until…", icon: CalendarClock, keys: "S" },
 	{ value: "up", label: "Move up", icon: ArrowUp, keys: "⌥↑" },
 	{ value: "down", label: "Move down", icon: ArrowDown, keys: "⌥↓" },
 	{ value: "delete", label: "Delete…", icon: Trash, keys: "⌫" },
@@ -78,6 +117,20 @@ export const RowMenu = Html.component({
 					menu
 						.contextTrigger(h.div.class("group/row flex min-w-0 flex-1 items-center outline-none"))
 						.attr("tabindex", "-1")
+						// The checkbox and the trigger handle their own keys, so this sees only the row's.
+						.on(
+							"keydown",
+							HtmlKeyboard.shortcuts(
+								rowKeys
+									.filter(({ command }) => h.props.enabled.includes(command))
+									.map(({ key, alt, command }) => ({
+										key,
+										alt,
+										message: RowMenuMessage.Picked({ value: command }),
+									}))
+							),
+							{ preventDefault: true }
+						)
 						.children(
 							h.slots.row,
 							menu

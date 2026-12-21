@@ -170,6 +170,14 @@ test("desktop transport rejects unsupported request fields before invoking IPC",
 	await expect(
 		desktop.editTodoLine({ ...target, lineNumber: 1, expectedRaw: "Buy milk", raw: "Buy\rmilk" })
 	).rejects.toThrow();
+	await expect(
+		desktop.editTodoLine({
+			...target,
+			lineNumber: 1,
+			expectedRaw: "Buy milk",
+			schedule: { field: "due", date: "2027-02-30" },
+		})
+	).rejects.toThrow();
 	expect(invoked).toBe(false);
 });
 
