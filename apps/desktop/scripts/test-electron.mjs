@@ -453,7 +453,11 @@ try {
 	console.log("Quit kept an unsaved draft until discarded, then drained and exited.");
 
 	page = await launch();
-	await page.waitForFunction(() => typeof window.desktop?.selectTodoFile === "function");
+	await row("External insertion").waitFor();
+	// Move the top row further down than the List renders ahead; the rows above it must still render.
+	await writeFile(todoPath, `One\nTwo\nThree\nFour\n${external}`);
+	await row("One").waitFor();
+	console.log("Rows inserted above the top row rendered.");
 	await application.evaluate(({ dialog }) => {
 		globalThis.dialogEntered = new Promise((resolve) => {
 			dialog.showOpenDialog = () => {

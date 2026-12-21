@@ -103,7 +103,9 @@ export const TodoList = <M>(
 	const dataset = `${reader.workspace.id}:${reader.path}`;
 	return VirtualList(h, {
 		props: {
-			keys,
+			// By count, not keys: with keys the List follows its top row to a new index, and when it cannot
+			// scroll that far, VirtualList never corrects its rendered range and leaves blank rows.
+			count: items.length,
 			itemSize: ROW_HEIGHT,
 			measure: false,
 			initialCount: 40,
