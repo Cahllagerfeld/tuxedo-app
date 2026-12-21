@@ -43,7 +43,7 @@ const ScheduleCalendarEvents = UiSchema.TaggedEnum({ Chose: { date: Schema.Strin
 // Today is underlined, the selected day filled, so both stay readable together and leave the
 // focus ring alone.
 const dayButton =
-	"mx-auto flex size-8 items-center justify-center rounded-md text-xs tabular-nums outline-none transition-colors select-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-outside-month:text-muted-foreground/60 data-today:font-semibold data-today:underline data-today:decoration-2 data-today:underline-offset-4 data-selected:bg-primary data-selected:font-medium data-selected:text-primary-foreground data-selected:hover:bg-primary/90 disabled:pointer-events-none disabled:text-muted-foreground/40 disabled:line-through dark:hover:bg-muted/50";
+	"mx-auto flex size-8 items-center justify-center rounded-md text-xs tabular-nums outline-none transition-colors select-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-card data-outside-month:text-muted-foreground/60 data-today:font-semibold data-today:underline data-today:decoration-2 data-today:underline-offset-4 data-selected:bg-primary data-selected:font-medium data-selected:text-primary-foreground data-selected:hover:bg-primary/90 disabled:pointer-events-none disabled:text-muted-foreground/40 disabled:line-through dark:hover:bg-muted/50";
 
 // A full-width button showing the date, or "Pick a date…", that opens a month calendar in a popup.
 // The shown month stays with each open dialog, and pressing a day chooses it and closes the popup.
