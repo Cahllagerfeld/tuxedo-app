@@ -173,6 +173,29 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 			}).pipe(Effect.provideService(Desktop, desktop));
 		})
 	);
+
+	it.effect("chooses Today from the keyboard while a Quick add draft is being typed", () =>
+		Effect.gen(function* () {
+			const disk = confirmed(0, [item(1, "Call Sam", false)]);
+			const added: Array<string> = [];
+			const desktop = stubDesktop({
+				readSession: Effect.succeed(disk),
+				refreshSession: Effect.succeed(disk),
+				appendTodoLine: ({ raw }) => (added.push(raw), Effect.never),
+			});
+			yield* Effect.gen(function* () {
+				const play = yield* HtmlPlay.make(App, { today: "2026-12-21" });
+				const quickAdd = HtmlLocator.label("Add a Todo item");
+				yield* play.focus(quickAdd);
+				yield* play.type(quickAdd, "Water plants");
+
+				yield* play.press("1", { meta: true });
+				yield* play.expect(callSam).toBeAbsent();
+				yield* play.press("Enter");
+				expect(added).toEqual(["Water plants"]);
+			}).pipe(Effect.provideService(Desktop, desktop));
+		})
+	);
 });
 
 describe("Today", () => {

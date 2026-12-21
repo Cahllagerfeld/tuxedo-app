@@ -33,18 +33,19 @@ function sizesWith(count: number, editing: number) {
 	return editedSizes.sizes;
 }
 
-const Empty = <M>(h: Html.H<M>, title: string, description: string) =>
+const Empty = <M>(h: Html.H<M>, title: string, description: string, icon = true) =>
 	h.section
 		.class(
 			"flex min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 p-12 text-center text-balance"
 		)
 		.attr("aria-label", title)
 		.children(
-			h.div
-				.class(
-					"flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"
-				)
-				.children(Icon(h, FileText, "size-6")),
+			icon &&
+				h.div
+					.class(
+						"flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"
+					)
+					.children(Icon(h, FileText, "size-6")),
 			h.div
 				.class("flex max-w-sm flex-col items-center gap-2")
 				.children(
@@ -65,6 +66,13 @@ function rowKeys(visible: readonly TodoItem[]) {
 const emptyState = <M>(h: Html.H<M>, reader: ReaderProjection) => {
 	if (reader.counts.total === 0)
 		return Empty(h, "No valid Todo items", "This Todo file did not contain any parsed Todo items.");
+	if (!reader.hasFilters && reader.filters.status === "today")
+		return Empty(
+			h,
+			"Nothing left for today",
+			"Items appear here when they are due or their Show from date arrives.",
+			false
+		);
 	if (!reader.hasFilters && reader.filters.status === "all" && reader.hiddenDeferred > 0)
 		return Empty(
 			h,
