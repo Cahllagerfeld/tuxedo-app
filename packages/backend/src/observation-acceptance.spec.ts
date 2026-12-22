@@ -123,3 +123,32 @@ layer(NodeFileSystem.layer)("observation during admitted work", (it) => {
 		})
 	);
 });
+
+layer(NodeFileSystem.layer)("observation startup", (it) => {
+	it.effect("notices a change made before the observer started", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem;
+			const directory = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+			const todoPath = join(directory, "todo.txt");
+			yield* fs.writeFileString(todoPath, "Original\n");
+			const received = yield* Deferred.make<TodoFileChange>();
+			yield* Effect.gen(function* () {
+				const session = yield* WorkspaceSession;
+				yield* session.createWorkspace({ name: "Work", color: "blue", todoPath });
+				yield* TestClock.adjust("250 millis");
+				yield* Deferred.await(received);
+				expect(yield* session.readSession({})).toMatchObject({
+					session: { status: "ready", todo_file: { items: [{ raw: "Saved in the gap" }] } },
+				});
+			}).pipe(
+				Effect.provide(
+					workspaceSessionLayer(
+						join(directory, "workspaces.json"),
+						{ observe: () => fs.writeFileString(todoPath, "Saved in the gap\n") },
+						(event) => Deferred.doneUnsafe(received, Effect.succeed(event))
+					).pipe(Layer.provide(identityLayer))
+				)
+			);
+		})
+	);
+});

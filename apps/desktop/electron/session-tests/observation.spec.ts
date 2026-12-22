@@ -70,6 +70,8 @@ test("retargeting cancels debounce work and rejects released callbacks, includin
 	await backend.switchWorkspace({
 		workspaceId: first.confirmed.session.catalogue.active_workspace_id!,
 	});
+	// The observer checks the file once after starting, so let that pass before changing it.
+	await new Promise((resolve) => setTimeout(resolve, 350));
 	await writeFile(firstPath, "Latest first");
 	subscriptions[0].signal();
 	subscriptions[1].signal();

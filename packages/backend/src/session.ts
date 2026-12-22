@@ -208,6 +208,8 @@ export function sessionLayer(
 							if (!isShuttingDown() && observed?.scope === targetScope)
 								Queue.offerUnsafe(signals, undefined);
 						});
+						// The file may have changed between its confirming read and the observer starting.
+						Queue.offerUnsafe(signals, undefined);
 						yield* Stream.fromQueue(signals).pipe(
 							Stream.debounce("250 millis"),
 							Stream.runForEach(() => refresh),
@@ -351,7 +353,13 @@ export function sessionLayer(
 					operation(
 						"deleteWorkspace",
 						"Cannot delete Workspace: ",
-						workspace.deleteWorkspace(request).pipe(Effect.map(applied))
+						workspace.deleteWorkspace(request).pipe(
+							// Removing another Workspace leaves the Active workspace's Undo available.
+							Effect.map((loaded) => ({
+								status: "applied" as const,
+								confirmed: state.accept(loaded),
+							}))
+						)
 					),
 				undoTodo: (request) => operation("undoTodo", "Cannot undo: ", todos.undoTodo(request)),
 				deleteTodo: (request) =>

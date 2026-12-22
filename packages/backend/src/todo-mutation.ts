@@ -211,13 +211,7 @@ export function createTodoMutations(state: SessionState) {
 			if (result.contents === contents)
 				return {
 					status: "applied",
-					confirmed: {
-						scope: previous.scope,
-						revision: previous.revision,
-						workspaceId: input.workspaceId,
-						...(previous.undoLabel ? { undoLabel: previous.undoLabel } : {}),
-						todo_file: current,
-					},
+					confirmed: confirmTodo(previous.session, input.workspaceId, current, contents),
 					...(result.notice ? { notice: result.notice } : {}),
 				};
 			return yield* commit(

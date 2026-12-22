@@ -168,4 +168,71 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 			}).pipe(Effect.provideService(Desktop, desktop));
 		})
 	);
+
+	it.effect("keeps the draft until the switch it was discarded for can start", () =>
+		Effect.gen(function* () {
+			const otherId = "1b9c8d7e-6f5a-4b3c-9d2e-1f0a9b8c7d6e";
+			const withOther = (revision: number): ConfirmedSession => {
+				const base = confirmed(revision, [item(1, "Call Sam", false)]);
+				if (base.session.status !== "ready") return base;
+				const { catalogue } = base.session;
+				const other = {
+					id: otherId,
+					name: "Errands",
+					color: "red" as const,
+					todo_path: "/tmp/errands.txt",
+					created_at: "2026-12-02T09:00:00Z",
+				};
+				return {
+					...base,
+					session: {
+						...base.session,
+						catalogue: { ...catalogue, workspaces: [...catalogue.workspaces, other] },
+					},
+				};
+			};
+			const changes = yield* Queue.unbounded<ObservationSignal>();
+			const rereading = yield* Deferred.make<void>();
+			const release = yield* Deferred.make<void>();
+			const switches: Array<DesktopRequest<"switchWorkspace">> = [];
+			let reads = 0;
+			const desktop = stubDesktop({
+				readSession: Effect.suspend(() =>
+					reads++ === 0
+						? Effect.succeed(withOther(0))
+						: Deferred.succeed(rereading, undefined).pipe(
+								Effect.andThen(Deferred.await(release)),
+								Effect.as(withOther(1))
+							)
+				),
+				switchWorkspace: (request) => Effect.suspend(() => (switches.push(request), Effect.never)),
+				observeTodoFiles: Stream.concat(
+					Stream.succeed<ObservationSignal>({ _tag: "Listening" }),
+					Stream.fromQueue(changes)
+				),
+			});
+			yield* Effect.gen(function* () {
+				const play = yield* HtmlPlay.make(App, { today: "2026-12-20" });
+				const quickAdd = HtmlLocator.placeholder("Add a Todo item…");
+				const discard = HtmlLocator.role("button", { name: "Discard and continue" });
+				yield* play.type(quickAdd, "Unsaved");
+				yield* play.click(Locator.attr("id", "workspace-switcher-sidebar"));
+				yield* play.click(HtmlLocator.role("menuitem", { name: /^Errands/ }));
+				yield* play.expect(discard).toExist();
+
+				yield* Queue.offer(changes, {
+					_tag: "Changed",
+					change: { scope, revision: 1, workspaceId, todoPath: path },
+				});
+				yield* Deferred.await(rereading);
+				yield* play.expect(discard).toBeDisabled();
+
+				yield* Deferred.succeed(release, undefined);
+				yield* play.expect(discard).toBeDisabled(false);
+				yield* play.click(discard);
+				yield* play.expect(discard).toBeAbsent();
+				expect(switches).toEqual([{ workspaceId: otherId }]);
+			}).pipe(Effect.provideService(Desktop, desktop));
+		})
+	);
 });

@@ -26,7 +26,7 @@ import {
 } from "@tuxedo/contracts";
 
 import { createDraftGuard, guardWindow } from "./draft-guard";
-import { registerDesktopOperation, registerDraftStatus } from "./ipc";
+import { flushDraftStatus, registerDesktopOperation, registerDraftStatus } from "./ipc";
 import { createTodoFileObservation } from "./observation";
 import { createSessionRuntime, desktopSessionBackend } from "./session-runtime";
 const here = dirname(fileURLToPath(import.meta.url));
@@ -69,16 +69,24 @@ const backend = desktopSessionBackend(runtime);
 const draftGuard = createDraftGuard();
 let quitAllowed = false;
 let quitting = false;
+let flushingDraft = false;
 app.on("before-quit", (event) => {
 	if (quitAllowed) return;
 	event.preventDefault();
-	if (quitting) return;
-	if (mainWindow && !draftGuard.open) {
+	if (quitting || flushingDraft) return;
+	if (!mainWindow || mainWindow.isDestroyed()) return quit();
+	// A clean status may be stale: text typed just before quitting can still be on its way here.
+	flushingDraft = true;
+	void flushDraftStatus(ipcMain, mainWindow).then(() => {
+		flushingDraft = false;
+		if (quitting) return;
+		if (!mainWindow || draftGuard.open) return quit();
 		void draftGuard.confirm(mainWindow, "Quit").then((confirmed) => {
 			if (confirmed) app.quit();
 		});
-		return;
-	}
+	});
+});
+function quit() {
 	quitting = true;
 	// Shutdown destroys windows after draining, so text typed meanwhile would be lost silently.
 	for (const window of BrowserWindow.getAllWindows()) {
@@ -93,7 +101,7 @@ app.on("before-quit", (event) => {
 		quitAllowed = true;
 		app.quit();
 	});
-});
+}
 const owned = (acquire: () => void, release: () => void) =>
 	Effect.acquireRelease(Effect.sync(acquire), () => Effect.sync(release));
 const startup = Effect.gen(function* () {

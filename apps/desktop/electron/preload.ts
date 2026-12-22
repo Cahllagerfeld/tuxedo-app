@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 
 import {
 	createDesktopClient,
+	draftStatusFlush,
 	draftStatusReport,
 	systemResumedEvent,
 	todoFileChangeEvent,
@@ -29,6 +30,9 @@ const observation: TodoFileObservation & SystemResumeObservation = {
 		};
 	},
 };
+ipcRenderer.on(draftStatusFlush.channel, () =>
+	ipcRenderer.send(draftStatusFlush.channel, draftStatusFlush.payload.parse(null))
+);
 contextBridge.exposeInMainWorld("desktop", {
 	...createDesktopClient((channel, request) => ipcRenderer.invoke(channel, request)),
 	...observation,

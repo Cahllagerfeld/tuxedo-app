@@ -168,6 +168,35 @@ test("repeatable reads preserve Undo and authoritative observation clears it aft
 	expect((await readConfirmation(backend)).undoLabel).toBeUndefined();
 });
 
+test("removing another Workspace keeps Undo", async () => {
+	const { backend, target, todoPath, contents } = await setup();
+	const otherPath = join(todoPath, "..", "other.txt");
+	await writeFile(otherPath, "Other\n");
+	const other = await backend.createWorkspace({
+		name: "Other",
+		color: "red",
+		todoPath: otherPath,
+	});
+	if (other.status !== "applied" || other.confirmed.session.status !== "ready")
+		throw Error("Creation failed");
+	const otherId = other.confirmed.session.catalogue.active_workspace_id!;
+	const switched = await backend.switchWorkspace({ workspaceId: target.workspaceId });
+	if (switched.status !== "applied") throw Error("Switch failed");
+	const created = await backend.appendTodoLine({
+		...target,
+		revision: switched.confirmed.revision,
+		raw: "New",
+	});
+	if (created.status !== "applied") throw Error("Creation failed");
+	const removed = await backend.deleteWorkspace({ workspaceId: otherId });
+	if (removed.status !== "applied") throw Error("Removal failed");
+	expect(removed.confirmed.undoLabel).toBe("Undo creation");
+	expect((await backend.undoTodo({ ...target, revision: removed.confirmed.revision })).status).toBe(
+		"applied"
+	);
+	expect(await readFile(todoPath, "utf8")).toBe(contents);
+});
+
 test("Workspace switching and restarting clear Undo; a failed switch keeps it", async () => {
 	const { backend, target, todoPath } = await setup();
 	const created = await backend.appendTodoLine({ ...target, raw: "New" });

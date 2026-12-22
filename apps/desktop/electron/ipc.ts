@@ -2,6 +2,7 @@ import type { BrowserWindow, IpcMain, IpcMainEvent, IpcMainInvokeEvent } from "e
 
 import {
 	desktopContract,
+	draftStatusFlush,
 	draftStatusReport,
 	type DesktopOperation,
 	type DesktopRequest,
@@ -51,4 +52,32 @@ export function registerDraftStatus(
 	};
 	ipc.on(draftStatusReport.channel, receive);
 	return () => ipc.removeListener(draftStatusReport.channel, receive);
+}
+
+const flushDeadlineMs = 1_000;
+
+/**
+ * Waits for draft statuses still in flight from the renderer. Keys are ignored meanwhile, so text
+ * cannot arrive after the answer. A renderer that does not answer cannot hold up quitting.
+ */
+export function flushDraftStatus(ipc: IpcMain, window: BrowserWindow): Promise<void> {
+	const { webContents } = window;
+	return new Promise((resolve) => {
+		const ignore = (event: { preventDefault: () => void }) => event.preventDefault();
+		const finish = () => {
+			clearTimeout(timer);
+			ipc.removeListener(draftStatusFlush.channel, receive);
+			webContents.removeListener("before-input-event", ignore);
+			webContents.removeListener("destroyed", finish);
+			resolve();
+		};
+		const receive = (event: IpcMainEvent) => {
+			if (event.sender === webContents) finish();
+		};
+		const timer = setTimeout(finish, flushDeadlineMs);
+		ipc.on(draftStatusFlush.channel, receive);
+		webContents.on("before-input-event", ignore);
+		webContents.once("destroyed", finish);
+		webContents.send(draftStatusFlush.channel, draftStatusFlush.payload.parse(null));
+	});
 }

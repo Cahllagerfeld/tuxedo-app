@@ -411,6 +411,29 @@ try {
 	assert.equal(await readFile(todoPath, "utf8"), external);
 	console.log("Todo-file observation refreshed the List without writing.");
 
+	await quickAdd.focus();
+	await application.evaluate(({ app, BrowserWindow, dialog }) => {
+		globalThis.quitPrompt = new Promise((resolve) => {
+			dialog.showMessageBox = async (_window, { message }) => {
+				resolve(message);
+				return { response: 1 };
+			};
+		});
+		// Quit in the same turn, before the renderer can report the typed text.
+		BrowserWindow.getAllWindows()[0].webContents.sendInputEvent({ type: "char", keyCode: "z" });
+		app.quit();
+	});
+	assert.equal(
+		await signalled(
+			application.evaluate(() => globalThis.quitPrompt),
+			"quit prompt right after typing"
+		),
+		"Discard unsaved Todo text?"
+	);
+	assert.equal(await quickAdd.inputValue(), "z");
+	await quickAdd.fill("");
+	console.log("Quitting right after typing asked before discarding the text.");
+
 	await application.evaluate(({ ipcMain }) => {
 		globalThis.draftDirty = new Promise((resolve) => {
 			const listener = (_event, status) => {

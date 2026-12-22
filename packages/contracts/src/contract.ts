@@ -201,6 +201,11 @@ export const draftStatusReport = {
 	channel: "tuxedo:draft-status",
 	payload: effectValidator(Schema.Literals(["clean", "dirty", "saving"])),
 } as const;
+/** Main asks and preload acknowledges, after every draft status the renderer already sent. */
+export const draftStatusFlush = {
+	channel: "tuxedo:draft-status-flush",
+	payload: effectValidator(Schema.Null),
+} as const;
 export type DraftStatus = ReturnType<typeof draftStatusReport.payload.parse>;
 export type DraftStatusReporting = {
 	reportDraftStatus: (status: DraftStatus) => void;

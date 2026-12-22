@@ -22,7 +22,7 @@
 - Accept a successful command result once in the root for the matching scope, revision and Workspace. Startup, external changes and recovery use `readSession({})`. Main runs `refreshSession({})` at host startup, and read-only recovery uses it to reconcile disk without changing revision, Undo, or observation when nothing changed. Compare revisions only within a backend scope and never install a lower revision. Lost or ambiguous write replies block writes and recover through reads. A write is never resubmitted automatically.
 - `appendTodoLine` and `editTodoLine` follow the [raw-line contract](docs/effect-ui-plan.md#raw-line-contract). Editing requires the exact confirmed file. Keep `board:` and `board-done:` as opaque metadata and never add board-specific logic.
 - Saved views load separately by Workspace ID through `readSavedViews`. Todo-file changes never reread them.
-- Protect drafts before a Workspace change, reload, window close or quit. The renderer reports draft status to main, which asks in a native dialog.
+- Protect drafts before a Workspace change, reload, window close or quit. The renderer reports draft status to main, which asks in a native dialog. Before quitting, main waits up to one second for reports still in flight.
 - Test backend public operations with real temporary files, renderer transitions through Effect UI tests with a substitute Desktop Layer, and actual preload/IPC through real Electron. Use explicit deferred boundaries for races.
 
 ## Shared Schema validation
