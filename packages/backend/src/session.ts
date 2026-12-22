@@ -208,6 +208,8 @@ export function sessionLayer(
 							if (!isShuttingDown() && observed?.scope === targetScope)
 								Queue.offerUnsafe(signals, undefined);
 						});
+						// The file may have changed between its confirming read and the observer starting.
+						Queue.offerUnsafe(signals, undefined);
 						yield* Stream.fromQueue(signals).pipe(
 							Stream.debounce("250 millis"),
 							Stream.runForEach(() => refresh),
