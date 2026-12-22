@@ -34,6 +34,7 @@ export function accept(state: SessionState, confirmed: ConfirmedSession): Sessio
 	return {
 		...state,
 		shown: confirmed,
+		external: confirmed.revision,
 		observed,
 		readFailure: null,
 		recovering: false,

@@ -1,22 +1,24 @@
 import type { TodoFile, TodoItem } from "@tuxedo/contracts/todo";
 
-export function countTodoFile({ items, skipped }: TodoFile) {
+import { isInToday } from "../todoMetadata";
+
+export function countTodoFile({ items, skipped }: TodoFile, today: string) {
 	const completed = items.filter((item) => item.completed).length;
 	return {
 		total: items.length,
+		today: items.filter((item) => isInToday(item, today)).length,
 		open: items.length - completed,
 		completed,
 		skipped: skipped.length,
 	};
 }
 
-/** Counts each exact facet once per item in the selected completion view. */
-export function summarizeTodoFilterFacets(items: readonly TodoItem[], completed: boolean | null) {
+/** Counts each exact facet once per item. */
+export function summarizeTodoFilterFacets(items: readonly TodoItem[]) {
 	const projects = new Map<string, number>();
 	const contexts = new Map<string, number>();
 	const priorities = new Map<string, number>();
 	for (const item of items) {
-		if (completed !== null && item.completed !== completed) continue;
 		for (const value of new Set(item.projects)) increment(projects, value);
 		for (const value of new Set(item.contexts)) increment(contexts, value);
 		if (!item.completed && item.priority !== null) increment(priorities, item.priority);

@@ -6,7 +6,7 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 
 import type { EditorOptions } from "../editor/state";
 
-export const ReaderStatus = Schema.Literals(["all", "open", "completed"]);
+export const ReaderStatus = Schema.Literals(["all", "today", "open", "completed"]);
 export type ReaderStatus = typeof ReaderStatus.Type;
 
 export const DueFilter = Schema.Literals(["overdue", "today", "upcoming", "none", "invalid"]);
@@ -97,6 +97,7 @@ export type ReaderAction = typeof ReaderAction.Type;
 
 export type ReaderOptions<M> = {
 	readonly state: ReaderState;
+	readonly external: number;
 	readonly today: string;
 	readonly canWrite: boolean;
 	readonly canWriteViews: boolean;
@@ -157,15 +158,19 @@ const filtered = (state: ReaderState, filters: Partial<ReaderFilters>): ReaderSt
 	selected: [],
 });
 
+export const filtersDue = (status: ReaderStatus) => status === "all" || status === "open";
+
 export const updateReader = (state: ReaderState, action: ReaderAction): ReaderState => {
 	const { filters } = state;
 	const completed = filters.status === "completed";
 	return ReaderAction.match(action, {
 		ChoseStatus: ({ status }) =>
-			filtered(state, status === "completed" ? { status, due: null } : { status }),
+			filtered(state, filtersDue(status) ? { status } : { status, due: null }),
 		UpdatedSearch: ({ search }) => filtered(state, { search }),
 		ToggledDue: ({ due }) =>
-			completed ? state : filtered(state, { due: filters.due === due ? null : due }),
+			filtersDue(filters.status)
+				? filtered(state, { due: filters.due === due ? null : due })
+				: state,
 		ToggledProject: ({ project }) =>
 			filtered(state, { project: filters.project === project ? null : project }),
 		ToggledContext: ({ context }) =>

@@ -41,7 +41,7 @@ Replacing one Todo item's Raw line in place through the inline editor while reta
 Unsaved Raw line text in Quick add or the inline editor. A conflict detaches it from its target as read-only text to copy. Tuxedo asks before a Workspace change, close, reload or quit would discard it.
 
 **Todo-item reordering**:
-Moving the displayed Todo items among their existing physical-line positions. Hidden Todo items, blank lines, skipped lines, and each position's line ending remain in place.
+Moving the displayed Todo items among their existing physical-line positions. Hidden Todo items, blank lines, skipped lines, and each position's line ending remain in place. It requires file sort order and is unavailable in Today.
 
 **Legacy board metadata**:
 `board:` and `board-done:` tokens written by the retired Kanban board. Tuxedo keeps them as opaque metadata through edits, completion, reopening and moves. A Recurring Todo item's successor omits them.
@@ -60,10 +60,14 @@ The optional calendar date recorded for a Todo item's creation.
 The optional valid calendar date in a Todo item's effective `due:YYYY-MM-DD` value. Overdue dates precede today, Today dates equal today, and Upcoming dates follow today in the user's local calendar. Absent or malformed values belong to No due date.
 
 **Show from date**:
-The optional valid absolute date in a Todo item's effective `t:YYYY-MM-DD` value. An open Todo item with a future Show from date is deferred until that local calendar date.
+The optional valid absolute date in a Todo item's effective `t:YYYY-MM-DD` value. An open Todo item with a future Show from date is deferred until that local calendar date. From that date it belongs to Today until it is completed or rescheduled.
 
 **Show deferred**:
-A saved Workspace preference that includes deferred open Todo items alongside actionable items. It is independent of filters and saved views.
+A saved Workspace preference that includes deferred open Todo items alongside actionable items. It is independent of filters and saved views. Today ignores it.
+
+**Today**:
+The built-in view of open Todo items that are not deferred and have a Due date or Show from date on or before the current local date. Its order is fixed: overdue, due today, then items present only through their Show from date, each by Priority and then physical-line position. It is broader than Today dates, which only equal today, and does not combine with the Due-date filter.
+_Avoid_: Agenda, My Day
 
 **Todo-file summary**:
 A read-only projection of one parsed Todo file: its items and skipped lines, counts of total, open, and completed Todo items, and a Skipped-line count. Without a loaded Todo file it is empty, and it does not filter Todo items.
@@ -84,7 +88,7 @@ An exact `@`-prefixed token parsed from a Todo item. Contexts with different spe
 A non-empty Todo-file line that could not be parsed as a Todo item. It is reported separately from parsed Todo-item counts.
 
 **Priority**:
-An uppercase letter parsed from a leading Priority token in an open Todo item or a legacy completed Todo item. Completion stores it as `pri:A` metadata, and uncompletion restores a valid single-letter Priority. Priority facets expose leading Priority values and their Todo-item counts in the selected completion view. `pri:` metadata is not a Priority facet.
+An uppercase letter parsed from a leading Priority token in an open Todo item or a legacy completed Todo item. Completion stores it as `pri:A` metadata, and uncompletion restores a valid single-letter Priority. Priority facets expose leading Priority values and their Todo-item counts in the selected completion view or Today. `pri:` metadata is not a Priority facet.
 
 **Active workspace**:
 The most recently successfully selected Workspace and the one the app attempts to open on startup. A failed switch does not change it.
@@ -133,10 +137,10 @@ The menu at the top of the sidebar, or in the header while the sidebar is collap
 The saved collection of Workspaces and the Active workspace reference. If it cannot be read, it is preserved and the app shows an error instead of replacing it.
 
 **Quick add**:
-The single-line field above the List that appends a Raw line. It clears only after the write is confirmed, and reports where the new Todo item went when the current filters or deferral hide it.
+The single-line field above the List that appends a Raw line. It clears only after the write is confirmed, and reports where the new Todo item went when the current view, filters or deferral hide it.
 
 **Saved view**:
-A named, Workspace-specific copy of the Todo-item text search, completion view, and Project, Context, Priority, and Due-date filters. Applying it replaces the current filters, keeps date categories relative to the current local date, and retains absent selections so that they produce zero matches.
+A named, Workspace-specific copy of the Todo-item text search, completion view or Today, and Project, Context, Priority, and Due-date filters. Applying it replaces the current filters, keeps date categories relative to the current local date, and retains absent selections so that they produce zero matches. A saved Today view has no Due-date filter.
 
 **Recurring Todo item**:
 A Todo item configured to generate one open successor when completed, with its next Due date relative to the recorded Completion date.

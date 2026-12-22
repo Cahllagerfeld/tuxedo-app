@@ -422,6 +422,7 @@ test.each([
 	{ status: "open", search: "", project: null, context: " ", priority: null, due: null },
 	{ status: "completed", search: "", project: null, context: null, priority: null, due: "today" },
 	{ status: "open", search: "", project: null, context: null, priority: null, due: "tomorrow" },
+	{ status: "today", search: "", project: null, context: null, priority: null, due: "overdue" },
 	{
 		status: "open",
 		search: "",
@@ -474,7 +475,7 @@ test("session RPC returns one coherent confirmed snapshot", async () => {
 
 test("saved-view responses contain only their identified Workspace's views", () => {
 	const filters = {
-		status: "open",
+		status: "today",
 		search: "",
 		project: null,
 		context: null,

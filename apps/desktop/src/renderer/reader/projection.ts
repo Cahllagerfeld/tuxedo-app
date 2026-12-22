@@ -1,7 +1,7 @@
 import type { ConfirmedSession, TodoSortOrder } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 
-import { dueCategory, validDueDate, isDeferred } from "../todoMetadata";
+import { dueCategory, validDueDate, isDeferred, isInToday } from "../todoMetadata";
 import {
 	sameFilters,
 	sameTarget,
@@ -17,6 +17,8 @@ import { countTodoFile, summarizeTodoFilterFacets } from "./summary";
 
 type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
 export type Workspace = ReadySession["catalogue"]["workspaces"][number];
+/** The applied order. Today has its own, whatever the Workspace prefers. */
+type ListOrder = TodoSortOrder | "today";
 export type Facets = ReturnType<typeof summarizeTodoFilterFacets>;
 
 export type ReaderProjection = {
@@ -26,7 +28,7 @@ export type ReaderProjection = {
 	readonly counts: ReturnType<typeof countTodoFile>;
 	readonly visible: readonly TodoItem[];
 	readonly hiddenDeferred: number;
-	readonly sortOrder: TodoSortOrder;
+	readonly order: ListOrder;
 	readonly showDeferred: boolean;
 	readonly filters: ReaderFilters;
 	readonly hasFilters: boolean;
@@ -37,13 +39,30 @@ export type ReaderProjection = {
 	readonly details: TodoItem | null;
 };
 
-function byDueDate(left: TodoItem, right: TodoItem) {
-	const a = validDueDate(left.metadata.due);
-	const b = validDueDate(right.metadata.due);
-	if (a === b) return left.line_number - right.line_number;
-	if (!a) return 1;
-	if (!b) return -1;
+function nullsLast(a: string | null, b: string | null) {
+	if (a === b) return 0;
+	if (a === null) return 1;
+	if (b === null) return -1;
 	return a < b ? -1 : 1;
+}
+
+const byDueDate = (left: TodoItem, right: TodoItem) =>
+	nullsLast(validDueDate(left.metadata.due), validDueDate(right.metadata.due)) ||
+	left.line_number - right.line_number;
+
+const todayGroup = (item: TodoItem, today: string) => {
+	const category = dueCategory(item.metadata.due, today);
+	return category === "overdue" ? 0 : category === "today" ? 1 : 2;
+};
+
+function inTodayOrder(items: readonly TodoItem[], today: string) {
+	const groups = new Map(items.map((item) => [item, todayGroup(item, today)]));
+	return items.toSorted(
+		(left, right) =>
+			groups.get(left)! - groups.get(right)! ||
+			nullsLast(left.priority, right.priority) ||
+			left.line_number - right.line_number
+	);
 }
 
 const searchText = (item: TodoItem) =>
@@ -56,8 +75,13 @@ const searchText = (item: TodoItem) =>
 		.join(" ")
 		.toLowerCase();
 
-const facetsFor = (items: readonly TodoItem[], status: ReaderStatus) =>
-	summarizeTodoFilterFacets(items, status === "all" ? null : status === "completed");
+function hasStatus(item: TodoItem, status: ReaderStatus, today: string) {
+	if (status === "today") return isInToday(item, today);
+	return status === "all" || (status === "completed") === item.completed;
+}
+
+const facetsFor = (items: readonly TodoItem[], status: ReaderStatus, today: string) =>
+	summarizeTodoFilterFacets(items.filter((item) => hasStatus(item, status, today)));
 
 const invalidDueCount = (items: readonly TodoItem[], today: string) =>
 	items.filter((item) => !item.completed && dueCategory(item.metadata.due, today) === "invalid")
@@ -73,7 +97,7 @@ export function reconcileReader(
 ): ReaderState {
 	if (state.retainAbsent) return state;
 	const { filters } = state;
-	const facets = facetsFor(items, filters.status);
+	const facets = facetsFor(items, filters.status, today);
 	const next: ReaderFilters = {
 		...filters,
 		project: present(filters.project, facets.projects),
@@ -100,7 +124,7 @@ function matcher(filters: ReaderFilters, today: string) {
 	return (item: TodoItem) =>
 		(filters.due === null ||
 			(!item.completed && dueCategory(item.metadata.due, today) === filters.due)) &&
-		(filters.status === "all" || (filters.status === "completed") === item.completed) &&
+		hasStatus(item, filters.status, today) &&
 		(filters.project === null || item.projects.includes(filters.project)) &&
 		(filters.context === null || item.contexts.includes(filters.context)) &&
 		(filters.priority === null || item.priority === filters.priority) &&
@@ -124,24 +148,30 @@ export function projectReader(
 		(candidate) => candidate.id === session.catalogue.active_workspace_id
 	);
 	if (!workspace) throw new Error("Ready session has no Active workspace");
-	const sortOrder: TodoSortOrder = workspace.sort_order ?? "file";
-	const showDeferred = workspace.show_deferred ?? false;
+	const inToday = state.filters.status === "today";
+	const order: ListOrder = inToday ? "today" : (workspace.sort_order ?? "file");
+	const showDeferred = !inToday && (workspace.show_deferred ?? false);
 	const items = session.todo_file.items;
 	const { details } = state;
 	const filters =
 		state.filters.status === "completed" ? { ...state.filters, priority: null } : state.filters;
 	const matching = items.filter(matcher(filters, today));
 	const deferredCount = matching.filter((item) => isDeferred(item, today)).length;
-	const visible = showDeferred ? matching : matching.filter((item) => !isDeferred(item, today));
-	if (sortOrder === "due") visible.sort(byDueDate);
+	const shown = showDeferred ? matching : matching.filter((item) => !isDeferred(item, today));
+	const visible =
+		order === "today"
+			? inTodayOrder(shown, today)
+			: order === "due"
+				? shown.toSorted(byDueDate)
+				: shown;
 	return {
 		workspace,
 		path: session.todo_file.path,
 		fileName: session.todo_file.path.split(/[\\/]/).at(-1) ?? session.todo_file.path,
-		counts: countTodoFile(session.todo_file),
+		counts: countTodoFile(session.todo_file, today),
 		visible,
 		hiddenDeferred: showDeferred ? 0 : deferredCount,
-		sortOrder,
+		order,
 		showDeferred,
 		filters,
 		hasFilters:
@@ -150,7 +180,7 @@ export function projectReader(
 			filters.context !== null ||
 			filters.priority !== null ||
 			filters.due !== null,
-		facets: facetsFor(items, filters.status),
+		facets: facetsFor(items, filters.status, today),
 		invalidDueCount: invalidDueCount(items, today),
 		deferredCount,
 		selected: state.selecting ? selectedIn(visible, state.selected) : [],

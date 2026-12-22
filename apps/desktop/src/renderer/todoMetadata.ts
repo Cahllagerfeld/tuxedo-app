@@ -4,7 +4,7 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 export type TodoDueCategory = "overdue" | "today" | "upcoming" | "none" | "invalid";
 export const dueLabels: Record<TodoDueCategory, string> = {
 	overdue: "Overdue",
-	today: "Today",
+	today: "Due today",
 	upcoming: "Upcoming",
 	none: "No due date",
 	invalid: "Invalid due date",
@@ -24,6 +24,15 @@ export const showFromDate = (item: TodoItem): string | null => validDueDate(item
 export function isDeferred(item: TodoItem, today: string): boolean {
 	const date = showFromDate(item);
 	return !item.completed && date !== null && date > today;
+}
+
+/** Open, not deferred, and either due by today or past its Show from date. */
+export function isInToday(item: TodoItem, today: string): boolean {
+	if (item.completed) return false;
+	const from = showFromDate(item);
+	if (from !== null) return from <= today;
+	const due = validDueDate(item.metadata.due);
+	return due !== null && due <= today;
 }
 
 export function recurrenceLabel(value: string | undefined): string | null {

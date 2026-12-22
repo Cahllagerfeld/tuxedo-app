@@ -23,6 +23,7 @@ import { localDates } from "./localDates";
 import { answeredUi, AppMessage, GuardedIntent, inlineNotice, itemsOf, showsList } from "./model";
 import { changeReader } from "./reader/projection";
 import { searchRef } from "./reader/Reader";
+import { statuses } from "./reader/Sidebar";
 import { initialReader, ReaderAction } from "./reader/state";
 import {
 	activeWorkspaceId,
@@ -224,6 +225,7 @@ export const AppNoDeps = AppDef.make({
 						},
 			reader: {
 				state: model.reader,
+				external: model.external,
 				today: model.today,
 				canWrite: writable,
 				canWriteViews: viewsWritable(model, workspaceId),
@@ -287,6 +289,11 @@ export const AppNoDeps = AppDef.make({
 						...(identity === null ? [] : shortcut("z", AppMessage.RequestedUndo({ identity }))),
 						...shortcut("f", AppMessage.PressedSearchShortcut(), { whileTyping: true }),
 						...shortcut("n", AppMessage.PressedQuickAdd(), { whileTyping: true }),
+						...statuses.flatMap(({ status }, index) =>
+							shortcut(`${index + 1}`, readerAction(ReaderAction.ChoseStatus({ status })), {
+								whileTyping: true,
+							})
+						),
 						...shortcut("p", workspaceAction(WorkspaceAction.OpenedMenu({ place: "header" }))),
 						...(viewsWritable(model, activeWorkspaceId(model.shown))
 							? shortcut("s", readerAction(ReaderAction.OpenedViewForm()), { shift: true })

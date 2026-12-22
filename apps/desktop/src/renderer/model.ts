@@ -104,6 +104,7 @@ export type AppMessage = typeof AppMessage.Type;
 
 export const AppModel = Schema.Struct({
 	shown: Schema.NullOr(Confirmed),
+	external: Schema.Number,
 	observed: Schema.NullOr(Schema.Struct({ scope: Schema.String, revision: Schema.Number })),
 	listening: Schema.Boolean,
 	reading: Schema.Boolean,

@@ -5,19 +5,20 @@ import { FileText } from "lucide";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 
 import { InlineEditor } from "../editor/Editor";
-import type { EditorOptions } from "../editor/state";
 import { Icon } from "../shell/icon";
 import { scrollbarThumb, scrollbarTrack, scrollContent } from "../shell/scroll";
 import { isDeferred } from "../todoMetadata";
 import type { ReaderProjection } from "./projection";
 import {
 	EDITOR_SLOT,
-	LIST_LINES,
+	LIST_EXTERNAL,
+	LIST_ROWS,
 	LIST_VIEWPORT,
 	ReturnRowFocus,
 	ROW_HEIGHT,
 	RowNavigation,
 } from "./rowNavigation";
+import type { ReaderOptions } from "./state";
 import { TodoRow, type RowActions } from "./TodoRow";
 
 const EDITOR_HEIGHT = 64;
@@ -33,18 +34,19 @@ function sizesWith(count: number, editing: number) {
 	return editedSizes.sizes;
 }
 
-const Empty = <M>(h: Html.H<M>, title: string, description: string) =>
+const Empty = <M>(h: Html.H<M>, title: string, description: string, icon = true) =>
 	h.section
 		.class(
 			"flex min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 p-12 text-center text-balance"
 		)
 		.attr("aria-label", title)
 		.children(
-			h.div
-				.class(
-					"flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"
-				)
-				.children(Icon(h, FileText, "size-6")),
+			icon &&
+				h.div
+					.class(
+						"flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"
+					)
+					.children(Icon(h, FileText, "size-6")),
 			h.div
 				.class("flex max-w-sm flex-col items-center gap-2")
 				.children(
@@ -65,6 +67,13 @@ function rowKeys(visible: readonly TodoItem[]) {
 const emptyState = <M>(h: Html.H<M>, reader: ReaderProjection) => {
 	if (reader.counts.total === 0)
 		return Empty(h, "No valid Todo items", "This Todo file did not contain any parsed Todo items.");
+	if (!reader.hasFilters && reader.filters.status === "today")
+		return Empty(
+			h,
+			"Nothing left for today",
+			"Items appear here when they are due or their Show from date arrives.",
+			false
+		);
 	if (!reader.hasFilters && reader.filters.status === "all" && reader.hiddenDeferred > 0)
 		return Empty(
 			h,
@@ -84,18 +93,20 @@ const emptyState = <M>(h: Html.H<M>, reader: ReaderProjection) => {
 export const TodoList = <M>(
 	h: Html.H<M>,
 	reader: ReaderProjection,
-	today: string,
+	{ today, external, editor }: ReaderOptions<M>,
 	actions: (item: TodoItem, index: number) => RowActions<M>,
-	editor: EditorOptions<M>,
 	editing: number
 ) => {
 	const items = reader.visible;
 	const empty = items.length === 0 && emptyState(h, reader);
 	const keys = rowKeys(items);
+	const rows = items.map((todo) => `${todo.line_number} ${todo.raw}`).join("\n");
 	const dataset = `${reader.workspace.id}:${reader.path}`;
 	return VirtualList(h, {
 		props: {
-			keys,
+			// By count, not keys: with keys the List follows its top row to a new index, and when it cannot
+			// scroll that far, VirtualList never corrects its rendered range and leaves blank rows.
+			count: items.length,
 			itemSize: ROW_HEIGHT,
 			measure: false,
 			initialCount: 40,
@@ -117,7 +128,8 @@ export const TodoList = <M>(
 									.attrs({
 										"aria-label": "Todo items",
 										[LIST_VIEWPORT]: "",
-										[LIST_LINES]: items.map((todo) => todo.line_number).join(" "),
+										[LIST_ROWS]: rows,
+										[LIST_EXTERNAL]: `${external}`,
 									})
 									.onMount(RowNavigation({}))
 							)
