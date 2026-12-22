@@ -5,7 +5,6 @@ import { FileText } from "lucide";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 
 import { InlineEditor } from "../editor/Editor";
-import type { EditorOptions } from "../editor/state";
 import { Icon } from "../shell/icon";
 import { scrollbarThumb, scrollbarTrack, scrollContent } from "../shell/scroll";
 import { isDeferred } from "../todoMetadata";
@@ -19,6 +18,7 @@ import {
 	ROW_HEIGHT,
 	RowNavigation,
 } from "./rowNavigation";
+import type { ReaderOptions } from "./state";
 import { TodoRow, type RowActions } from "./TodoRow";
 
 const EDITOR_HEIGHT = 64;
@@ -93,10 +93,8 @@ const emptyState = <M>(h: Html.H<M>, reader: ReaderProjection) => {
 export const TodoList = <M>(
 	h: Html.H<M>,
 	reader: ReaderProjection,
-	today: string,
-	external: number,
+	{ today, external, editor }: ReaderOptions<M>,
 	actions: (item: TodoItem, index: number) => RowActions<M>,
-	editor: EditorOptions<M>,
 	editing: number
 ) => {
 	const items = reader.visible;

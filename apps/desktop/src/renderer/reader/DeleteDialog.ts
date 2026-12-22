@@ -44,9 +44,7 @@ export const DeleteDialog = <M>(
 						? EditorAction.DeletedSelection()
 						: EditorAction.Deleted({ target: deleting })
 				);
-	const returnFocus = ReturnDialogFocus(
-		deleting === null || deleting === "selection" ? { line: -1, raw: "" } : deleting
-	);
+	const returnFocus = ReturnDialogFocus({ target: deleting === "selection" ? null : deleting });
 	return AlertDialog(h, {
 		key: "delete-todo",
 		props: { open: deleting !== null },

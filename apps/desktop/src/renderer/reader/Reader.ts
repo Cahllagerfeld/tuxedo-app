@@ -98,15 +98,7 @@ export const ReaderContent = <M>(
 						.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")
 						.children(
 							Composer(h, editor, editing < 0),
-							TodoList(
-								h,
-								reader,
-								options.today,
-								options.external,
-								rowActions(reader, options),
-								options.editor,
-								editing
-							)
+							TodoList(h, reader, options, rowActions(reader, options), editing)
 						),
 					Details(h, reader, options)
 				),
