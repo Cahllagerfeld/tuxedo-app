@@ -227,11 +227,14 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 				);
 				return yield* Effect.gen(function* () {
 					if (creation && !creation.created) {
-						if ((yield* fingerprint(todoPath)) !== creation.fingerprint)
-							return yield* new OperationFailure({
-								message:
-									"The selected file changed. Choose its location again to confirm replacement, or open it as an existing Todo file.",
-							});
+						const unchangedSinceSelection = Effect.gen(function* () {
+							if ((yield* fingerprint(todoPath)) !== creation.fingerprint)
+								return yield* new OperationFailure({
+									message:
+										"The selected file changed. Choose its location again to confirm replacement, or open it as an existing Todo file.",
+								});
+						});
+						yield* unchangedSinceSelection;
 						if (creation.fingerprint === undefined) {
 							yield* Effect.scoped(
 								Effect.gen(function* () {
@@ -242,7 +245,7 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 							);
 						} else {
 							const info = yield* fs.stat(todoPath);
-							yield* atomicWrite(todoPath, "", info.mode);
+							yield* atomicWrite(todoPath, "", info.mode, unchangedSinceSelection);
 						}
 						creation.created = true;
 					}

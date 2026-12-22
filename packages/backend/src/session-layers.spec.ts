@@ -182,6 +182,33 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("session test layers"
 				expect(yield* fs.readFileString(path)).toBe("");
 			})
 	);
+	it.effect("replacement refuses a file saved elsewhere while it is being prepared", () =>
+		Effect.gen(function* () {
+			const nodeFs = yield* FileSystem;
+			let path = "";
+			const { fs, todoPath, session } = yield* fixture.pipe(
+				Effect.provideService(FileSystem, {
+					...nodeFs,
+					// The replacement reads the original's mode after the first fingerprint check.
+					stat: (target) =>
+						nodeFs
+							.stat(target)
+							.pipe(
+								Effect.tap(() =>
+									target === path ? nodeFs.writeFileString(path, "Saved elsewhere\n") : Effect.void
+								)
+							),
+				})
+			);
+			path = join(todoPath, "..", "existing.txt");
+			yield* fs.writeFileString(path, "Old\n");
+			const selected = yield* session.prepareTodoFile(path);
+			expect(
+				yield* session.createWorkspace({ name: "New", color: "blue", ...selected })
+			).toMatchObject({ status: "rejected", message: expect.stringContaining("file changed") });
+			expect(yield* fs.readFileString(path)).toBe("Saved elsewhere\n");
+		})
+	);
 	it.effect("duplicate canonical Todo-file references cannot be replaced", () =>
 		Effect.gen(function* () {
 			const { fs, todoPath, session } = yield* fixture;
