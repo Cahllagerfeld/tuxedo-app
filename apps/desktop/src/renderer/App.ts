@@ -59,6 +59,7 @@ import { Shell } from "./shell/Shell";
 import { initialWorkspace, WorkspaceAction, workspaceModal } from "./shell/workspace";
 import {
 	AppDef,
+	canProceed,
 	focusOn,
 	guarded,
 	guardedWorkspaceAction,
@@ -184,7 +185,9 @@ export const AppNoDeps = AppDef.make({
 			return focus === undefined ? next : next.run(focusOn(focus));
 		},
 		DiscardedDraft: ($) =>
-			$.model.guard === null || draftStatus($.model.draft) === "saving"
+			$.model.guard === null ||
+			draftStatus($.model.draft) === "saving" ||
+			!canProceed($.model, $.model.guard)
 				? $.model
 				: $.combine(($) => ({ ...$.model, draft: null, guard: null }), proceed($.model.guard)),
 		PressedSearchShortcut: ($) => $.run(HtmlCommand.focus(searchRef, () => Component.noop)),
@@ -219,6 +222,7 @@ export const AppNoDeps = AppDef.make({
 					? null
 					: {
 							text: model.draft.text,
+							canDiscard: canProceed(model, model.guard),
 							returnToDraft: AppMessage.ReturnedToDraft(),
 							discard: AppMessage.DiscardedDraft(),
 						},

@@ -8,6 +8,7 @@ import { draftStatus, editing, focusAfterSettle, type Focus } from "./editor/tra
 import { AppMessage, AppModel, GuardedIntent, leftLifecycleUi, settledUi } from "./model";
 import {
 	activeWorkspaceId,
+	canManage,
 	requestedSwitch,
 	wentHome,
 	type SessionCommand,
@@ -74,6 +75,12 @@ export const proceed = (intent: GuardedIntent) =>
 		Create: () => changeWorkspace(WorkspaceAction.StartedCreation()),
 		Remove: ({ workspaceId }) => changeWorkspace(WorkspaceAction.RequestedRemoval({ workspaceId })),
 	});
+
+/** A Switch is refused while the session is busy, so discarding first would lose the draft for nothing. */
+export const canProceed = (model: AppModel, intent: GuardedIntent) =>
+	intent._tag !== "Switch" ||
+	canManage(model) ||
+	activeWorkspaceId(model.shown) === intent.workspaceId;
 
 export const guarded = (intent: GuardedIntent) =>
 	AppDef.update(($) => {

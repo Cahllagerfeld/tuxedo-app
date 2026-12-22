@@ -12,6 +12,7 @@ import {
 
 export type DraftGuardOptions<M> = {
 	readonly text: string;
+	readonly canDiscard: boolean;
 	readonly returnToDraft: M;
 	readonly discard: M;
 };
@@ -63,6 +64,7 @@ export const DraftGuardDialog = <M>(h: Html.H<M>, guard: DraftGuardOptions<M> | 
 										h.button
 											.class(destructiveButton)
 											.attr("type", "button")
+											.disabled(!guard.canDiscard)
 											.on("click", guard.discard)
 											.children("Discard and continue")
 									),
