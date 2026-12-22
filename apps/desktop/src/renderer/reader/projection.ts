@@ -38,29 +38,30 @@ export type ReaderProjection = {
 	readonly details: TodoItem | null;
 };
 
-function byDueDate(left: TodoItem, right: TodoItem) {
-	const a = validDueDate(left.metadata.due);
-	const b = validDueDate(right.metadata.due);
-	if (a === b) return left.line_number - right.line_number;
-	if (!a) return 1;
-	if (!b) return -1;
+function nullsLast(a: string | null, b: string | null) {
+	if (a === b) return 0;
+	if (a === null) return 1;
+	if (b === null) return -1;
 	return a < b ? -1 : 1;
 }
+
+const byDueDate = (left: TodoItem, right: TodoItem) =>
+	nullsLast(validDueDate(left.metadata.due), validDueDate(right.metadata.due)) ||
+	left.line_number - right.line_number;
 
 const todayGroup = (item: TodoItem, today: string) => {
 	const category = dueCategory(item.metadata.due, today);
 	return category === "overdue" ? 0 : category === "today" ? 1 : 2;
 };
 
-function byTodayOrder(today: string) {
-	return (left: TodoItem, right: TodoItem) => {
-		const group = todayGroup(left, today) - todayGroup(right, today);
-		if (group !== 0) return group;
-		if (left.priority === right.priority) return left.line_number - right.line_number;
-		if (left.priority === null) return 1;
-		if (right.priority === null) return -1;
-		return left.priority < right.priority ? -1 : 1;
-	};
+function inTodayOrder(items: readonly TodoItem[], today: string) {
+	const groups = new Map(items.map((item) => [item, todayGroup(item, today)]));
+	return items.toSorted(
+		(left, right) =>
+			groups.get(left)! - groups.get(right)! ||
+			nullsLast(left.priority, right.priority) ||
+			left.line_number - right.line_number
+	);
 }
 
 const searchText = (item: TodoItem) =>
@@ -155,9 +156,12 @@ export function projectReader(
 		state.filters.status === "completed" ? { ...state.filters, priority: null } : state.filters;
 	const matching = items.filter(matcher(filters, today));
 	const deferredCount = matching.filter((item) => isDeferred(item, today)).length;
-	const visible = showDeferred ? matching : matching.filter((item) => !isDeferred(item, today));
-	if (inToday) visible.sort(byTodayOrder(today));
-	else if (sortOrder === "due") visible.sort(byDueDate);
+	const shown = showDeferred ? matching : matching.filter((item) => !isDeferred(item, today));
+	const visible = inToday
+		? inTodayOrder(shown, today)
+		: sortOrder === "due"
+			? shown.toSorted(byDueDate)
+			: shown;
 	return {
 		workspace,
 		path: session.todo_file.path,

@@ -102,6 +102,7 @@ export const TodoList = <M>(
 	const items = reader.visible;
 	const empty = items.length === 0 && emptyState(h, reader);
 	const keys = rowKeys(items);
+	const rows = items.map((todo) => `${todo.line_number} ${todo.raw}`).join("\n");
 	const dataset = `${reader.workspace.id}:${reader.path}`;
 	return VirtualList(h, {
 		props: {
@@ -129,7 +130,7 @@ export const TodoList = <M>(
 									.attrs({
 										"aria-label": "Todo items",
 										[LIST_VIEWPORT]: "",
-										[LIST_ROWS]: items.map((todo) => `${todo.line_number} ${todo.raw}`).join("\n"),
+										[LIST_ROWS]: rows,
 										[LIST_EXTERNAL]: `${external}`,
 									})
 									.onMount(RowNavigation({}))
