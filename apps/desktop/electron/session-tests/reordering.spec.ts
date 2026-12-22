@@ -56,6 +56,18 @@ test("reordering persists displayed Todo items in their existing slots across re
 		},
 	});
 });
+test("reordering identical lines confirms a newer revision, as the renderer requires", async () => {
+	const { todoPath, backend, confirmed } = await setup("Same\nSame\n");
+	const result = await backend.reorderTodo({
+		scope: confirmed.scope,
+		revision: confirmed.revision,
+		workspaceId: confirmed.session.catalogue.active_workspace_id!,
+		lineNumbers: [2, 1],
+	});
+	if (result.status !== "applied") throw Error("Reorder failed");
+	expect(result.confirmed.revision).toBeGreaterThan(confirmed.revision);
+	expect(await readFile(todoPath, "utf8")).toBe("Same\nSame\n");
+});
 test("external edits anywhere cause a conflict without overwriting the Todo file", async () => {
 	const { todoPath, backend, confirmed } = await setup("First\nLast\n");
 	const contents = "First\nLast\n2026-13-01 Invalid\n";
