@@ -17,6 +17,8 @@ import { countTodoFile, summarizeTodoFilterFacets } from "./summary";
 
 type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
 export type Workspace = ReadySession["catalogue"]["workspaces"][number];
+/** The applied order. Today has its own, whatever the Workspace prefers. */
+type ListOrder = TodoSortOrder | "today";
 export type Facets = ReturnType<typeof summarizeTodoFilterFacets>;
 
 export type ReaderProjection = {
@@ -26,8 +28,7 @@ export type ReaderProjection = {
 	readonly counts: ReturnType<typeof countTodoFile>;
 	readonly visible: readonly TodoItem[];
 	readonly hiddenDeferred: number;
-	readonly sortOrder: TodoSortOrder;
-	readonly reorderable: boolean;
+	readonly order: ListOrder;
 	readonly showDeferred: boolean;
 	readonly filters: ReaderFilters;
 	readonly hasFilters: boolean;
@@ -147,8 +148,8 @@ export function projectReader(
 		(candidate) => candidate.id === session.catalogue.active_workspace_id
 	);
 	if (!workspace) throw new Error("Ready session has no Active workspace");
-	const sortOrder: TodoSortOrder = workspace.sort_order ?? "file";
 	const inToday = state.filters.status === "today";
+	const order: ListOrder = inToday ? "today" : (workspace.sort_order ?? "file");
 	const showDeferred = !inToday && (workspace.show_deferred ?? false);
 	const items = session.todo_file.items;
 	const { details } = state;
@@ -157,11 +158,12 @@ export function projectReader(
 	const matching = items.filter(matcher(filters, today));
 	const deferredCount = matching.filter((item) => isDeferred(item, today)).length;
 	const shown = showDeferred ? matching : matching.filter((item) => !isDeferred(item, today));
-	const visible = inToday
-		? inTodayOrder(shown, today)
-		: sortOrder === "due"
-			? shown.toSorted(byDueDate)
-			: shown;
+	const visible =
+		order === "today"
+			? inTodayOrder(shown, today)
+			: order === "due"
+				? shown.toSorted(byDueDate)
+				: shown;
 	return {
 		workspace,
 		path: session.todo_file.path,
@@ -169,8 +171,7 @@ export function projectReader(
 		counts: countTodoFile(session.todo_file, today),
 		visible,
 		hiddenDeferred: showDeferred ? 0 : deferredCount,
-		sortOrder,
-		reorderable: sortOrder === "file" && !inToday,
+		order,
 		showDeferred,
 		filters,
 		hasFilters:

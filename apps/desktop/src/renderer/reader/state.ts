@@ -158,10 +158,11 @@ const filtered = (state: ReaderState, filters: Partial<ReaderFilters>): ReaderSt
 	selected: [],
 });
 
+export const filtersDue = (status: ReaderStatus) => status === "all" || status === "open";
+
 export const updateReader = (state: ReaderState, action: ReaderAction): ReaderState => {
 	const { filters } = state;
 	const completed = filters.status === "completed";
-	const filtersDue = (status: ReaderStatus) => status === "all" || status === "open";
 	return ReaderAction.match(action, {
 		ChoseStatus: ({ status }) =>
 			filtered(state, filtersDue(status) ? { status } : { status, due: null }),

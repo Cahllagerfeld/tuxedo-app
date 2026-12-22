@@ -26,6 +26,7 @@ import {
 	DueFilter,
 	type FacetKind,
 	type FilterSection,
+	filtersDue,
 	type ReaderOptions,
 	sameFilters,
 } from "./state";
@@ -182,15 +183,10 @@ const FilterSearch = <M>(h: Html.H<M>, options: ReaderOptions<M>) => {
 const DueSection = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) => {
 	const search = options.state.facetSearch;
 	const { status } = reader.filters;
-	const unavailable =
-		status === "completed"
-			? "Due dates apply to Open items."
-			: status === "today"
-				? "Today already filters by date."
-				: null;
+	const available = filtersDue(status);
 	const shown = DueFilter.literals.filter(
 		(category) =>
-			(category !== "invalid" || (reader.invalidDueCount > 0 && unavailable === null)) &&
+			(category !== "invalid" || (reader.invalidDueCount > 0 && available)) &&
 			matches(dueLabels[category], search)
 	);
 	return Section(
@@ -205,7 +201,7 @@ const DueSection = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOp
 						h.button
 							.class(sidebarItem)
 							.attrs({ type: "button", "aria-pressed": `${reader.filters.due === category}` })
-							.disabled(unavailable !== null)
+							.disabled(!available)
 							.on("click", options.change(ReaderAction.ToggledDue({ due: category })))
 							.children(
 								dueLabels[category],
@@ -215,7 +211,11 @@ const DueSection = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOp
 				)
 			),
 			shown.length === 0 && Note(h, "No due dates found."),
-			unavailable !== null && Note(h, unavailable),
+			!available &&
+				Note(
+					h,
+					status === "today" ? "Today already filters by date." : "Due dates apply to Open items."
+				),
 		],
 		search !== ""
 	);

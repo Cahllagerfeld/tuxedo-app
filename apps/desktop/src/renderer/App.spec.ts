@@ -3,16 +3,16 @@ import { Deferred, Effect, Queue, Stream } from "effect";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 
-import type { ConfirmedSession, DesktopRequest } from "@tuxedo/contracts";
+import type { DesktopRequest } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 
 import { App } from "./App";
 import { Desktop, DesktopError, type ObservationSignal } from "./Desktop";
 import { EditorAction } from "./editor/state";
 import { changedEditor, type EditorModel } from "./editor/transitions";
-import { changeReader, projectReader } from "./reader/projection";
+import { changeReader, projectReader, type Workspace } from "./reader/projection";
 import { initialReader, ReaderAction, targetOf, type ReaderState } from "./reader/state";
-import { initialSession } from "./session/state";
+import { initialSession, type ReadySession } from "./session/state";
 
 const scope = "6f1c2c1e-3a4b-4c5d-8e6f-7a8b9c0d1e2f";
 const workspaceId = "0b9c8d7e-6f5a-4b3c-9d2e-1f0a9b8c7d6e";
@@ -35,16 +35,11 @@ const item = (line_number: number, raw: string, completed: boolean): TodoItem =>
 	};
 };
 
-type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
-type Preferences = Partial<
-	Pick<ReadySession["catalogue"]["workspaces"][number], "sort_order" | "show_deferred">
->;
-
 const confirmed = (
 	revision: number,
 	items: Array<TodoItem>,
-	preferences: Preferences = {}
-): ConfirmedSession & { readonly session: ReadySession } => ({
+	preferences: Partial<Pick<Workspace, "sort_order" | "show_deferred">> = {}
+): ReadySession => ({
 	scope,
 	revision,
 	session: {

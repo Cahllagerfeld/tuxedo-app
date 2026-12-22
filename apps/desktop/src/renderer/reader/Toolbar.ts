@@ -9,6 +9,7 @@ import type { TodoSortOrder } from "@tuxedo/contracts";
 import { Icon } from "../shell/icon";
 import { dueLabels } from "../todoMetadata";
 import type { ReaderProjection } from "./projection";
+import { longDayOf } from "./ScheduleCalendar";
 import { statuses } from "./Sidebar";
 import { ReaderAction, type ReaderOptions } from "./state";
 import { chip, iconButton, input, pressed, smallButton } from "./styles";
@@ -17,14 +18,6 @@ export const searchRef = Html.ref("TodoSearch", "input");
 
 const SortOrder = Schema.Literals(["file", "due"]);
 const sortLabels: Record<TodoSortOrder, string> = { file: "File order", due: "Due date" };
-
-// `today` is a calendar day: as midnight UTC it keeps its day in every time zone.
-const longDay = new Intl.DateTimeFormat("en-GB", {
-	weekday: "short",
-	day: "numeric",
-	month: "long",
-	timeZone: "UTC",
-});
 
 // Lets a disabled button still show the title that says why.
 const explained = "disabled:pointer-events-auto! disabled:bg-transparent!";
@@ -38,7 +31,10 @@ const SortMenuEvents = UiSchema.TaggedEnum({ Chose: { order: SortOrder } });
 
 const SortMenu = Html.component({
 	name: "SortMenu",
-	props: Schema.Struct({ order: SortOrder, fixed: Schema.Boolean, disabled: Schema.Boolean }),
+	props: Schema.Struct({
+		order: Schema.Literals([...SortOrder.literals, "today"]),
+		disabled: Schema.Boolean,
+	}),
 	model: Schema.Struct({ open: Schema.Boolean }),
 	message: SortMenuMessage,
 	events: SortMenuEvents,
@@ -59,7 +55,7 @@ const SortMenu = Html.component({
 		Menu(h, {
 			props: {
 				open: model.open,
-				disabled: h.props.disabled || h.props.fixed,
+				disabled: h.props.disabled || h.props.order === "today",
 				align: "end",
 				items: SortOrder.literals.map((order) => ({
 					value: order,
@@ -78,12 +74,15 @@ const SortMenu = Html.component({
 			view: (menu) =>
 				h.div.class("contents").children(
 					menu
-						.trigger({ element: h.button.class(iconButton, h.props.fixed && explained) })
+						.trigger({
+							element: h.button.class(iconButton, h.props.order === "today" && explained),
+						})
 						.attrs({
 							"aria-label": "Sort Todo items",
-							title: h.props.fixed
-								? "Today has a fixed order: overdue, due today, then the rest"
-								: `Sort: ${sortLabels[h.props.order]}`,
+							title:
+								h.props.order === "today"
+									? "Today has a fixed order: overdue, due today, then the rest"
+									: `Sort: ${sortLabels[h.props.order]}`,
 						})
 						.children(Icon(h, ArrowDownUp)),
 					menu.positioner(h.div.class("z-50 m-0 border-0 bg-transparent p-0")).children(
@@ -180,7 +179,7 @@ export const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 					.attr("aria-label", "Filtered result count")
 					.children(
 						today
-							? `${longDay.format(new Date(`${options.today}T00:00:00Z`))} · ${count} ${items}`
+							? `${longDayOf(options.today)} · ${count} ${items}`
 							: `${count} matching ${items}`,
 						reader.hiddenDeferred > 0 && ` · ${reader.hiddenDeferred} deferred hidden`
 					)
@@ -227,7 +226,7 @@ export const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 								.children(String(reader.deferredCount))
 					),
 				SortMenu(h, {
-					props: { order: reader.sortOrder, fixed: today, disabled: !options.canWrite },
+					props: { order: reader.order, disabled: !options.canWrite },
 					onEmit: { Chose: ({ order }) => options.sort(order) },
 				})
 			)

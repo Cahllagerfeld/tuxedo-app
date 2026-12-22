@@ -30,7 +30,7 @@ const rowActions = <M>(reader: ReaderProjection, options: ReaderOptions<M>) => {
 	const { state, editor, canWrite } = options;
 	const selected = new Set(reader.selected);
 	const last = reader.visible.length - 1;
-	const movable = canWrite && reader.reorderable;
+	const movable = canWrite && reader.order === "file";
 	return (item: TodoItem, index: number): RowActions<M> => {
 		const target = targetOf(item);
 		const schedule = (field: ScheduleField) =>
