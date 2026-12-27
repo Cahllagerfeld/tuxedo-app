@@ -267,6 +267,35 @@ describe("Places", () => {
 	});
 });
 
+describe("Quick add", () => {
+	test("adds the Project and Context of its List that the line does not name", () => {
+		const items = [entry(1, "Call Sam", { projects: ["work"], contexts: ["desk"] })];
+		const narrowed = changeReader(
+			at(Place.Project({ project: "work" })),
+			ReaderAction.ToggledContext({ context: "desk" }),
+			items,
+			today
+		);
+		const sent = (reader: ReaderState, text: string) => {
+			const model: EditorModel = {
+				...initialSession,
+				shown: confirmed(1, items),
+				listening: true,
+				draft: null,
+				reader,
+				today,
+			};
+			const typed = changedEditor(model, EditorAction.ChangedText({ text, caret: null })).state;
+			return changedEditor(typed, EditorAction.Submitted()).state.pending;
+		};
+		const raw = (line: string) => ({ request: { raw: line } });
+		expect(sent(narrowed, "Water plants ")).toMatchObject(raw("Water plants +work @desk"));
+		expect(sent(narrowed, "Water @desk plants")).toMatchObject(raw("Water @desk plants +work"));
+		expect(sent(initialReader, "Water plants")).toMatchObject(raw("Water plants"));
+		expect(sent(narrowed, "  ")).toBeNull();
+	});
+});
+
 describe("Today", () => {
 	const past = "2026-12-01";
 	const future = "2026-12-24";

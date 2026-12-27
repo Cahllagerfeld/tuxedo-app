@@ -286,34 +286,52 @@ const Feedback = <M>(h: Html.H<M>, error: string | null, id: string, hint: strin
 
 const marker = "-m-1 flex size-6 shrink-0 items-center justify-center text-muted-foreground";
 
-export const QuickAdd = <M>(h: Html.H<M>, editor: EditorOptions<M>, hint = `${modKey}N`) => {
+export const QuickAdd = <M>(
+	h: Html.H<M>,
+	editor: EditorOptions<M>,
+	{ hint = `${modKey}N`, adds = [] }: { hint?: string; adds?: readonly string[] } = {}
+) => {
 	const { draft } = editor;
 	const dirty = draft !== null && draft.text !== "";
 	return h.div
 		.key("quick-add")
 		.class("shrink-0 border-b border-border")
 		.children(
-			h.div
-				.class("flex h-10 items-center gap-2 px-3")
-				.children(
+			h.div.class("flex h-10 items-center gap-2 px-3").children(
+				h.span
+					.class(marker)
+					.children(
+						editor.saving ? Icon(h, LoaderCircle, "size-4 animate-spin") : Icon(h, Plus, "size-4")
+					),
+				LineField(h, editor, quickAddSlot, "Add a Todo item")
+					.class(field, "h-6 leading-6")
+					.attr("placeholder", "Add a Todo item…"),
+				TokenAnchor(h, editor, quickAddSlot),
+				Suggestions(h, editor, quickAddSlot),
+				adds.length > 0 &&
 					h.span
-						.class(marker)
+						.key("adds")
+						.class(
+							"flex max-w-[40%] min-w-0 shrink-0 gap-2 font-mono text-xs text-muted-foreground"
+						)
+						.attr("title", `Enter also adds ${adds.join(" ")}`)
 						.children(
-							editor.saving ? Icon(h, LoaderCircle, "size-4 animate-spin") : Icon(h, Plus, "size-4")
+							h.span.class("sr-only").children("Enter also adds"),
+							adds.map((tag) =>
+								h.span
+									.key(tag)
+									.class("min-w-0 truncate", tag.startsWith("+") && "text-(--priority-b)")
+									.children(tag)
+							)
 						),
-					LineField(h, editor, quickAddSlot, "Add a Todo item")
-						.class(field, "h-6 leading-6")
-						.attr("placeholder", "Add a Todo item…"),
-					TokenAnchor(h, editor, quickAddSlot),
-					Suggestions(h, editor, quickAddSlot),
-					dirty
-						? Actions(h, editor, "Add")
-						: h.kbd
-								.key("shortcut")
-								.class("font-sans text-xs text-muted-foreground")
-								.attr("aria-hidden", "true")
-								.children(hint)
-				),
+				dirty
+					? Actions(h, editor, "Add")
+					: h.kbd
+							.key("shortcut")
+							.class("font-sans text-xs text-muted-foreground")
+							.attr("aria-hidden", "true")
+							.children(hint)
+			),
 			draft?.error != null &&
 				h.div
 					.class("-mt-1 pr-3 pb-2 pl-11")

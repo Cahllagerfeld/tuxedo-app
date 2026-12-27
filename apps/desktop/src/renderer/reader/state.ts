@@ -188,6 +188,18 @@ export const sameFilters = (left: ReaderFilters, right: ReaderFilters) =>
 	left.priority === right.priority &&
 	left.due === right.due;
 
+/** The Project and Context a new line still needs to belong to the List it is added from. */
+export const missingTags = (
+	{ status, project, context }: ReaderFilters,
+	text: string
+): readonly string[] => {
+	if (status === "completed") return [];
+	const written = text.split(/\s+/);
+	return [project && `+${project}`, context && `@${context}`].filter(
+		(tag): tag is string => tag !== null && tag !== "" && !written.includes(tag)
+	);
+};
+
 export const sameTarget = (left: ItemTarget, right: ItemTarget) =>
 	left.line === right.line && left.raw === right.raw;
 
