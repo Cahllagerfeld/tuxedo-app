@@ -11,6 +11,6 @@ allowBuilds:
 # every entry on one version that matches the .repos/effect snapshot.
 catalogs:
   effect:
-    effect: 4.2.1
-    "@effect/platform-node": 4.2.1
-    "@effect/vitest": 4.2.1
+    effect: 4.2.2
+    "@effect/platform-node": 4.2.2
+    "@effect/vitest": 4.2.2
