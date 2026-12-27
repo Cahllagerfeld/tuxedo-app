@@ -476,16 +476,16 @@ try {
 	page = await launch();
 	await row("External insertion").waitFor();
 	// Move the top row further down than the List renders ahead; the rows above it must still render.
-	await writeFile(todoPath, `One\nTwo\nThree\nFour\n${external}`);
+	await writeFile(movedPath, `One\nTwo\nThree\nFour\n${external}`);
 	// Another program moves the focused item beyond the rendered rows; Space must still complete it.
 	await row("One").focus();
 	const others = Array.from({ length: 60 }, (_, index) => `Other ${index}\n`).join("");
-	await writeFile(todoPath, `${others}One\n`);
+	await writeFile(movedPath, `${others}One\n`);
 	await page.getByText("61 matching items", { exact: true }).waitFor();
 	await page.waitForFunction(() => document.activeElement?.type === "checkbox");
 	await page.keyboard.press("Space");
 	await undo("Undo completion").waitFor();
-	const moved = await readFile(todoPath, "utf8");
+	const moved = await readFile(movedPath, "utf8");
 	assert(moved.startsWith(others), "Space must not complete the item now on the old line");
 	assert.match(moved.slice(others.length), /^x \S+ One\n$/);
 	console.log("External inserts rendered every row, and focus followed an item moved externally.");
