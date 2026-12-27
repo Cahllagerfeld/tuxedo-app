@@ -1,10 +1,10 @@
 import { basename, dirname, extname } from "node:path";
 
-import type { Catalogue } from "@tuxedo/contracts";
+import { EditWorkspaceRequest, type Catalogue } from "@tuxedo/contracts";
 
 type Workspaces = Catalogue["workspaces"];
 
-const colors = ["blue", "green", "amber", "red", "violet", "pink", "cyan", "orange"] as const;
+const colors = EditWorkspaceRequest.fields.color.literals;
 
 const titled = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -21,7 +21,7 @@ export function defaultName(todoPath: string, workspaces: Workspaces): string {
 	return `${file} ${number}`;
 }
 
-export function defaultColor(workspaces: Workspaces): (typeof colors)[number] {
+export function defaultColor(workspaces: Workspaces): Workspaces[number]["color"] {
 	const uses = (color: string) => workspaces.filter((w) => w.color === color).length;
 	return colors.reduce((least, color) => (uses(color) < uses(least) ? color : least));
 }

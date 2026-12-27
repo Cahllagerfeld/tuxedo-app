@@ -119,8 +119,7 @@ export function requestedEdit(
 export function requestedFile(state: SessionState, choice: FileChoice): SessionStep {
 	if (!canManage(state)) return stay(state);
 	const create = choice._tag === "New" || choice._tag === "SaveTo";
-	return submit(
-		{ ...state, choosing: choice },
-		{ kind: create ? "selectNewTodoFile" : "selectTodoFile", request: {} }
-	);
+	return create
+		? submit(state, { kind: "selectNewTodoFile", request: {}, choice })
+		: submit(state, { kind: "selectTodoFile", request: {}, choice });
 }

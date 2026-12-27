@@ -5,6 +5,8 @@ import type { Catalogue } from "@tuxedo/contracts";
 
 import { QuickAdd } from "../editor/Editor";
 import type { EditorOptions } from "../editor/state";
+import { fileName } from "../reader/projection";
+import { sidebarItem } from "../reader/styles";
 import type { StartLocation } from "../session";
 import { Icon } from "./icon";
 import { Scrollable } from "./scroll";
@@ -14,6 +16,7 @@ import {
 	byCreation,
 	outlineButton,
 	primaryButton,
+	sidebarSurface,
 	WorkspaceDot,
 	type Workspace,
 } from "./ui";
@@ -73,19 +76,34 @@ export const Unavailable = <M>(
 		);
 
 type ScreenOptions<M> = {
-	readonly catalogue: Catalogue;
-	readonly state: WorkspaceState;
 	readonly canManage: boolean;
 	readonly activity: string | null;
 	readonly messages: WorkspaceMessages<M>;
 };
 
-const sidebar =
-	"flex w-(--sidebar-width) shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground";
+type RecoveryOptions<M> = ScreenOptions<M> & {
+	readonly catalogue: Catalogue;
+	readonly state: WorkspaceState;
+	readonly warning: string | null;
+};
+
+const ActionButton = <M>(
+	h: Html.H<M>,
+	style: string,
+	label: string,
+	message: M,
+	{ canManage }: ScreenOptions<M>
+) =>
+	h.button
+		.class(style)
+		.attr("type", "button")
+		.disabled(!canManage)
+		.on("click", message)
+		.children(label);
+
 const link =
 	"rounded-sm underline decoration-muted-foreground/40 underline-offset-4 outline-none hover:decoration-current focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50";
 
-const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
 const shortPath = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/, "~");
 
 const FilePath = <M>(h: Html.H<M>, path: string) =>
@@ -97,7 +115,7 @@ const FilePath = <M>(h: Html.H<M>, path: string) =>
 /** The List before any Workspace exists: the first Todo item creates its Todo file. */
 export const Start = <M>(
 	h: Html.H<M>,
-	options: Omit<ScreenOptions<M>, "catalogue" | "state"> & {
+	options: ScreenOptions<M> & {
 		readonly location: StartLocation | null;
 		readonly today: string;
 		readonly editor: EditorOptions<M>;
@@ -107,15 +125,10 @@ export const Start = <M>(
 	const file = location?.file ?? null;
 	const existing = location?.existing ?? null;
 	const action = (label: string, message: M) =>
-		h.button
-			.class(link, "text-foreground")
-			.attr("type", "button")
-			.disabled(!options.canManage)
-			.on("click", message)
-			.children(label);
+		ActionButton(h, `${link} text-foreground`, label, message, options);
 	return h.div.class("flex min-h-0 min-w-0 flex-1").children(
 		h.aside
-			.class(sidebar, "max-md:hidden")
+			.class(sidebarSurface, "max-md:hidden")
 			.attr("aria-label", "Workspace")
 			.children(
 				h.div
@@ -185,17 +198,14 @@ export const Start = <M>(
 	);
 };
 
-const RecoveryRow = <M>(h: Html.H<M>, workspace: Workspace, options: ScreenOptions<M>) => {
+const RecoveryRow = <M>(h: Html.H<M>, workspace: Workspace, options: RecoveryOptions<M>) => {
 	const current = workspace.id === options.catalogue.active_workspace_id;
 	return h.li
 		.key(workspace.id)
 		.class("flex min-w-0 items-center gap-0.5")
 		.children(
 			h.button
-				.class(
-					"flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
-					current && "bg-sidebar-accent font-medium"
-				)
+				.class(sidebarItem, "flex-1", current && "bg-sidebar-accent font-medium")
 				.attrs({
 					type: "button",
 					title: workspace.todo_path,
@@ -216,22 +226,17 @@ const RecoveryRow = <M>(h: Html.H<M>, workspace: Workspace, options: ScreenOptio
 };
 
 /** Saved Workspaces exist, but none has a loaded Todo file. */
-export const Recovery = <M>(
-	h: Html.H<M>,
-	options: ScreenOptions<M> & { readonly warning: string | null }
-) => {
+export const Recovery = <M>(h: Html.H<M>, options: RecoveryOptions<M>) => {
 	const { catalogue, warning, messages, activity } = options;
 	const active = catalogue.workspaces.find(({ id }) => id === catalogue.active_workspace_id);
 	const button = (style: string, label: string, message: M) =>
-		h.button
-			.class(style)
-			.attr("type", "button")
-			.disabled(!options.canManage)
-			.on("click", message)
-			.children(label);
+		ActionButton(h, style, label, message, options);
 	return h.div.class("flex min-h-0 min-w-0 flex-1 max-md:flex-col").children(
 		h.nav
-			.class(sidebar, "min-h-0 max-md:max-h-1/2 max-md:w-full max-md:border-r-0 max-md:border-b")
+			.class(
+				sidebarSurface,
+				"min-h-0 max-md:max-h-1/2 max-md:w-full max-md:border-r-0 max-md:border-b"
+			)
 			.attr("aria-label", "Workspaces")
 			.children(
 				Scrollable(h, { content: "p-2", tabStop: false }, [
@@ -243,9 +248,7 @@ export const Recovery = <M>(
 							)
 						),
 					h.button
-						.class(
-							"mt-1 flex h-8 w-full items-center gap-2 rounded-md px-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
-						)
+						.class(sidebarItem, "mt-1 text-muted-foreground")
 						.attr("type", "button")
 						.disabled(!options.canManage)
 						.on("click", messages.openFile(null))

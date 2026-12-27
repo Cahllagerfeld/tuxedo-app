@@ -58,19 +58,8 @@ export const session = (
 export const write = (transition: (state: SessionState) => SessionStep) =>
 	session((model) => (editing(model.draft) ? stay(model) : transition(model)));
 
-const openFile = (path: string | null) =>
-	session(
-		(state) =>
-			path === null
-				? requestedFile(state, FileChoice.Open())
-				: requestedCreate(state, { todoPath: path }),
-		(_, next) => leftLifecycleUi(next)
-	);
-
-const createFile = session(
-	(state) => requestedFile(state, FileChoice.New()),
-	(_, next) => leftLifecycleUi(next)
-);
+const leaving = (transition: (state: SessionState) => SessionStep) =>
+	session(transition, (_, next) => leftLifecycleUi(next));
 
 export const switchTo = (workspaceId: string) =>
 	session(
@@ -84,8 +73,13 @@ const changeWorkspace = (action: WorkspaceAction) =>
 export const proceed = (intent: GuardedIntent) =>
 	GuardedIntent.match(intent, {
 		Switch: ({ workspaceId }) => switchTo(workspaceId),
-		Open: ({ path }) => openFile(path),
-		Create: () => createFile,
+		Open: ({ path }) =>
+			leaving((state) =>
+				path === null
+					? requestedFile(state, FileChoice.Open())
+					: requestedCreate(state, { todoPath: path })
+			),
+		Create: () => leaving((state) => requestedFile(state, FileChoice.New())),
 		Remove: ({ workspaceId }) => changeWorkspace(WorkspaceAction.RequestedRemoval({ workspaceId })),
 	});
 

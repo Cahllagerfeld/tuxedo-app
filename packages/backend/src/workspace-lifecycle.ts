@@ -62,8 +62,8 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 				todoPath: string;
 				creationToken: string;
 				fingerprint: string | undefined;
-				created: boolean;
-				contents: string;
+				/** What Tuxedo wrote for this selection, once it has. */
+				written: string | undefined;
 		  }
 		| undefined;
 	const digest = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
@@ -96,8 +96,7 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 				todoPath,
 				creationToken: identity.uuid(),
 				fingerprint: yield* fingerprint(todoPath),
-				created: false,
-				contents: "",
+				written: undefined,
 			};
 			return { todoPath, creationToken: selection.creationToken };
 		});
@@ -145,6 +144,14 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 		});
 	const commitCatalogue = (catalogue: Catalogue, loaded: LoadedSession) =>
 		WorkspaceCatalogue.use((store) => store.write(catalogue)).pipe(Effect.as(loaded));
+	const patchWorkspace = (
+		catalogue: Catalogue,
+		id: string,
+		patch: Partial<Catalogue["workspaces"][number]>
+	): Catalogue => ({
+		...catalogue,
+		workspaces: catalogue.workspaces.map((w) => (w.id === id ? { ...w, ...patch } : w)),
+	});
 	const savePreferences = Effect.fnUntraced(function* (
 		input: Pick<DesktopRequest<"setWorkspaceSortOrder">, "scope" | "revision" | "workspaceId">,
 		preferences: Pick<Catalogue["workspaces"][number], "sort_order" | "show_deferred">,
@@ -168,12 +175,7 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 			active.todo_path !== current.session.todo_file.path
 		)
 			return yield* new OperationFailure({ message: "The Active workspace changed." });
-		const catalogue = {
-			...previous,
-			workspaces: previous.workspaces.map((w) =>
-				w.id === input.workspaceId ? { ...w, ...preferences } : w
-			),
-		};
+		const catalogue = patchWorkspace(previous, input.workspaceId, preferences);
 		return yield* commitCatalogue(catalogue, {
 			session: { ...current.session, catalogue },
 			todoContents,
@@ -244,13 +246,9 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 					firstLine === undefined
 						? ""
 						: yield* attempt(() => newTodoLine(firstLine, new Date(identity.now())));
-				// The first line changed after an attempt that wrote the file, so replace what we wrote.
-				if (creation?.created && creation.contents !== contents) {
-					creation.fingerprint = digest(creation.contents);
-					creation.created = false;
-				}
-				const todoPath =
-					creation && !creation.created ? creation.todoPath : yield* fs.realPath(input.todoPath);
+				// A retry writes again only when its text differs from what we already wrote.
+				const pending = creation?.written === contents ? undefined : creation;
+				const todoPath = pending ? pending.todoPath : yield* fs.realPath(input.todoPath);
 				const saved = previous.workspaces.find((w) => w.todo_path === todoPath);
 				if (saved && !creation) return yield* switchTo(previous, saved);
 				if (creation) {
@@ -280,13 +278,17 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 					})
 				);
 				return yield* Effect.gen(function* () {
-					if (creation && !creation.created) {
-						if ((yield* fingerprint(todoPath)) !== creation.fingerprint)
+					if (pending) {
+						if ((yield* fingerprint(todoPath)) !== pending.fingerprint)
 							return yield* new OperationFailure({
 								message:
 									"The selected file changed. Choose its location again to confirm replacement, or open it as an existing Todo file.",
 							});
-						if (creation.fingerprint === undefined) {
+						const wrote = () => {
+							pending.written = contents;
+							pending.fingerprint = digest(contents);
+						};
+						if (pending.fingerprint === undefined) {
 							yield* Effect.scoped(
 								Effect.gen(function* () {
 									const handle = yield* fs.open(todoPath, { flag: "wx", mode: 0o600 });
@@ -294,17 +296,15 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 										yield* handle
 											.writeAll(new TextEncoder().encode(contents))
 											.pipe(Effect.onError(() => Effect.ignore(fs.remove(todoPath))));
-									creation.created = true;
-									creation.contents = contents;
+									wrote();
 									yield* handle.sync;
 								})
 							);
 						} else {
 							const info = yield* fs.stat(todoPath);
 							yield* atomicWrite(todoPath, contents, info.mode);
+							wrote();
 						}
-						creation.created = true;
-						creation.contents = contents;
 					}
 					const todoContents = yield* readWorkspaceContents(todoPath);
 					const todo_file = parseTodoFile(todoPath, todoContents);
@@ -316,7 +316,7 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 					});
 				}).pipe(
 					Effect.mapError((error) =>
-						creation?.created
+						creation?.written !== undefined
 							? new OperationFailure({
 									message: `The Todo file at ${todoPath} was created or replaced, but Workspace setup failed. The file has been preserved. Submit again to open it without rewriting it. ${error.message}`,
 								})
@@ -357,12 +357,7 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 					return yield* new OperationFailure({
 						message: `Another Workspace is already named ${name}.`,
 					});
-				const catalogue = {
-					...previous,
-					workspaces: previous.workspaces.map((w) =>
-						w.id === workspaceId ? { ...w, name, color } : w
-					),
-				};
+				const catalogue = patchWorkspace(previous, workspaceId, { name, color });
 				return yield* commitCatalogue(catalogue, yield* projectCatalogue(catalogue));
 			}),
 		locateTodoFile: (request: DesktopRequest<"locateTodoFile">) =>
@@ -380,14 +375,10 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 					return yield* new OperationFailure({
 						message: `${owner.name} already uses this Todo file.`,
 					});
-				const located = { ...workspace, todo_path };
-				return yield* switchTo(
-					{
-						...previous,
-						workspaces: previous.workspaces.map((w) => (w.id === located.id ? located : w)),
-					},
-					located
-				);
+				return yield* switchTo(patchWorkspace(previous, workspace.id, { todo_path }), {
+					...workspace,
+					todo_path,
+				});
 			}),
 		deleteWorkspace: (request: DesktopRequest<"deleteWorkspace">) =>
 			Effect.gen(function* () {

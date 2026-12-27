@@ -32,8 +32,14 @@ export type ViewWrite = "saveView" | "deleteView";
 type FilePicker = "selectTodoFile" | "selectNewTodoFile";
 export type OperationKind = TodoWrite | SessionWrite | ViewWrite | FilePicker;
 
+/** A file picker carries why it opened, so its answer continues the right action. */
+export type Submission<K extends OperationKind> = {
+	readonly kind: K;
+	readonly request: DesktopRequest<K>;
+} & (K extends FilePicker ? { readonly choice: FileChoice } : unknown);
+
 export type Operation<K extends OperationKind = OperationKind> = {
-	[P in K]: { readonly id: number; readonly kind: P; readonly request: DesktopRequest<P> };
+	[P in K]: Submission<P> & { readonly id: number };
 }[K];
 
 export type Answer<K extends OperationKind = OperationKind> = {
@@ -50,7 +56,6 @@ export type SavedViews = {
 
 export type ViewsRequest = { readonly workspaceId: string; readonly request: number };
 
-/** Why a native file dialog opened, so its answer continues the right action. */
 export const FileChoice = UiSchema.TaggedEnum({
 	Open: {},
 	New: {},
@@ -62,7 +67,7 @@ export type FileChoice = typeof FileChoice.Type;
 /** Where the first Todo item goes before any Workspace exists. */
 export type StartLocation = {
 	readonly loading: boolean;
-	readonly file: { readonly todoPath: string; readonly creationToken: string } | null;
+	readonly file: DesktopResponse<"selectNewTodoFile">;
 	readonly existing: string | null;
 };
 
@@ -76,7 +81,6 @@ export type SessionState = {
 	readonly issued: number;
 	readonly recovering: boolean;
 	readonly notice: string | null;
-	readonly choosing: FileChoice | null;
 	readonly location: StartLocation | null;
 	readonly views: SavedViews;
 };
@@ -102,7 +106,6 @@ export const initialSession: SessionState = {
 	issued: 0,
 	recovering: false,
 	notice: null,
-	choosing: null,
 	location: null,
 	views: { workspaceId: null, request: 0, loading: false, views: [], error: null },
 };
@@ -189,7 +192,7 @@ export const sameIdentity = (a: Identity | null, b: Identity | null) =>
 
 export function submit<K extends OperationKind>(
 	state: SessionState,
-	submission: { readonly kind: K; readonly request: DesktopRequest<K> }
+	submission: Submission<K>
 ): SessionStep {
 	const operation = { ...submission, id: state.issued + 1 } as Operation;
 	return {

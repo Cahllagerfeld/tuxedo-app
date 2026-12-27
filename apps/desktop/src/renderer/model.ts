@@ -122,7 +122,6 @@ export const AppModel = Schema.Struct({
 	issued: Schema.Number,
 	recovering: Schema.Boolean,
 	notice: Schema.NullOr(Schema.String),
-	choosing: Schema.NullOr(FileChoice),
 	location: Schema.NullOr(opaque<StartLocation>()),
 	views: opaque<SavedViews>(),
 	workspace: WorkspaceState,

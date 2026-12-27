@@ -17,7 +17,6 @@ import {
 	focusOf,
 	pressedQuickAdd,
 	settleDraft,
-	settleFirstItem,
 	completionOf,
 } from "./editor/transitions";
 import { localDates } from "./localDates";
@@ -163,9 +162,9 @@ export const AppNoDeps = AppDef.make({
 					(previous, next) => {
 						if (!isPending(previous, answer)) return next;
 						const ui = answeredUi(next, answer);
-						if (answer.kind === "createWorkspace")
-							return settleFirstItem(ui, answer.id, answer.reply);
-						return answer.kind === "appendTodoLine" || answer.kind === "editTodoLine"
+						return answer.kind === "appendTodoLine" ||
+							answer.kind === "editTodoLine" ||
+							answer.kind === "createWorkspace"
 							? settleDraft(ui, answer.id, answer.reply)
 							: ui;
 					}

@@ -255,9 +255,10 @@ export function sessionLayer(
 				prefix: string,
 				effect: Effect.Effect<A, OperationError, FileSystem | Identity | WorkspaceCatalogue>
 			) => serialize(name, operationResult(name, prefix, effect));
-			const applied = (loaded: LoadedSession) => ({
+			// `null` clears Undo, and `undefined` keeps it while the Todo file is unchanged.
+			const applied = (undo: UndoChange | null | undefined) => (loaded: LoadedSession) => ({
 				status: "applied" as const,
-				confirmed: state.accept(loaded, null),
+				confirmed: state.accept(loaded, undo),
 			});
 			const todos = createTodoOperations(state);
 			const views = createSavedViewOperations(
@@ -347,45 +348,41 @@ export function sessionLayer(
 					operation(
 						"createWorkspace",
 						"Cannot create Workspace: ",
-						workspace.createWorkspace(request).pipe(
-							Effect.map((loaded) =>
-								request.firstLine === undefined
-									? applied(loaded)
-									: {
-											status: "applied" as const,
-											confirmed: state.accept(loaded, { contents: "", label: "Undo creation" }),
-										}
+						workspace
+							.createWorkspace(request)
+							.pipe(
+								Effect.map(
+									applied(
+										request.firstLine === undefined
+											? null
+											: { contents: "", label: "Undo creation" }
+									)
+								)
 							)
-						)
 					),
 				editWorkspace: (request) =>
 					operation(
 						"editWorkspace",
 						"",
-						workspace.editWorkspace(request).pipe(
-							Effect.map((loaded) => ({
-								status: "applied" as const,
-								confirmed: state.accept(loaded),
-							}))
-						)
+						workspace.editWorkspace(request).pipe(Effect.map(applied(undefined)))
 					),
 				locateTodoFile: (request) =>
 					operation(
 						"locateTodoFile",
 						"",
-						workspace.locateTodoFile(request).pipe(Effect.map(applied))
+						workspace.locateTodoFile(request).pipe(Effect.map(applied(null)))
 					),
 				switchWorkspace: (request) =>
 					operation(
 						"switchWorkspace",
 						"",
-						workspace.switchWorkspace(request).pipe(Effect.map(applied))
+						workspace.switchWorkspace(request).pipe(Effect.map(applied(null)))
 					),
 				deleteWorkspace: (request) =>
 					operation(
 						"deleteWorkspace",
 						"Cannot delete Workspace: ",
-						workspace.deleteWorkspace(request).pipe(Effect.map(applied))
+						workspace.deleteWorkspace(request).pipe(Effect.map(applied(null)))
 					),
 				undoTodo: (request) => operation("undoTodo", "Cannot undo: ", todos.undoTodo(request)),
 				deleteTodo: (request) =>

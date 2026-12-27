@@ -87,22 +87,21 @@ function answeredSession(
 // The chosen file continues the action that opened the dialog. Cancelling changes nothing.
 function answeredFile(
 	state: SessionState,
-	reply: DesktopResponse<"selectTodoFile" | "selectNewTodoFile">
+	{ choice, reply }: Answer<"selectTodoFile" | "selectNewTodoFile">
 ): SessionStep {
-	const { choosing } = state;
-	const settled = { ...settle(state), choosing: null };
-	if (reply === null || choosing === null) return next(settled);
-	if (choosing._tag === "SaveTo")
+	const settled = settle(state);
+	if (reply === null) return next(settled);
+	if (choice._tag === "SaveTo")
 		return next(
 			settled.location === null || typeof reply === "string"
 				? settled
 				: { ...settled, location: { ...settled.location, loading: false, file: reply } }
 		);
 	const file = typeof reply === "string" ? { todoPath: reply } : reply;
-	return choosing._tag === "Locate"
+	return choice._tag === "Locate"
 		? submit(settled, {
 				kind: "locateTodoFile",
-				request: { workspaceId: choosing.workspaceId, todoPath: file.todoPath },
+				request: { workspaceId: choice.workspaceId, todoPath: file.todoPath },
 			})
 		: submit(settled, { kind: "createWorkspace", request: file });
 }
@@ -163,7 +162,7 @@ export function answered(state: SessionState, answer: Answer): SessionStep {
 			return answeredViews(state, answer);
 		case "selectTodoFile":
 		case "selectNewTodoFile":
-			return answeredFile(state, answer.reply);
+			return answeredFile(state, answer);
 	}
 }
 
@@ -174,7 +173,6 @@ export function failed(state: SessionState, operation: Operation, reason: string
 		case "selectNewTodoFile":
 			return next({
 				...settle(state),
-				choosing: null,
 				notice: `Could not open the file dialog: ${reason}`,
 			});
 		case "saveView":

@@ -67,6 +67,8 @@ export type { SavedView, SavedViewFilterValues } from "./saved-views";
 export { todoDateSchema, todoRepeatRuleSchema } from "./todo";
 export type { TodoFile } from "./todo";
 export const emptyRequestSchema = effectValidator(Schema.Record(Schema.String, Schema.Never));
+/** Authorizes creating exactly this Todo file. */
+const NewTodoFile = Schema.Struct({ todoPath: TodoPath, creationToken: UUID });
 export const desktopContract = {
 	readSession: {
 		channel: "tuxedo:read-session",
@@ -161,22 +163,14 @@ export const desktopContract = {
 	selectNewTodoFile: {
 		channel: "tuxedo:select-new-todo-file",
 		request: emptyRequestSchema,
-		response: effectValidator(
-			Schema.NullOr(Schema.Struct({ todoPath: TodoPath, creationToken: UUID }))
-		),
+		response: effectValidator(Schema.NullOr(NewTodoFile)),
 	},
 	// Where the first Todo item is saved unless the user chooses another location.
 	suggestTodoFile: {
 		channel: "tuxedo:suggest-todo-file",
 		request: emptyRequestSchema,
 		response: effectValidator(
-			Schema.NullOr(
-				Schema.Struct({
-					todoPath: TodoPath,
-					creationToken: UUID,
-					existing: Schema.NullOr(TodoPath),
-				})
-			)
+			Schema.NullOr(Schema.Struct({ ...NewTodoFile.fields, existing: Schema.NullOr(TodoPath) }))
 		),
 	},
 	editWorkspace: {

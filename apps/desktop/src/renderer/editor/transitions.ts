@@ -30,6 +30,7 @@ import {
 	type SessionCommand,
 	type SessionState,
 	type SessionStep,
+	type Submission,
 } from "../session/state";
 import { isDeferred } from "../todoMetadata";
 import { applySuggestion, suggestions, tokenStart } from "./autocomplete";
@@ -131,10 +132,13 @@ function hiddenNotice(model: EditorModel): string | null {
 		: `Added to ${reader.fileName}. The current filters hide it.`;
 }
 
+/** The first Todo item creates its Todo file and Workspace in the same request. */
+type DraftWrite = LineWrite | "createWorkspace";
+
 export function settleDraft<S extends EditorModel>(
 	model: S,
 	id: number,
-	reply: DesktopResponse<LineWrite> | undefined
+	reply: DesktopResponse<DraftWrite> | undefined
 ): S {
 	const { draft } = model;
 	if (draft === null || draft.submitted !== id) return model;
@@ -145,7 +149,7 @@ export function settleDraft<S extends EditorModel>(
 	if (
 		reply === undefined ||
 		source === null ||
-		!sameFile(source, draft.source) ||
+		!(draft.source.path === null || sameFile(source, draft.source)) ||
 		source.revision !== reply.confirmed.revision
 	)
 		return { ...model, draft: detach(attached, UNCERTAIN) };
@@ -160,20 +164,6 @@ export function settleDraft<S extends EditorModel>(
 		};
 	const next = { ...model, draft: null };
 	return draft.target === null ? { ...next, notice: hiddenNotice(next) ?? model.notice } : next;
-}
-
-/** Settles the first Todo item, which creates its Todo file and Workspace in the same request. */
-export function settleFirstItem<S extends EditorModel>(
-	model: S,
-	id: number,
-	reply: DesktopResponse<"createWorkspace">
-): S {
-	const { draft } = model;
-	if (draft === null || draft.submitted !== id) return model;
-	const attached = { ...draft, submitted: null };
-	if (reply.status === "rejected")
-		return { ...model, draft: { ...attached, error: reply.message }, notice: null };
-	return { ...model, draft: model.shown === reply.confirmed ? null : detach(attached, UNCERTAIN) };
 }
 
 export const focusAfterSettle = (previous: EditorModel, next: EditorModel): Focus | undefined =>
@@ -264,16 +254,16 @@ function startedEdit<S extends EditorModel>(state: S, target: ItemTarget): Edito
 	return withDraft(state, newDraft(source, target, target.raw), "inline");
 }
 
-type Parsed<K extends LineWrite> =
+type Parsed<K extends DraftWrite> =
 	| { readonly success: true; readonly data: DesktopRequest<K> }
 	| {
 			readonly success: false;
 			readonly error: { readonly issues: ReadonlyArray<{ readonly message: string }> };
 	  };
 
-function lineWrite<K extends LineWrite>(state: SessionState, kind: K, parsed: Parsed<K>) {
+function lineWrite<K extends DraftWrite>(state: SessionState, kind: K, parsed: Parsed<K>) {
 	if (!parsed.success) return parsed.error.issues[0]?.message ?? "Enter a valid Todo item.";
-	return submit(state, { kind, request: parsed.data });
+	return submit(state, { kind, request: parsed.data } as Submission<K>);
 }
 
 const submittedDraft = <S extends EditorModel>(
@@ -298,16 +288,14 @@ function submittedFirstItem<S extends EditorModel>(state: S): EditorStep<S> {
 		return unchanged(state);
 	if (!location?.file)
 		return submittedDraft(state, draft, "Choose where to save your Todo file first.");
-	const parsed = createWorkspaceRequestSchema.safeParse({
-		...location.file,
-		firstLine: draft.text,
-	});
 	return submittedDraft(
 		state,
 		draft,
-		parsed.success
-			? submit(state, { kind: "createWorkspace", request: parsed.data })
-			: (parsed.error.issues[0]?.message ?? "Enter a valid Todo item.")
+		lineWrite(
+			state,
+			"createWorkspace",
+			createWorkspaceRequestSchema.safeParse({ ...location.file, firstLine: draft.text })
+		)
 	);
 }
 
