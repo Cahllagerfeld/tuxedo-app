@@ -98,6 +98,7 @@ Search for invoice and turn on Show deferred to find this deferred invoice befor
 Leave the window open past midnight or wake from sleep to see this change from Due today to Overdue +Launch @desk due:2026-12-21
 
 (A) Press ⌘N, type a line without a date and press Enter to see today's Creation date added +RawEdit @review
+Click this text, then press Space to complete it and ⌘Z to bring it back +RawEdit @review
 Quick add a line with a future t: date to see where the hidden item went +RawEdit @review
 Press Control Option N in another app and add an item from the Quick add panel +QuickAddPanel @review
 (B) 2026-12-20 Press Enter or E to edit this full line in place, then Escape to discard the draft +RawEdit @desk due:2027-01-20

@@ -336,7 +336,8 @@ try {
 	const edited = initial.replace(original, navigated);
 	assert.equal(await readFile(todoPath, "utf8"), edited);
 
-	await row("Plan sprint").focus();
+	// A click on its text focuses the row itself, which answers the same keys as its checkbox.
+	await page.locator("[data-virtual-list-item]").getByText("Plan sprint").click();
 	await page.keyboard.press("Space");
 	await undo("Undo completion").waitFor();
 	assert.equal(

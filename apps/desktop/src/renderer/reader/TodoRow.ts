@@ -139,6 +139,7 @@ export type RowCommands<M> = {
 
 const rowShortcuts = <M>(commands: RowCommands<M>) => {
 	const message: Record<RowCommand, M | null> = {
+		toggle: commands.toggle,
 		details: null,
 		edit: commands.edit,
 		due: commands.due,
@@ -147,13 +148,12 @@ const rowShortcuts = <M>(commands: RowCommands<M>) => {
 		down: commands.moveDown,
 		delete: commands.remove,
 	};
-	return HtmlKeyboard.shortcuts([
-		...(commands.toggle === null ? [] : [{ key: " ", message: commands.toggle }]),
-		...rowKeys.flatMap(({ key, alt, command }) => {
+	return HtmlKeyboard.shortcuts(
+		rowKeys.flatMap(({ key, alt, command }) => {
 			const sent = message[command];
 			return sent === null ? [] : [{ key, alt, message: sent }];
-		}),
-	]);
+		})
+	);
 };
 
 // Space's keyup could activate another row after a refresh moves focus, so keydown toggles.
@@ -207,6 +207,7 @@ const RowActionsMenu = <M>(
 	row: Html.Element<M, never, Html.EventsOf<"div">, HTMLDivElement, "div">
 ) => {
 	const menu: Record<RowCommand, M | null> = {
+		toggle: actions.toggle,
 		details: actions.details,
 		edit: actions.edit,
 		due: actions.due,
