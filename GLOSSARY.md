@@ -32,13 +32,13 @@ _Avoid_: Archive, remove, clear
 The complete stored text of one Todo item, including dates, Priority and metadata. Tuxedo accepts one nonblank line without CR or LF that the backend parses as a Todo item with a plain description.
 
 **Todo-item creation**:
-Appending one Raw line to the Active workspace's Todo file through Quick add. An omitted Creation date becomes today's local date.
+Appending one Raw line to the Active workspace's Todo file through Quick add or the Quick add panel. An omitted Creation date becomes today's local date.
 
 **Todo-item editing**:
 Replacing one Todo item's Raw line in place through the inline editor while retaining its physical-line position and line ending. It requires the exact Todo file the List displays. Adding or removing the leading `x` follows completion rules, and editing completed history never generates a successor.
 
 **Draft**:
-Unsaved Raw line text in Quick add or the inline editor. A conflict detaches it from its target as read-only text to copy. Tuxedo asks before a Workspace change, close, reload or quit would discard it.
+Unsaved Raw line text in Quick add, the Quick add panel or the inline editor. A conflict detaches it from its target as read-only text to copy. Tuxedo asks before a Workspace change, close, reload or quit would discard it.
 
 **Todo-item reordering**:
 Moving the displayed Todo items among their existing physical-line positions. Hidden Todo items, blank lines, skipped lines, and each position's line ending remain in place. It requires file sort order and is unavailable in Today.
@@ -146,6 +146,10 @@ The saved collection of Workspaces and the Active workspace reference. If it can
 
 **Quick add**:
 The single-line field above the List that appends a Raw line. It clears only after the write is confirmed, and reports where the new Todo item went when the current view, filters or deferral hide it.
+
+**Quick add panel**:
+The floating field opened from any app by a system-wide shortcut or the Dock menu. It appends a Raw line to the Active workspace's Todo file whatever revision the List displays, and keeps unsaved text while hidden.
+_Avoid_: Capture window, popup
 
 **Saved view**:
 A named, Workspace-specific copy of the Todo-item text search, completion view or Today, and Project, Context, Priority, and Due-date filters. Applying it replaces the current filters, keeps date categories relative to the current local date, and retains absent selections so that they produce zero matches. A saved Today view has no Due-date filter.

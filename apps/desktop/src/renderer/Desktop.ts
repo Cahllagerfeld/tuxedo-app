@@ -4,6 +4,7 @@ import {
 	desktopContract,
 	todoFileChangeEvent,
 	type ConfirmedSession,
+	type DesktopOperation,
 	type DesktopRequest,
 	type DesktopResponse,
 	type SystemResumeObservation,
@@ -63,7 +64,7 @@ const describe = (error: unknown) =>
 
 const REPLY_TIMEOUT = "30 seconds";
 
-const call = <K extends Read | Command | Picker>(
+export const call = <K extends DesktopOperation>(
 	operation: K,
 	invoke: () => Promise<DesktopResponse<K>>,
 	deadline = true

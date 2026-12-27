@@ -9,6 +9,11 @@ import type {
 	TodoFileChange,
 } from "@tuxedo/contracts";
 
+/** Skips the deep check for data already validated at the Desktop bridge. */
+export const opaque = <A>() =>
+	Schema.declare((value: unknown): value is A => typeof value === "object" && value !== null);
+export const Confirmed = opaque<ConfirmedSession>();
+
 export type ObservedRevision = Pick<TodoFileChange, "scope" | "revision">;
 
 export type LineWrite = "appendTodoLine" | "editTodoLine";
@@ -128,6 +133,9 @@ export const isStarting = (shown: ConfirmedSession | null): boolean =>
 
 export const activeWorkspaceId = (shown: ConfirmedSession | null): string | null =>
 	isReady(shown) ? shown.session.catalogue.active_workspace_id : null;
+
+export const activeWorkspace = ({ session: { catalogue } }: ReadySession) =>
+	catalogue.workspaces.find(({ id }) => id === catalogue.active_workspace_id);
 
 export function isBehind({ shown, observed }: SessionState): boolean {
 	if (observed === null) return false;

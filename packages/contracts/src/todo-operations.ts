@@ -13,6 +13,10 @@ export const todoMutationRequestSchema = effectValidator(TodoMutationRequest);
 export const appendTodoLineRequestSchema = effectValidator(
 	Schema.Struct({ ...sessionTarget, raw: RawTodoLine })
 );
+// Sent from outside the List, so it names the Workspace it was typed for but no displayed revision.
+export const quickAddLineRequestSchema = effectValidator(
+	Schema.Struct({ workspaceId: UUID, raw: RawTodoLine })
+);
 const EditTodoLineRequest = Schema.Struct({ ...TodoMutationRequest.fields, raw: RawTodoLine });
 export const editTodoLineRequestSchema = effectValidator(EditTodoLineRequest);
 // Sets or clears one item's effective `due:` or `t:`; the backend derives the Raw line.

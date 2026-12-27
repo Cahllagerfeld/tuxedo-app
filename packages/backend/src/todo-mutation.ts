@@ -185,7 +185,8 @@ export function createTodoMutations(state: SessionState) {
 			| DesktopRequest<"bulkSetTodoCompletion">
 			| DesktopRequest<"bulkDeleteTodos">,
 		label: UndoLabel,
-		transform: (contents: string, todoFile: TodoFile) => TodoTransformResult
+		transform: (contents: string, todoFile: TodoFile) => TodoTransformResult,
+		exact = true
 	): TodoEffect =>
 		Effect.gen(function* () {
 			const { previous, workspace } = yield* context(input);
@@ -198,7 +199,7 @@ export function createTodoMutations(state: SessionState) {
 								current.items.find((item) => item.line_number === target.lineNumber)?.raw !==
 								target.expectedRaw
 						)
-					: contents !== state.todoContents;
+					: exact && contents !== state.todoContents;
 			if (conflicts)
 				return conflict(
 					previous.session,

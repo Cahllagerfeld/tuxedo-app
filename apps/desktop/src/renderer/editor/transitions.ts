@@ -36,19 +36,24 @@ import { isDeferred, isInToday } from "../todoMetadata";
 import { applySuggestion, suggestions, tokenStart } from "./autocomplete";
 import { EditorAction, type Completion, type Draft, type DraftSource } from "./state";
 
-export type EditorModel = SessionState & {
+/** All that typing in a field needs. The Quick add panel has no List around its field. */
+export type DraftModel = Pick<SessionState, "shown"> & {
 	readonly draft: Draft | null;
-	readonly reader: ReaderState;
 	readonly today: string;
 };
 
+export type EditorModel = SessionState & DraftModel & { readonly reader: ReaderState };
+
 export type Focus = "quickAdd" | "inline";
 
-export type EditorStep<S extends EditorModel> = {
+type DraftStep<S extends DraftModel> = {
 	readonly state: S;
-	readonly commands: readonly SessionCommand[];
 	readonly focus?: Focus;
 	readonly caret?: number;
+};
+
+export type EditorStep<S extends EditorModel> = DraftStep<S> & {
+	readonly commands: readonly SessionCommand[];
 };
 
 const MOVED =
@@ -122,14 +127,27 @@ export function reconcileDraft(draft: Draft | null, shown: ConfirmedSession | nu
 	return draft.target === null ? { ...draft, source } : detach(draft, MOVED);
 }
 
-const rawLines = (shown: ConfirmedSession | null) =>
-	isReady(shown)
-		? shown.session.todo_file.items
-				.map(({ line_number, raw }) => `${line_number} ${raw}`)
-				.join("\n")
-		: null;
+/** Whether every line kept its place and none of the lines added below repeats the edited one. */
+function onlyAppended(
+	previous: ConfirmedSession | null,
+	shown: ConfirmedSession | null,
+	target: ItemTarget
+): boolean {
+	if (!isReady(previous) || !isReady(shown)) return false;
+	const before = previous.session.todo_file.items;
+	const after = shown.session.todo_file.items;
+	return (
+		before.every((item, index) => {
+			const kept = after[index];
+			return kept?.line_number === item.line_number && kept.raw === item.raw;
+		}) && after.slice(before.length).every(({ raw }) => raw !== target.raw)
+	);
+}
 
-/** Moves a draft to a newer revision that left its Todo file alone, such as a renamed Workspace. */
+/**
+ * Moves a draft to a newer revision that left its Todo file alone, such as a renamed Workspace, or
+ * only appended to it, such as an item from the Quick add panel.
+ */
 export function rebaseDraft(
 	draft: Draft | null,
 	previous: ConfirmedSession | null,
@@ -142,7 +160,7 @@ export function rebaseDraft(
 		source.revision !== draft.source.revision &&
 		previous?.revision === draft.source.revision &&
 		sameFile(source, draft.source) &&
-		rawLines(previous) === rawLines(shown)
+		onlyAppended(previous, shown, draft.target)
 		? { ...draft, source }
 		: draft;
 }
@@ -200,9 +218,12 @@ export const focusAfterSettle = (previous: EditorModel, next: EditorModel): Focu
 		? "quickAdd"
 		: undefined;
 
-const unchanged = <S extends EditorModel>(state: S): EditorStep<S> => ({ state, commands: [] });
+const unchanged = <S extends DraftModel>(state: S): DraftStep<S> & { readonly commands: [] } => ({
+	state,
+	commands: [],
+});
 
-const withDraft = <S extends EditorModel>(state: S, draft: Draft | null, focus?: Focus) => ({
+const withDraft = <S extends DraftModel>(state: S, draft: Draft | null, focus?: Focus) => ({
 	state: { ...state, draft },
 	commands: [],
 	...(focus === undefined ? {} : { focus }),
@@ -222,11 +243,11 @@ function refused<S extends EditorModel>(state: S, draft: Draft): EditorStep<S> {
 	};
 }
 
-function changedText<S extends EditorModel>(
+function changedText<S extends DraftModel>(
 	state: S,
 	text: string,
 	caret: number | null
-): EditorStep<S> {
+): DraftStep<S> {
 	const { draft } = state;
 	const completion = caret === null ? null : { caret, highlighted: 0 };
 	if (draft === null) {
@@ -245,13 +266,13 @@ function changedText<S extends EditorModel>(
 const completing = (draft: Draft | null): draft is Draft & { readonly completion: Completion } =>
 	draft !== null && !draft.detached && !saving(draft) && draft.completion !== null;
 
-const withCompletion = <S extends EditorModel>(
+const withCompletion = <S extends DraftModel>(
 	state: S,
 	draft: Draft,
 	completion: Completion | null
 ) => withDraft(state, { ...draft, completion });
 
-export function completionOf(state: EditorModel) {
+export function completionOf(state: DraftModel) {
 	const { draft } = state;
 	if (!completing(draft))
 		return { completing: false, suggestions: [], highlighted: 0, tokenStart: 0 };
@@ -262,7 +283,7 @@ export function completionOf(state: EditorModel) {
 	return { completing: true, suggestions: found, highlighted, tokenStart: start };
 }
 
-function acceptedSuggestion<S extends EditorModel>(state: S, suggestion: string): EditorStep<S> {
+function acceptedSuggestion<S extends DraftModel>(state: S, suggestion: string): DraftStep<S> {
 	const { draft } = state;
 	if (!completing(draft)) return unchanged(state);
 	const { text, caret } = applySuggestion(draft.text, draft.completion.caret, suggestion);
@@ -406,6 +427,53 @@ export function pressedQuickAdd<S extends EditorModel>(state: S): EditorStep<S> 
 	return focus === undefined ? refused(state, draft) : withDraft(state, draft, focus);
 }
 
+type DraftAction = Extract<
+	EditorAction,
+	{
+		readonly _tag:
+			| "ChangedText"
+			| "MovedCaret"
+			| "Scrolled"
+			| "HighlightedSuggestion"
+			| "AcceptedSuggestion"
+			| "DismissedSuggestions"
+			| "InvalidInput";
+	}
+>;
+
+/** Typing, caret and suggestion changes, which touch only the draft. */
+export function changedDraft<S extends DraftModel>(state: S, action: DraftAction): DraftStep<S> {
+	const { draft } = state;
+	switch (action._tag) {
+		case "ChangedText":
+			return changedText(state, action.text, action.caret);
+		case "MovedCaret":
+			return completing(draft) && action.caret !== draft.completion.caret
+				? withCompletion(state, draft, null)
+				: unchanged(state);
+		case "Scrolled":
+			return draft !== null && draft.scroll !== action.left
+				? withDraft(state, { ...draft, scroll: action.left })
+				: unchanged(state);
+		case "HighlightedSuggestion":
+			return completing(draft)
+				? withCompletion(state, draft, { ...draft.completion, highlighted: action.index })
+				: unchanged(state);
+		case "AcceptedSuggestion":
+			return acceptedSuggestion(state, action.suggestion);
+		case "DismissedSuggestions":
+			return completing(draft) ? withCompletion(state, draft, null) : unchanged(state);
+		case "InvalidInput": {
+			if (saving(draft)) return unchanged(state);
+			if (draft !== null) return withDraft(state, { ...draft, error: action.message });
+			const source = sourceOf(state.shown);
+			return source === null
+				? unchanged(state)
+				: withDraft(state, newDraft(source, null, "", action.message));
+		}
+	}
+}
+
 export function changedEditor<S extends EditorModel>(
 	state: S,
 	action: EditorAction
@@ -414,34 +482,21 @@ export function changedEditor<S extends EditorModel>(
 	const identity = identityOf(state.shown);
 	const write = (step: () => SessionStep) =>
 		editing(draft) ? unchanged(state) : withSession(state, step());
+	const typed = (action: DraftAction): EditorStep<S> => ({
+		...changedDraft(state, action),
+		commands: [],
+	});
 	return EditorAction.match(action, {
-		ChangedText: ({ text, caret }) => changedText(state, text, caret),
-		MovedCaret: ({ caret }) =>
-			completing(draft) && caret !== draft.completion.caret
-				? withCompletion(state, draft, null)
-				: unchanged(state),
-		Scrolled: ({ left }) =>
-			draft !== null && draft.scroll !== left
-				? withDraft(state, { ...draft, scroll: left })
-				: unchanged(state),
-		HighlightedSuggestion: ({ index }) =>
-			completing(draft)
-				? withCompletion(state, draft, { ...draft.completion, highlighted: index })
-				: unchanged(state),
-		AcceptedSuggestion: ({ suggestion }) => acceptedSuggestion(state, suggestion),
-		DismissedSuggestions: () =>
-			completing(draft) ? withCompletion(state, draft, null) : unchanged(state),
+		ChangedText: typed,
+		MovedCaret: typed,
+		Scrolled: typed,
+		HighlightedSuggestion: typed,
+		AcceptedSuggestion: typed,
+		DismissedSuggestions: typed,
+		InvalidInput: typed,
 		StartedEdit: ({ target }) => startedEdit(state, target),
 		Submitted: () => submitted(state),
 		Discarded: () => (saving(draft) ? unchanged(state) : withDraft(state, null)),
-		InvalidInput: ({ message }) => {
-			if (saving(draft)) return unchanged(state);
-			if (draft !== null) return withDraft(state, { ...draft, error: message });
-			const source = sourceOf(state.shown);
-			return source === null
-				? unchanged(state)
-				: withDraft(state, newDraft(source, null, "", message));
-		},
 		Deleted: ({ target }) => write(() => requestedDeletion(state, identity, [target])),
 		DeletedSelection: () => write(() => requestedDeletion(state, identity, selectedTargets(state))),
 		SetSelectionCompletion: ({ completed }) =>
