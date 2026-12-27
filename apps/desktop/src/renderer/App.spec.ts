@@ -3,7 +3,7 @@ import { Deferred, Effect, Queue, Stream } from "effect";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 
-import type { DesktopRequest } from "@tuxedo/contracts";
+import type { ConfirmedSession, DesktopRequest } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 
 import { App } from "./App";
@@ -81,6 +81,9 @@ const stubDesktop = (overrides: Partial<Desktop["Service"]>) =>
 		switchWorkspace: unused("switchWorkspace"),
 		createWorkspace: unused("createWorkspace"),
 		deleteWorkspace: unused("deleteWorkspace"),
+		editWorkspace: unused("editWorkspace"),
+		locateTodoFile: unused("locateTodoFile"),
+		suggestTodoFile: unused("suggestTodoFile"),
 		setWorkspaceSortOrder: unused("setWorkspaceSortOrder"),
 		setWorkspaceShowDeferred: unused("setWorkspaceShowDeferred"),
 		readSavedViews: (request) =>
@@ -155,6 +158,53 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 				expect(writes).toHaveLength(1);
 			}).pipe(Effect.provideService(Desktop, desktop));
 		})
+	);
+
+	it.effect(
+		"keeps the first Todo item's text after a refusal, then opens the List it created",
+		() =>
+			Effect.gen(function* () {
+				const empty: ConfirmedSession = {
+					scope,
+					revision: 0,
+					session: {
+						status: "empty",
+						catalogue: { version: 1, active_workspace_id: null, workspaces: [] },
+						warning: null,
+					},
+				};
+				const file = { todoPath: path, creationToken: "3f1c2c1e-3a4b-4c5d-8e6f-7a8b9c0d1e2f" };
+				const requests: Array<DesktopRequest<"createWorkspace">> = [];
+				const desktop = stubDesktop({
+					readSession: Effect.succeed(empty),
+					suggestTodoFile: () => Effect.succeed({ ...file, existing: null }),
+					createWorkspace: (request) =>
+						Effect.sync(() => {
+							requests.push(request);
+							return requests.length === 1
+								? { status: "rejected", message: "The disk is full" }
+								: { status: "applied", confirmed: confirmed(1, [item(1, "Call Sam", false)]) };
+						}),
+				});
+				yield* Effect.gen(function* () {
+					const play = yield* HtmlPlay.make(App, { today: "2026-12-20" });
+					const quickAdd = HtmlLocator.role("textbox", { name: "Add a Todo item" });
+					const add = HtmlLocator.role("button", { name: "Add" });
+					yield* play.expect(Locator.text(path)).toExist();
+					yield* play.type(quickAdd, "Call Sam");
+					yield* play.click(add);
+					yield* play.expect(Locator.text("The disk is full")).toExist();
+					yield* play.expect(quickAdd).toHaveValue("Call Sam");
+
+					yield* play.click(add);
+					yield* play.expect(callSam).toBeChecked(false);
+					yield* play.expect(quickAdd).toHaveValue("");
+					expect(requests).toEqual([
+						{ ...file, firstLine: "Call Sam" },
+						{ ...file, firstLine: "Call Sam" },
+					]);
+				}).pipe(Effect.provideService(Desktop, desktop));
+			})
 	);
 
 	it.effect("opens a Todo item's details from a click on its row, without toggling it", () =>

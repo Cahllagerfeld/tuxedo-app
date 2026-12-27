@@ -1,8 +1,9 @@
-import type { ConfirmedSession } from "@tuxedo/contracts";
+import type { ConfirmedSession, DesktopResponse } from "@tuxedo/contracts";
 
 import {
 	isBehind,
 	isReady,
+	isStarting,
 	stay,
 	type ObservedRevision,
 	type SessionState,
@@ -10,8 +11,34 @@ import {
 } from "./state";
 import { syncViews } from "./views";
 
+// The suggestion belongs to one visit of the start screen, since saving a file makes it stale.
+function syncLocation(state: SessionState): SessionStep {
+	if (!isStarting(state.shown))
+		return stay(state.location === null ? state : { ...state, location: null });
+	if (state.location !== null) return stay(state);
+	return {
+		state: { ...state, location: { loading: true, file: null, existing: null } },
+		commands: [{ _tag: "SuggestFile" }],
+	};
+}
+
+export function fileSuggested(
+	state: SessionState,
+	reply: DesktopResponse<"suggestTodoFile">
+): SessionStep {
+	if (!state.location?.loading) return stay(state);
+	const file =
+		reply === null ? null : { todoPath: reply.todoPath, creationToken: reply.creationToken };
+	return stay({
+		...state,
+		location: { loading: false, file, existing: reply?.existing ?? null },
+	});
+}
+
 export function next(state: SessionState): SessionStep {
-	const views = syncViews(state);
+	const location = syncLocation(state);
+	const synced = syncViews(location.state);
+	const views = { ...synced, commands: [...location.commands, ...synced.commands] };
 	const current = views.state;
 	const due =
 		current.listening &&
@@ -38,7 +65,6 @@ export function accept(state: SessionState, confirmed: ConfirmedSession): Sessio
 		observed,
 		readFailure: null,
 		recovering: false,
-		home: state.home && isReady(confirmed),
 	};
 }
 
@@ -79,8 +105,4 @@ export const refreshed = (state: SessionState): SessionStep => read(state, true)
 
 export function dismissedNotice(state: SessionState): SessionStep {
 	return stay({ ...state, notice: null });
-}
-
-export function wentHome(state: SessionState): SessionStep {
-	return stay(isReady(state.shown) ? { ...state, home: true } : state);
 }

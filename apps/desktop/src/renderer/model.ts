@@ -2,14 +2,14 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 
 import {
+	EditWorkspaceRequest,
 	SavedViewFilters,
-	WorkspaceCreationRequest,
 	type ConfirmedSession,
 	type DesktopResponse,
 } from "@tuxedo/contracts";
 
 import { Draft, EditorAction } from "./editor/state";
-import { reconcileDraft } from "./editor/transitions";
+import { rebaseDraft, reconcileDraft } from "./editor/transitions";
 import { reconcileReader } from "./reader/projection";
 import {
 	clearTargets,
@@ -18,10 +18,16 @@ import {
 	ReaderState,
 	updateReader,
 } from "./reader/state";
-import type { Answer, Operation, SavedViews } from "./session";
+import {
+	FileChoice,
+	isStarting,
+	type Answer,
+	type Operation,
+	type SavedViews,
+	type StartLocation,
+} from "./session";
 import {
 	initialWorkspace,
-	pickedFile,
 	updateWorkspace,
 	WorkspaceAction,
 	WorkspaceState,
@@ -34,6 +40,7 @@ const opaque = <A>() =>
 const Confirmed = opaque<ConfirmedSession>();
 export const OperationSchema = opaque<Operation>();
 const AnswerSchema = opaque<Answer>();
+const Suggestion = opaque<NonNullable<DesktopResponse<"suggestTodoFile">>>();
 const ViewsReply = opaque<DesktopResponse<"readSavedViews">>();
 
 const Identity = Schema.Struct({
@@ -44,8 +51,9 @@ const Identity = Schema.Struct({
 export const ViewsKey = Schema.Struct({ workspaceId: Schema.String, request: Schema.Number });
 
 export const GuardedIntent = UiSchema.TaggedEnum({
-	Home: {},
 	Switch: { workspaceId: Schema.String },
+	/** A null path asks for the file in a native dialog. */
+	Open: { path: Schema.NullOr(Schema.String) },
 	Create: {},
 	Remove: { workspaceId: Schema.String },
 });
@@ -70,11 +78,13 @@ export const AppMessage = UiSchema.TaggedEnum({
 		sortOrder: Schema.Literals(["file", "due"]),
 	},
 	RequestedShowDeferred: { identity: Schema.NullOr(Identity), showDeferred: Schema.Boolean },
-	ClickedHome: {},
 	RequestedSwitch: { workspaceId: Schema.String },
-	RequestedCreate: { request: WorkspaceCreationRequest },
+	RequestedOpen: { path: Schema.NullOr(Schema.String) },
+	RequestedCreate: {},
+	RequestedEdit: { request: EditWorkspaceRequest },
 	RequestedDelete: { workspaceId: Schema.String },
-	RequestedFile: { kind: Schema.Literals(["open", "save"]) },
+	RequestedFile: { choice: FileChoice },
+	SucceededSuggestFile: { reply: Schema.NullOr(Suggestion) },
 	RequestedSaveView: {
 		workspaceId: Schema.NullOr(Schema.String),
 		name: Schema.String,
@@ -113,7 +123,7 @@ export const AppModel = Schema.Struct({
 	issued: Schema.Number,
 	recovering: Schema.Boolean,
 	notice: Schema.NullOr(Schema.String),
-	home: Schema.Boolean,
+	location: Schema.NullOr(opaque<StartLocation>()),
 	views: opaque<SavedViews>(),
 	workspace: WorkspaceState,
 	reader: ReaderState,
@@ -145,7 +155,7 @@ export function readerFor(previous: AppModel, next: AppModel): ReaderState {
 export const settledUi = (previous: AppModel, next: AppModel): AppModel => ({
 	...next,
 	reader: readerFor(previous, next),
-	draft: reconcileDraft(next.draft, next.shown),
+	draft: reconcileDraft(rebaseDraft(next.draft, previous.shown, next.shown), next.shown),
 });
 
 export const leftLifecycleUi = (model: AppModel): AppModel => ({
@@ -154,15 +164,13 @@ export const leftLifecycleUi = (model: AppModel): AppModel => ({
 	sidebarSheetOpen: false,
 });
 
-// Workspace and saved-view forms show their own failures and stay open.
+// The Workspace and saved-view forms show their own failures and stay open.
 export function inlineNotice(model: AppModel, operation: Operation): AppModel {
 	if (model.notice === null) return model;
 	const message = model.notice;
 	switch (operation.kind) {
-		case "createWorkspace":
-		case "deleteWorkspace":
-		case "selectTodoFile":
-		case "selectNewTodoFile": {
+		case "editWorkspace":
+		case "deleteWorkspace": {
 			const workspace = updateWorkspace(model.workspace, WorkspaceAction.Failed({ message }));
 			return workspace === model.workspace ? model : { ...model, workspace, notice: null };
 		}
@@ -184,6 +192,8 @@ export function answeredUi(next: AppModel, answer: Answer): AppModel {
 		case "switchWorkspace":
 		case "createWorkspace":
 		case "deleteWorkspace":
+		case "editWorkspace":
+		case "locateTodoFile":
 			return answer.reply.status === "applied" && next.shown === answer.reply.confirmed
 				? leftLifecycleUi(next)
 				: inlineNotice(next, answer);
@@ -191,21 +201,16 @@ export function answeredUi(next: AppModel, answer: Answer): AppModel {
 			return answer.reply.status === "applied" && next.views.views === answer.reply.views
 				? { ...next, reader: updateReader(next.reader, ReaderAction.ClosedViewForm()) }
 				: inlineNotice(next, answer);
-		case "selectTodoFile":
-		case "selectNewTodoFile": {
-			const { reply } = answer;
-			if (reply === null) return next;
-			const choice = typeof reply === "string" ? { todoPath: reply } : reply;
-			return { ...next, workspace: pickedFile(next.workspace, choice) };
-		}
 		default:
 			return next;
 	}
 }
 
+export const showsStart = (model: AppModel) =>
+	isStarting(model.shown) && !workspaceModal(model.workspace) && model.guard === null;
+
 export const showsList = (model: AppModel) =>
 	model.shown?.session.status === "ready" &&
-	!model.home &&
 	!workspaceModal(model.workspace) &&
 	model.reader.viewForm === null &&
 	model.guard === null;

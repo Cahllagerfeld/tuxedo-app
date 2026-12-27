@@ -51,6 +51,10 @@ const trusted = (url: string) => {
 		return false;
 	}
 };
+const listDirectories = () =>
+	process.env.TUXEDO_DOCUMENTS
+		? [process.env.TUXEDO_DOCUMENTS]
+		: [app.getPath("documents"), app.getPath("home")];
 let mainWindow: BrowserWindow | null = null;
 
 const observation = createTodoFileObservation();
@@ -278,6 +282,14 @@ const startup = Effect.gen(function* () {
 	yield* register("switchWorkspace", backend.switchWorkspace);
 	yield* register("createWorkspace", backend.createWorkspace);
 	yield* register("deleteWorkspace", backend.deleteWorkspace);
+	yield* register("editWorkspace", backend.editWorkspace);
+	yield* register("locateTodoFile", backend.locateTodoFile);
+	yield* register("suggestTodoFile", () =>
+		backend.run(
+			"suggestTodoFile",
+			WorkspaceSession.use((session) => session.suggestTodoFile(listDirectories()))
+		)
+	);
 	yield* register("selectNewTodoFile", () =>
 		backend.run(
 			"selectNewTodoFile",

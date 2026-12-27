@@ -1,5 +1,6 @@
 import {
 	appendTodoLineRequestSchema,
+	createWorkspaceRequestSchema,
 	editTodoLineRequestSchema,
 	scheduleTodoLineRequestSchema,
 	type ConfirmedSession,
@@ -18,15 +19,18 @@ import {
 import { requestedBulkCompletion, requestedDeletion, requestedReorder } from "../session/items";
 import { currentReady } from "../session/requests";
 import {
+	canManage,
 	canWrite,
 	identityOf,
 	isReady,
+	isStarting,
 	stay,
 	submit,
 	type LineWrite,
 	type SessionCommand,
 	type SessionState,
 	type SessionStep,
+	type Submission,
 } from "../session/state";
 import { isDeferred, isInToday } from "../todoMetadata";
 import { applySuggestion, suggestions, tokenStart } from "./autocomplete";
@@ -55,6 +59,8 @@ const UNCERTAIN =
 const BUSY = "Save or discard the current draft first.";
 
 export function sourceOf(shown: ConfirmedSession | null): DraftSource | null {
+	if (shown !== null && isStarting(shown))
+		return { scope: shown.scope, revision: shown.revision, workspaceId: null, path: null };
 	const identity = identityOf(shown);
 	return identity !== null && isReady(shown)
 		? { ...identity, path: shown.session.todo_file.path }
@@ -100,7 +106,9 @@ export const canSubmit = (state: EditorModel) =>
 	state.draft !== null &&
 	!state.draft.detached &&
 	!saving(state.draft) &&
-	canWrite(state) &&
+	canManage(state) &&
+	!state.location?.loading &&
+	sourceOf(state.shown) !== null &&
 	reconcileDraft(state.draft, state.shown) === state.draft;
 
 const detach = (draft: Draft, error: string): Draft | null =>
@@ -112,6 +120,31 @@ export function reconcileDraft(draft: Draft | null, shown: ConfirmedSession | nu
 	if (source === null || !sameFile(source, draft.source)) return detach(draft, CLOSED);
 	if (source.revision === draft.source.revision) return draft;
 	return draft.target === null ? { ...draft, source } : detach(draft, MOVED);
+}
+
+const rawLines = (shown: ConfirmedSession | null) =>
+	isReady(shown)
+		? shown.session.todo_file.items
+				.map(({ line_number, raw }) => `${line_number} ${raw}`)
+				.join("\n")
+		: null;
+
+/** Moves a draft to a newer revision that left its Todo file alone, such as a renamed Workspace. */
+export function rebaseDraft(
+	draft: Draft | null,
+	previous: ConfirmedSession | null,
+	shown: ConfirmedSession | null
+): Draft | null {
+	const source = sourceOf(shown);
+	return editing(draft) &&
+		draft.submitted === null &&
+		source !== null &&
+		source.revision !== draft.source.revision &&
+		previous?.revision === draft.source.revision &&
+		sameFile(source, draft.source) &&
+		rawLines(previous) === rawLines(shown)
+		? { ...draft, source }
+		: draft;
 }
 
 function hiddenNotice(model: EditorModel): string | null {
@@ -127,10 +160,13 @@ function hiddenNotice(model: EditorModel): string | null {
 		: `Added to ${reader.fileName}. The current filters hide it.`;
 }
 
+/** The first Todo item creates its Todo file and Workspace in the same request. */
+type DraftWrite = LineWrite | "createWorkspace";
+
 export function settleDraft<S extends EditorModel>(
 	model: S,
 	id: number,
-	reply: DesktopResponse<LineWrite> | undefined
+	reply: DesktopResponse<DraftWrite> | undefined
 ): S {
 	const { draft } = model;
 	if (draft === null || draft.submitted !== id) return model;
@@ -141,7 +177,7 @@ export function settleDraft<S extends EditorModel>(
 	if (
 		reply === undefined ||
 		source === null ||
-		!sameFile(source, draft.source) ||
+		!(draft.source.path === null || sameFile(source, draft.source)) ||
 		source.revision !== reply.confirmed.revision
 	)
 		return { ...model, draft: detach(attached, UNCERTAIN) };
@@ -159,7 +195,8 @@ export function settleDraft<S extends EditorModel>(
 }
 
 export const focusAfterSettle = (previous: EditorModel, next: EditorModel): Focus | undefined =>
-	previous.draft?.target === null && previous.draft.submitted !== null && next.draft === null
+	(previous.draft?.target === null && previous.draft.submitted !== null && next.draft === null) ||
+	(isStarting(next.shown) && !isStarting(previous.shown))
 		? "quickAdd"
 		: undefined;
 
@@ -218,14 +255,8 @@ export function completionOf(state: EditorModel) {
 	const { draft } = state;
 	if (!completing(draft))
 		return { completing: false, suggestions: [], highlighted: 0, tokenStart: 0 };
-	const found = isReady(state.shown)
-		? suggestions(
-				state.shown.session.todo_file.items,
-				state.today,
-				draft.text,
-				draft.completion.caret
-			)
-		: [];
+	const items = isReady(state.shown) ? state.shown.session.todo_file.items : [];
+	const found = suggestions(items, state.today, draft.text, draft.completion.caret);
 	const highlighted = Math.max(0, Math.min(draft.completion.highlighted, found.length - 1));
 	const start = tokenStart(draft.text, draft.completion.caret) ?? 0;
 	return { completing: true, suggestions: found, highlighted, tokenStart: start };
@@ -251,19 +282,53 @@ function startedEdit<S extends EditorModel>(state: S, target: ItemTarget): Edito
 	return withDraft(state, newDraft(source, target, target.raw), "inline");
 }
 
-type Parsed<K extends LineWrite> =
+type Parsed<K extends DraftWrite> =
 	| { readonly success: true; readonly data: DesktopRequest<K> }
 	| {
 			readonly success: false;
 			readonly error: { readonly issues: ReadonlyArray<{ readonly message: string }> };
 	  };
 
-function lineWrite<K extends LineWrite>(state: SessionState, kind: K, parsed: Parsed<K>) {
+function lineWrite<K extends DraftWrite>(state: SessionState, kind: K, parsed: Parsed<K>) {
 	if (!parsed.success) return parsed.error.issues[0]?.message ?? "Enter a valid Todo item.";
-	return submit(state, { kind, request: parsed.data });
+	return submit(state, { kind, request: parsed.data } as Submission<K>);
+}
+
+const submittedDraft = <S extends EditorModel>(
+	state: S,
+	draft: Draft,
+	step: SessionStep | string
+): EditorStep<S> =>
+	typeof step === "string"
+		? withDraft(state, { ...draft, error: step, completion: null })
+		: {
+				state: {
+					...state,
+					...step.state,
+					draft: { ...draft, error: null, submitted: step.state.issued, completion: null },
+				},
+				commands: step.commands,
+			};
+
+function submittedFirstItem<S extends EditorModel>(state: S): EditorStep<S> {
+	const { draft, location } = state;
+	if (draft === null || draft.detached || saving(draft) || !canManage(state) || location?.loading)
+		return unchanged(state);
+	if (!location?.file)
+		return submittedDraft(state, draft, "Choose where to save your Todo file first.");
+	return submittedDraft(
+		state,
+		draft,
+		lineWrite(
+			state,
+			"createWorkspace",
+			createWorkspaceRequestSchema.safeParse({ ...location.file, firstLine: draft.text })
+		)
+	);
 }
 
 function submitted<S extends EditorModel>(state: S): EditorStep<S> {
+	if (isStarting(state.shown)) return submittedFirstItem(state);
 	const { draft } = state;
 	const identity = identityOf(state.shown);
 	if (draft === null || draft.detached || saving(draft) || !canWrite(state) || identity === null)
@@ -289,16 +354,7 @@ function submitted<S extends EditorModel>(state: S): EditorStep<S> {
 						raw: text,
 					})
 				);
-	if (typeof step === "string")
-		return withDraft(state, { ...draft, error: step, completion: null });
-	return {
-		state: {
-			...state,
-			...step.state,
-			draft: { ...draft, error: null, submitted: step.state.issued, completion: null },
-		},
-		commands: step.commands,
-	};
+	return submittedDraft(state, draft, step);
 }
 
 function selectedTargets(state: EditorModel): readonly ItemTarget[] {

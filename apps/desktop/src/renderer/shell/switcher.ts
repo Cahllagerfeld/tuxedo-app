@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { Menu, MenuTrigger, type MenuEvents } from "effect/ui/kit";
-import { Check, ChevronsUpDown, Ellipsis, House, Plus, Trash2 } from "lucide";
+import { Check, ChevronsUpDown, Ellipsis, FilePlus, FolderOpen, Pencil, Trash2 } from "lucide";
 
 import type { Catalogue, DesktopRequest } from "@tuxedo/contracts";
 
@@ -20,11 +20,13 @@ import { WorkspaceAction, type SwitcherPlace, type WorkspaceState } from "./work
 
 export type WorkspaceMessages<M> = {
 	readonly workspace: (action: WorkspaceAction) => M;
-	readonly home: M;
 	readonly switchWorkspace: (workspaceId: string) => M;
 	readonly deleteWorkspace: (workspaceId: string) => M;
-	readonly createWorkspace: (request: DesktopRequest<"createWorkspace">) => M;
-	readonly chooseFile: (kind: "open" | "save") => M;
+	readonly editWorkspace: (request: DesktopRequest<"editWorkspace">) => M;
+	readonly openFile: (path: string | null) => M;
+	readonly createFile: M;
+	readonly chooseLocation: M;
+	readonly locateFile: (workspaceId: string) => M;
 	readonly refresh: M;
 };
 
@@ -76,6 +78,8 @@ export const SidebarSwitcherTrigger = <M>(
 		Icon(h, ChevronsUpDown, "size-4 text-muted-foreground")
 	);
 
+const editItem = { value: "edit", label: "Rename or recolor…" };
+const editLabel = <M>(h: Html.H<M>) => [Icon(h, Pencil), editItem.label];
 const removeItem = { value: "remove", label: "Remove workspace…" };
 const removeClass = `${menuItem} text-destructive data-highlighted:text-destructive`;
 const removeLabel = <M>(h: Html.H<M>) => [Icon(h, Trash2), removeItem.label];
@@ -93,7 +97,15 @@ const optionsEvents =
 					? messages.workspace(WorkspaceAction.ClosedOptions())
 					: undefined;
 			case "Picked":
-				return messages.workspace(WorkspaceAction.RequestedRemoval({ workspaceId: workspace.id }));
+				return messages.workspace(
+					event.value === editItem.value
+						? WorkspaceAction.StartedEdit({
+								workspaceId: workspace.id,
+								name: workspace.name,
+								color: workspace.color,
+							})
+						: WorkspaceAction.RequestedRemoval({ workspaceId: workspace.id })
+				);
 			default:
 				return undefined;
 		}
@@ -101,7 +113,7 @@ const optionsEvents =
 
 const optionsProps = <M>(workspace: Workspace, { state, disabled }: OptionsMenuOptions<M>) => ({
 	open: state.options === workspace.id,
-	items: [removeItem],
+	items: [editItem, removeItem],
 	disabled,
 });
 
@@ -132,6 +144,9 @@ export const WorkspaceOptions = <M>(
 							.popup(h.div.class(menuPopup, "min-w-0"))
 							.children(
 								menu
+									.item({ element: h.div.class(menuItem), value: editItem.value })
+									.children(editLabel(h)),
+								menu
 									.item({ element: h.div.class(removeClass), value: removeItem.value })
 									.children(removeLabel(h))
 							)
@@ -143,8 +158,8 @@ export const WorkspaceSwitcher = <M>(h: Html.H<M>, options: SwitcherOptions<M>) 
 	const { state, active, disabled, messages } = options;
 	const workspaces = byCreation(options.catalogue.workspaces);
 	const picked = (value: string) => {
-		if (value === "create") return messages.workspace(WorkspaceAction.StartedCreation());
-		if (value === "home") return messages.home;
+		if (value === "create") return messages.createFile;
+		if (value === "open") return messages.openFile(null);
 		const id = value.startsWith("open:") ? value.slice("open:".length) : null;
 		return id === null || id === active.id ? undefined : messages.switchWorkspace(id);
 	};
@@ -159,8 +174,8 @@ export const WorkspaceSwitcher = <M>(h: Html.H<M>, options: SwitcherOptions<M>) 
 					{ value: `open:${workspace.id}`, label: workspace.name, disabled },
 					{ value: `options:${workspace.id}`, label: `Options for ${workspace.name}`, disabled },
 				]),
-				{ value: "create", label: "New workspace…", disabled },
-				{ value: "home", label: "All workspaces", disabled: !options.canNavigate },
+				{ value: "create", label: "New Todo file…", disabled },
+				{ value: "open", label: "Open Todo file…", disabled },
 			],
 			side: "bottom",
 			align: "start",
@@ -234,6 +249,9 @@ export const WorkspaceSwitcher = <M>(h: Html.H<M>, options: SwitcherOptions<M>) 
 													submenu.positioner(h.div.class(menuPositioner)).children(
 														submenu.popup(h.div.class(menuPopup, "min-w-0")).children(
 															submenu
+																.item({ element: h.div.class(menuItem), value: editItem.value })
+																.children(editLabel(h)),
+															submenu
 																.item({
 																	element: h.div.class(removeClass),
 																	value: removeItem.value,
@@ -248,10 +266,10 @@ export const WorkspaceSwitcher = <M>(h: Html.H<M>, options: SwitcherOptions<M>) 
 							menu.separator(h.div.class("-mx-1 my-1 h-px bg-border")),
 							menu
 								.item({ element: h.div.class(menuItem), value: "create" })
-								.children(Icon(h, Plus), "New workspace…"),
+								.children(Icon(h, FilePlus), "New Todo file…"),
 							menu
-								.item({ element: h.div.class(menuItem), value: "home" })
-								.children(Icon(h, House), "All workspaces"),
+								.item({ element: h.div.class(menuItem), value: "open" })
+								.children(Icon(h, FolderOpen), "Open Todo file…"),
 						]
 					)
 				)

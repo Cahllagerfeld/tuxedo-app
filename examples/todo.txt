@@ -4,7 +4,7 @@
 (D) Confirm overflow priority is hidden by default +TuxedoApp @computer
 2026-05-24 Document parser behavior +TuxedoApp @computer
 Plan next feature
-Create an empty Todo file from New workspace, open it after setup, and press ⌘N to add your first Todo item +TuxedoApp @computer
+Start without a Workspace, type your first Todo item and press Enter to create its Todo file +TuxedoApp @computer
 Open an existing work.txt without changing its contents +TuxedoApp @computer
 Capture inbox item @home @computer +TuxedoApp +Ideas
 Email Sam about launch notes @email +TuxedoApp
@@ -83,12 +83,12 @@ Keep this unselected neighbor and its formatting when deleting a selection +Bulk
 x 2026-10-16 2026-10-02 Cancel or Escape preserves selection then leave selection mode to undo the whole deletion +BulkDelete pri:A
 Keep this filtered-out Todo item when deleting only matching selections +HiddenFromBulkDelete
 
-Restart Tuxedo to resume the last Workspace without flashing Home +TuxedoApp @review
+Restart Tuxedo to resume the last Workspace without flashing the Start screen +TuxedoApp @review
 Press ⌘P to open the Workspace menu and switch to another Todo file +TuxedoApp @review
 Press ⇧⌘N to create a Workspace from a new or existing Todo file +TuxedoApp @review
-Choose All workspaces to visit Home without changing the Active workspace or clearing Undo +TuxedoApp @review
+Rename or recolor a Workspace from its options without clearing Undo +TuxedoApp @review
 Remove a saved Workspace after confirmation without deleting its Todo file +TuxedoApp @review
-Move or delete a Todo file, then restart to see Home explain the missing file +TuxedoApp @review
+Move a Todo file, restart, then use Locate file to reopen its Workspace +TuxedoApp @review
 Collapse the sidebar with ⌘B and switch Workspaces from the header +TuxedoApp @review
 
 (A) Filter +Launch and @phone, then press ⇧⌘S to save the filters as the Launch calls view +Launch @phone due:2027-01-18

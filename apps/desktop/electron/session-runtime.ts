@@ -15,7 +15,7 @@ import type { DesktopAPI, DesktopRequest, TodoFileChange } from "@tuxedo/contrac
 
 import { createApplicationRuntime } from "./application-runtime";
 
-type SessionBackend = Omit<DesktopAPI, "selectTodoFile" | "selectNewTodoFile">;
+type SessionBackend = Omit<DesktopAPI, "selectTodoFile" | "selectNewTodoFile" | "suggestTodoFile">;
 export type SessionDependencies = {
 	filesystem?: FileSystem;
 	identity?: Identity["Service"];
@@ -73,6 +73,8 @@ export function desktopSessionBackend(runtime: ReturnType<typeof createSessionRu
 		saveView: (request) => run("saveView", request),
 		deleteView: (request) => run("deleteView", request),
 		createWorkspace: (request) => run("createWorkspace", request),
+		editWorkspace: (request) => run("editWorkspace", request),
+		locateTodoFile: (request) => run("locateTodoFile", request),
 		switchWorkspace: (request) => run("switchWorkspace", request),
 		deleteWorkspace: (request) => run("deleteWorkspace", request),
 		appendTodoLine: (request) => run("appendTodoLine", request),

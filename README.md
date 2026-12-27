@@ -4,11 +4,13 @@ Tuxedo is a macOS Electron desktop application with an [Effect UI](docs/adr/0009
 
 ## Workspaces
 
-On startup Tuxedo restores the Active workspace or shows Home, which lists saved Workspaces and offers Workspace creation. Choose **New workspace** (⇧⌘N), then pick a new file with the native Save dialog, which suggests `todo.txt`, or an existing one with the native Open dialog. Any filename such as `work.txt` works. Give the Workspace a name and a color. Cancelling a dialog or a rejected creation keeps the form, and cancelling setup leaves the file and the Workspace catalogue unchanged.
+On startup Tuxedo restores the Active workspace. Before any Workspace exists it shows an empty List: type the first Todo item and press Enter, and Tuxedo creates the Todo file and its Workspace together. The footer names the file, `todo.txt` in Documents by default, and **Change…** picks another location. Nothing is written until that first item. An existing `todo.txt` there is never replaced: Tuxedo offers to open it and suggests a free name such as `todo 2.txt` for the new file.
+
+**Open Todo file…** (⌘O) and **New Todo file…** (⇧⌘N) use the native dialogs and open the chosen file straight away. Any filename such as `work.txt` works. The Workspace takes its name from the file and gets an unused color, and **Rename or recolor…** in its options changes both. Opening a file that is already saved switches to its Workspace. Cancelling a dialog changes nothing.
 
 Setup validates Workspace names and canonical file references before creating a file. A Save selection authorizes creation or the replacement the native dialog confirmed. Opening an existing file never rewrites it. If a file changes after Save selection, select it again before replacing it. If the file is saved but the catalogue cannot be written, setup reports the saved location and keeps the form, and submitting again connects that file without rewriting it.
 
-The Workspace switcher sits at the top of the sidebar, or in the header while the sidebar is collapsed (⌘B). Press ⌘P to open it. It switches Workspaces, starts creation, visits Home and removes a saved Workspace after confirmation without opening or deleting its Todo file. Visiting Home does not change the Active workspace or clear Undo. A failed switch keeps the current List and Undo, and a Todo file that cannot open returns to Home with its message.
+The Workspace switcher sits at the top of the sidebar, or in the header while the sidebar is collapsed (⌘B). Press ⌘P to open it. It switches Workspaces, opens or creates a Todo file, renames or recolors a Workspace, and removes one after confirmation without opening or deleting its Todo file. A failed switch keeps the current List and Undo. When the Active workspace’s Todo file cannot open, Tuxedo lists the saved Workspaces beside the reason, with **Locate file…** for a moved file and **Try again**.
 
 ## The List
 
@@ -38,7 +40,7 @@ Edits keep spelling, spacing, unknown and repeated tokens, skipped lines, line e
 
 The List runs one write at a time and ignores commands for a revision it no longer displays. Inline edits require the exact file the List displays, so any change on disk refuses the save, even an identical line inserted above the edited one. The draft then moves to a read-only panel where you can copy it and discard it to return to the refreshed List. A Quick add conflict keeps its text in the field. Completion and deletion check only their target line and keep unrelated external edits.
 
-Before Home, a Workspace switch, Workspace creation or removing the Active workspace, Tuxedo asks whether to return to unsaved text or discard it. Closing the window, reloading and quitting ask the same in a native dialog and first wait up to 30 seconds for a pending save. Just before replacing the Todo file, the backend checks that its bytes still match what it read and refuses the write if not. An external save landing between that check and the rename can still be overwritten.
+Before a Workspace switch, opening or creating a Todo file, or removing the Active workspace, Tuxedo asks whether to return to unsaved text or discard it. Closing the window, reloading and quitting ask the same in a native dialog and first wait up to 30 seconds for a pending save. Just before replacing the Todo file, the backend checks that its bytes still match what it read and refuses the write if not. An external save landing between that check and the rename can still be overwritten.
 
 A rejection shows its message and reconciles disk before the next write. A conflict shows the confirmed disk contents. A lost or invalid reply, including no reply within 30 seconds, blocks writes and recovers through a read. The write is never resubmitted and may still have been saved. A read that fails keeps the last display and offers Retry. External edits reload the Todo file and show a notice when its parsed contents change.
 

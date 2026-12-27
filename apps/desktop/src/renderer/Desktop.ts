@@ -35,6 +35,9 @@ type Command =
 	| "switchWorkspace"
 	| "createWorkspace"
 	| "deleteWorkspace"
+	| "editWorkspace"
+	| "locateTodoFile"
+	| "suggestTodoFile"
 	| "setWorkspaceSortOrder"
 	| "setWorkspaceShowDeferred"
 	| "readSavedViews"
@@ -164,6 +167,9 @@ export class Desktop extends Context.Service<
 				switchWorkspace: command("switchWorkspace"),
 				createWorkspace: command("createWorkspace"),
 				deleteWorkspace: command("deleteWorkspace"),
+				editWorkspace: command("editWorkspace"),
+				locateTodoFile: command("locateTodoFile"),
+				suggestTodoFile: command("suggestTodoFile"),
 				setWorkspaceSortOrder: command("setWorkspaceSortOrder"),
 				setWorkspaceShowDeferred: command("setWorkspaceShowDeferred"),
 				readSavedViews: command("readSavedViews"),

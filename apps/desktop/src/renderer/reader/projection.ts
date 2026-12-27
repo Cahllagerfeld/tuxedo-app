@@ -39,6 +39,8 @@ export type ReaderProjection = {
 	readonly details: TodoItem | null;
 };
 
+export const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
+
 function nullsLast(a: string | null, b: string | null) {
 	if (a === b) return 0;
 	if (a === null) return 1;
@@ -167,7 +169,7 @@ export function projectReader(
 	return {
 		workspace,
 		path: session.todo_file.path,
-		fileName: session.todo_file.path.split(/[\\/]/).at(-1) ?? session.todo_file.path,
+		fileName: fileName(session.todo_file.path),
 		counts: countTodoFile(session.todo_file, today),
 		visible,
 		hiddenDeferred: showDeferred ? 0 : deferredCount,

@@ -27,8 +27,9 @@ export type EditorAction = typeof EditorAction.Type;
 export const DraftSource = Schema.Struct({
 	scope: Schema.String,
 	revision: Schema.Number,
-	workspaceId: Schema.String,
-	path: Schema.String,
+	/** Both are null before the first Workspace exists. */
+	workspaceId: Schema.NullOr(Schema.String),
+	path: Schema.NullOr(Schema.String),
 });
 export type DraftSource = typeof DraftSource.Type;
 
