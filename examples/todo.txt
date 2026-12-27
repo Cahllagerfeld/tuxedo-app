@@ -91,9 +91,9 @@ Remove a saved Workspace after confirmation without deleting its Todo file +Tuxe
 Move a Todo file, restart, then use Locate file to reopen its Workspace +TuxedoApp @review
 Collapse the sidebar with ⌘B and switch Workspaces from the header +TuxedoApp @review
 
-(A) Filter +Launch and @phone, then press ⇧⌘S to save the filters as the Launch calls view +Launch @phone due:2027-01-18
-Apply Launch calls from the sidebar to replace the current search and filters +Launch @phone
-Apply a view saved with +Launch in a Workspace without it to see its absent filter match nothing +Launch @desk
+(A) Go to +Launch in the sidebar, filter by @phone, then press ⇧⌘S to pin it as the Launch calls view +Launch @phone due:2027-01-18
+Go to Launch calls under Pinned to replace the current search and filters +Launch @phone
+Pin +Launch, then edit it out of every line to see the pinned view match nothing +Launch @desk
 Search for invoice and turn on Show deferred to find this deferred invoice before its Show from date +Launch @desk t:2099-01-01
 Leave the window open past midnight or wake from sleep to see this change from Due today to Overdue +Launch @desk due:2026-12-21
 

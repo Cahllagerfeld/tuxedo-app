@@ -41,7 +41,7 @@ Replacing one Todo item's Raw line in place through the inline editor while reta
 Unsaved Raw line text in Quick add, the Quick add panel or the inline editor. A conflict detaches it from its target as read-only text to copy. Tuxedo asks before a Workspace change, close, reload or quit would discard it.
 
 **Todo-item reordering**:
-Moving the displayed Todo items among their existing physical-line positions. Hidden Todo items, blank lines, skipped lines, and each position's line ending remain in place. It requires file sort order and is unavailable in Today.
+Moving the displayed Todo items among their existing physical-line positions. Hidden Todo items, blank lines, skipped lines, and each position's line ending remain in place. It requires file sort order and is unavailable in Today and Upcoming.
 
 **Legacy board metadata**:
 `board:` and `board-done:` tokens written by the retired Kanban board. Tuxedo keeps them as opaque metadata through edits, completion, reopening and moves. A Recurring Todo item's successor omits them.
@@ -64,6 +64,13 @@ The optional valid absolute date in a Todo item's effective `t:YYYY-MM-DD` value
 
 **Show deferred**:
 A saved Workspace preference that includes deferred open Todo items alongside actionable items. It is independent of filters and saved views. Today ignores it.
+
+**Place**:
+What the List shows and is titled after: Today, Upcoming, Open, Completed, one Project, one Context or a saved view. The sidebar lists places, exactly one is current, and filters and search narrow it until another place is chosen. A Project or Context place lists open Todo items and stays current after its last open item, until the Todo file no longer names it.
+_Avoid_: Overview, facet filter
+
+**Upcoming**:
+The built-in place for open Todo items with a Due date after the current local date, always sorted by Due date. Unlike Today it follows Show deferred.
 
 **Today**:
 The built-in view of open Todo items that are not deferred and have a Due date or Show from date on or before the current local date. Its order is fixed: overdue, due today, then items present only through their Show from date, each by Priority and then physical-line position. It is broader than Today dates, which only equal today, and does not combine with the Due-date filter.
@@ -152,7 +159,7 @@ The floating field opened from any app by a system-wide shortcut or the Dock men
 _Avoid_: Capture window, popup
 
 **Saved view**:
-A named, Workspace-specific copy of the Todo-item text search, completion view or Today, and Project, Context, Priority, and Due-date filters. Applying it replaces the current filters, keeps date categories relative to the current local date, and retains absent selections so that they produce zero matches. A saved Today view has no Due-date filter.
+A named, Workspace-specific copy of the Todo-item text search, completion view or Today, and Project, Context, Priority, and Due-date filters, listed under Pinned in the sidebar. Going to it replaces the current filters, keeps date categories relative to the current local date, and retains absent selections so that they produce zero matches. A saved Today view has no Due-date filter.
 
 **Recurring Todo item**:
 A Todo item configured to generate one open successor when completed, with its next Due date relative to the recorded Completion date.

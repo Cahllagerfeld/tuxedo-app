@@ -12,15 +12,8 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 
 import type { EditorOptions } from "../editor/state";
 
-// Its literals are in the order of the sidebar and ⌘1 to ⌘4.
 export const ReaderStatus = SavedViewStatus;
 export type ReaderStatus = typeof ReaderStatus.Type;
-export const statusLabels: Record<ReaderStatus, string> = {
-	today: "Today",
-	all: "All",
-	open: "Open",
-	completed: "Completed",
-};
 
 export const DueFilter = SavedViewDue;
 export type DueFilter = typeof DueFilter.Type;
@@ -35,14 +28,24 @@ export const ReaderFilters = Schema.Struct({
 });
 export type ReaderFilters = typeof ReaderFilters.Type;
 
-export const FilterSection = Schema.Literals([
-	"views",
-	"due",
-	"projects",
-	"contexts",
-	"priorities",
-]);
-export type FilterSection = typeof FilterSection.Type;
+// Its literals are in the order of the sidebar and ⌘1 to ⌘4.
+export const BuiltInPlace = Schema.Literals(["today", "upcoming", "open", "completed"]);
+export type BuiltInPlace = typeof BuiltInPlace.Type;
+export const builtInLabels: Record<BuiltInPlace, string> = {
+	today: "Today",
+	upcoming: "Upcoming",
+	open: "Open",
+	completed: "Completed",
+};
+
+/** Where the List is. Filters narrow a place, and going to another one drops them. */
+export const Place = UiSchema.TaggedEnum({
+	BuiltIn: { name: BuiltInPlace },
+	Project: { project: Schema.String },
+	Context: { context: Schema.String },
+	View: { viewId: Schema.String, filters: ReaderFilters },
+});
+export type Place = typeof Place.Type;
 
 export const FacetKind = Schema.Literals(["projects", "contexts"]);
 export type FacetKind = typeof FacetKind.Type;
@@ -58,13 +61,18 @@ export type ScheduleField = typeof ScheduleField.Type;
 
 const ScheduleRequest = Schema.Struct({ target: ItemTarget, field: ScheduleField });
 
-const ClearableFilter = Schema.Literals(["search", "due", "project", "context", "priority"]);
+const ClearableFilter = Schema.Literals([
+	"search",
+	"due",
+	"project",
+	"context",
+	"priority",
+	"completed",
+]);
 
 export const ReaderState = Schema.Struct({
+	place: Place,
 	filters: ReaderFilters,
-	retainAbsent: Schema.Boolean,
-	facetSearch: Schema.String,
-	collapsed: Schema.Array(FilterSection),
 	expanded: Schema.Array(FacetKind),
 	viewForm: Schema.NullOr(
 		Schema.Struct({ name: Schema.String, error: Schema.NullOr(Schema.String) })
@@ -78,17 +86,15 @@ export const ReaderState = Schema.Struct({
 export type ReaderState = typeof ReaderState.Type;
 
 export const ReaderAction = UiSchema.TaggedEnum({
-	ChoseStatus: { status: ReaderStatus },
+	WentTo: { place: Place },
 	UpdatedSearch: { search: Schema.String },
 	ToggledDue: { due: DueFilter },
 	ToggledProject: { project: Schema.String },
 	ToggledContext: { context: Schema.String },
 	ToggledPriority: { priority: Schema.String },
+	ToggledCompleted: {},
 	ClearedFilter: { filter: ClearableFilter },
 	ClearedFilters: {},
-	AppliedView: { filters: ReaderFilters },
-	UpdatedFacetSearch: { search: Schema.String },
-	ToggledSection: { section: FilterSection, open: Schema.Boolean },
 	ToggledMore: { facet: FacetKind },
 	OpenedViewForm: {},
 	UpdatedViewName: { name: Schema.String },
@@ -128,11 +134,38 @@ export type ReaderOptions<M> = {
 	readonly editor: EditorOptions<M>;
 };
 
+const everyOpen: ReaderFilters = {
+	status: "open",
+	search: "",
+	project: null,
+	context: null,
+	priority: null,
+	due: null,
+};
+
+export const placeFilters = (place: Place): ReaderFilters =>
+	Place.match(place, {
+		BuiltIn: ({ name }): ReaderFilters =>
+			name === "upcoming" ? { ...everyOpen, due: "upcoming" } : { ...everyOpen, status: name },
+		Project: ({ project }) => ({ ...everyOpen, project }),
+		Context: ({ context }) => ({ ...everyOpen, context }),
+		View: ({ filters }) => filters,
+	});
+
+/** Null for a saved view, whose name is not part of the reader. */
+export const placeLabel = (place: Place): string | null =>
+	Place.match(place, {
+		BuiltIn: ({ name }) => builtInLabels[name],
+		Project: ({ project }) => project,
+		Context: ({ context }) => `@${context}`,
+		View: () => null,
+	});
+
+export const openPlace = Place.BuiltIn({ name: "open" });
+
 export const initialReader: ReaderState = {
-	filters: { status: "all", search: "", project: null, context: null, priority: null, due: null },
-	retainAbsent: false,
-	facetSearch: "",
-	collapsed: [],
+	place: openPlace,
+	filters: placeFilters(openPlace),
 	expanded: [],
 	viewForm: null,
 	selecting: false,
@@ -158,13 +191,6 @@ export const sameFilters = (left: ReaderFilters, right: ReaderFilters) =>
 export const sameTarget = (left: ItemTarget, right: ItemTarget) =>
 	left.line === right.line && left.raw === right.raw;
 
-const toggled = <A>(values: readonly A[], value: A, present: boolean) =>
-	present
-		? values.includes(value)
-			? values
-			: [...values, value]
-		: values.filter((v) => v !== value);
-
 const filtered = (state: ReaderState, filters: Partial<ReaderFilters>): ReaderState => ({
 	...state,
 	filters: { ...state.filters, ...filters },
@@ -177,8 +203,7 @@ export const updateReader = (state: ReaderState, action: ReaderAction): ReaderSt
 	const { filters } = state;
 	const completed = filters.status === "completed";
 	return ReaderAction.match(action, {
-		ChoseStatus: ({ status }) =>
-			filtered(state, filtersDue(status) ? { status } : { status, due: null }),
+		WentTo: ({ place }) => ({ ...state, place, filters: placeFilters(place), selected: [] }),
 		UpdatedSearch: ({ search }) => filtered(state, { search }),
 		ToggledDue: ({ due }) =>
 			filtersDue(filters.status)
@@ -192,25 +217,34 @@ export const updateReader = (state: ReaderState, action: ReaderAction): ReaderSt
 			completed
 				? state
 				: filtered(state, { priority: filters.priority === priority ? null : priority }),
-		ClearedFilter: ({ filter }) =>
-			filter === "priority" && completed
-				? state
-				: filtered(state, filter === "search" ? { search: "" } : { [filter]: null }),
-		ClearedFilters: () => ({
-			...filtered(state, { ...initialReader.filters, status: filters.status }),
-			retainAbsent: false,
-		}),
-		AppliedView: ({ filters }) => ({ ...state, filters, retainAbsent: true, selected: [] }),
-		UpdatedFacetSearch: ({ search }) => ({ ...state, facetSearch: search }),
-		ToggledSection: ({ section, open }) => ({
-			...state,
-			collapsed: toggled(state.collapsed, section, !open),
-		}),
+		ToggledCompleted: () =>
+			filtersDue(filters.status)
+				? filtered(state, { status: filters.status === "all" ? "open" : "all" })
+				: state,
+		ClearedFilter: ({ filter }) => {
+			if (filter === "search") return filtered(state, { search: "" });
+			if (filter === "completed")
+				return filters.status === "all" ? filtered(state, { status: "open" }) : state;
+			return filter === "priority" && completed ? state : filtered(state, { [filter]: null });
+		},
+		ClearedFilters: () => filtered(state, placeFilters(state.place)),
 		ToggledMore: ({ facet }) => ({
 			...state,
-			expanded: toggled(state.expanded, facet, !state.expanded.includes(facet)),
+			expanded: state.expanded.includes(facet)
+				? state.expanded.filter((kind) => kind !== facet)
+				: [...state.expanded, facet],
 		}),
-		OpenedViewForm: () => ({ ...state, viewForm: { name: "", error: null } }),
+		OpenedViewForm: () => ({
+			...state,
+			viewForm: {
+				// Only a whole Project or Context is worth its own name.
+				name:
+					state.place._tag !== "BuiltIn" && sameFilters(filters, placeFilters(state.place))
+						? (placeLabel(state.place) ?? "")
+						: "",
+				error: null,
+			},
+		}),
 		UpdatedViewName: ({ name }) =>
 			state.viewForm === null ? state : { ...state, viewForm: { name, error: null } },
 		ClosedViewForm: () => ({ ...state, viewForm: null }),

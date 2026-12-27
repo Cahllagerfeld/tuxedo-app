@@ -32,7 +32,7 @@ import {
 } from "./model";
 import { changeReader } from "./reader/projection";
 import { searchRef } from "./reader/Reader";
-import { initialReader, ReaderAction, ReaderStatus } from "./reader/state";
+import { BuiltInPlace, initialReader, Place, ReaderAction } from "./reader/state";
 import {
 	activeWorkspaceId,
 	activity,
@@ -305,10 +305,14 @@ export const AppNoDeps = AppDef.make({
 						...(identity === null ? [] : shortcut("z", AppMessage.RequestedUndo({ identity }))),
 						...shortcut("f", AppMessage.PressedSearchShortcut(), { whileTyping: true }),
 						...shortcut("n", AppMessage.PressedQuickAdd(), { whileTyping: true }),
-						...ReaderStatus.literals.flatMap((status, index) =>
-							shortcut(`${index + 1}`, readerAction(ReaderAction.ChoseStatus({ status })), {
-								whileTyping: true,
-							})
+						...BuiltInPlace.literals.flatMap((name, index) =>
+							shortcut(
+								`${index + 1}`,
+								readerAction(ReaderAction.WentTo({ place: Place.BuiltIn({ name }) })),
+								{
+									whileTyping: true,
+								}
+							)
 						),
 						...shortcut("p", workspaceAction(WorkspaceAction.OpenedMenu({ place: "header" }))),
 						...(viewsWritable(model, activeWorkspaceId(model.shown))

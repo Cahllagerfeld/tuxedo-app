@@ -3,12 +3,14 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 
 import { dueCategory, validDueDate, isDeferred, isInToday } from "../todoMetadata";
 import {
+	openPlace,
+	placeFilters,
+	ReaderAction,
 	sameFilters,
 	sameTarget,
 	targetOf,
 	updateReader,
 	type ItemTarget,
-	type ReaderAction,
 	type ReaderFilters,
 	type ReaderState,
 	type ReaderStatus,
@@ -17,9 +19,12 @@ import { countTodoFile, summarizeTodoFilterFacets } from "./summary";
 
 type ReadySession = Extract<ConfirmedSession["session"], { status: "ready" }>;
 export type Workspace = ReadySession["catalogue"]["workspaces"][number];
-/** The applied order. Today has its own, whatever the Workspace prefers. */
-type ListOrder = TodoSortOrder | "today";
+/** The applied order. Today and Upcoming have their own, whatever the Workspace prefers. */
+type ListOrder = TodoSortOrder | "today" | "upcoming";
 export type Facets = ReturnType<typeof summarizeTodoFilterFacets>;
+
+/** A Project or Context to go to. Its count matches the List it leads to. */
+export type Destination = { readonly value: string; readonly count: number };
 
 export type ReaderProjection = {
 	readonly workspace: Workspace;
@@ -31,8 +36,13 @@ export type ReaderProjection = {
 	readonly order: ListOrder;
 	readonly showDeferred: boolean;
 	readonly filters: ReaderFilters;
-	readonly hasFilters: boolean;
+	/** The filters go beyond what the place itself selects. */
+	readonly narrowed: boolean;
+	/** The values that can narrow the place. */
 	readonly facets: Facets;
+	readonly projects: readonly Destination[];
+	readonly contexts: readonly Destination[];
+	readonly countFor: (filters: ReaderFilters) => number;
 	readonly invalidDueCount: number;
 	readonly deferredCount: number;
 	readonly selected: readonly TodoItem[];
@@ -67,6 +77,8 @@ function inTodayOrder(items: readonly TodoItem[], today: string) {
 	);
 }
 
+const trimmed = (filters: ReaderFilters) => ({ ...filters, search: filters.search.trim() });
+
 const searchText = (item: TodoItem) =>
 	[
 		item.description,
@@ -92,18 +104,26 @@ const invalidDueCount = (items: readonly TodoItem[], today: string) =>
 const present = (value: string | null, values: readonly string[]) =>
 	value !== null && values.includes(value) ? value : null;
 
+/** A place outlives its last open item, but not the last mention of its Project or Context. */
+function placeExists({ place }: ReaderState, items: readonly TodoItem[]) {
+	if (place._tag === "Project") return items.some((item) => item.projects.includes(place.project));
+	return place._tag !== "Context" || items.some((item) => item.contexts.includes(place.context));
+}
+
 export function reconcileReader(
 	state: ReaderState,
 	items: readonly TodoItem[],
 	today: string
 ): ReaderState {
-	if (state.retainAbsent) return state;
-	const { filters } = state;
+	const { filters, place } = state;
+	if (place._tag === "View") return state;
+	if (!placeExists(state, items))
+		return updateReader(state, ReaderAction.WentTo({ place: openPlace }));
 	const facets = summarizeTodoFilterFacets(withStatus(items, filters.status, today));
 	const next: ReaderFilters = {
 		...filters,
-		project: present(filters.project, facets.projects),
-		context: present(filters.context, facets.contexts),
+		project: place._tag === "Project" ? filters.project : present(filters.project, facets.projects),
+		context: place._tag === "Context" ? filters.context : present(filters.context, facets.contexts),
 		priority: present(filters.priority, facets.priorities),
 		due: filters.due === "invalid" && invalidDueCount(items, today) === 0 ? null : filters.due,
 	};
@@ -119,6 +139,16 @@ export function changeReader(
 	const next = updateReader(state, action);
 	return next.filters.status === state.filters.status ? next : reconcileReader(next, items, today);
 }
+
+/** Keeps a place whose last open item is gone, so the sidebar still shows where the List is. */
+const destinations = (
+	open: ReadonlyMap<string, number>,
+	listed: ReadonlyMap<string, number>,
+	current: string | null
+): readonly Destination[] =>
+	[...new Set([...open.keys(), ...(current === null ? [] : [current])])]
+		.toSorted((left, right) => left.localeCompare(right))
+		.map((value) => ({ value, count: listed.get(value) ?? 0 }));
 
 function matcher(filters: ReaderFilters, today: string) {
 	const terms = filters.search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -149,9 +179,16 @@ export function projectReader(
 		(candidate) => candidate.id === session.catalogue.active_workspace_id
 	);
 	if (!workspace) throw new Error("Ready session has no Active workspace");
+	const { place } = state;
 	const inToday = state.filters.status === "today";
-	const order: ListOrder = inToday ? "today" : (workspace.sort_order ?? "file");
-	const showDeferred = !inToday && (workspace.show_deferred ?? false);
+	const inUpcoming = place._tag === "BuiltIn" && place.name === "upcoming";
+	const order: ListOrder = inToday
+		? "today"
+		: inUpcoming
+			? "upcoming"
+			: (workspace.sort_order ?? "file");
+	const showsDeferred = workspace.show_deferred ?? false;
+	const showDeferred = !inToday && showsDeferred;
 	const items = session.todo_file.items;
 	const { details } = state;
 	const filters =
@@ -163,9 +200,15 @@ export function projectReader(
 	const visible =
 		order === "today"
 			? inTodayOrder(shown, today)
-			: order === "due"
+			: order === "due" || order === "upcoming"
 				? shown.toSorted(byDueDate)
 				: shown;
+	const base = placeFilters(place);
+	const open = items.filter((item) => !item.completed);
+	const openFacets = summarizeTodoFilterFacets(open).counts;
+	const listedFacets = showsDeferred
+		? openFacets
+		: summarizeTodoFilterFacets(open.filter((item) => !isDeferred(item, today))).counts;
 	return {
 		workspace,
 		path: session.todo_file.path,
@@ -176,13 +219,29 @@ export function projectReader(
 		order,
 		showDeferred,
 		filters,
-		hasFilters:
-			filters.search.trim() !== "" ||
-			filters.project !== null ||
-			filters.context !== null ||
-			filters.priority !== null ||
-			filters.due !== null,
-		facets: summarizeTodoFilterFacets(inStatus),
+		narrowed: !sameFilters(trimmed(filters), trimmed(base)),
+		facets: summarizeTodoFilterFacets(
+			place._tag === "View" ? inStatus : inStatus.filter(matcher(base, today))
+		),
+		projects: destinations(
+			openFacets.projects,
+			listedFacets.projects,
+			place._tag === "Project" ? place.project : null
+		),
+		contexts: destinations(
+			openFacets.contexts,
+			listedFacets.contexts,
+			place._tag === "Context" ? place.context : null
+		),
+		countFor: (wanted) => {
+			const matches = matcher(wanted, today);
+			return items.filter(
+				(item) =>
+					hasStatus(item, wanted.status, today) &&
+					matches(item) &&
+					(showsDeferred || !isDeferred(item, today))
+			).length;
+		},
 		invalidDueCount: invalidDueCount(items, today),
 		deferredCount,
 		selected: state.selecting ? selectedIn(visible, state.selected) : [],

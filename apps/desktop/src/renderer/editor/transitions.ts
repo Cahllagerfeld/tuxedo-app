@@ -10,11 +10,12 @@ import {
 
 import { projectReader } from "../reader/projection";
 import {
-	sameTarget,
-	targetOf,
 	type ItemTarget,
+	placeLabel,
 	type ReaderState,
+	sameTarget,
 	type ScheduleField,
+	targetOf,
 } from "../reader/state";
 import { requestedBulkCompletion, requestedDeletion, requestedReorder } from "../session/items";
 import { currentReady } from "../session/requests";
@@ -173,9 +174,11 @@ function hiddenNotice(model: EditorModel): string | null {
 	if (reader.visible.includes(added)) return null;
 	if (reader.filters.status === "today" && !isInToday(added, model.today))
 		return `Added to ${reader.fileName}. It is not in Today.`;
-	return !reader.showDeferred && isDeferred(added, model.today)
-		? `Added to ${reader.fileName}. It is deferred, so turn on Show deferred to see it.`
-		: `Added to ${reader.fileName}. The current filters hide it.`;
+	if (!reader.showDeferred && isDeferred(added, model.today))
+		return `Added to ${reader.fileName}. It is deferred, so turn on Show deferred to see it.`;
+	return reader.narrowed
+		? `Added to ${reader.fileName}. The current filters hide it.`
+		: `Added to ${reader.fileName}. It is not in ${placeLabel(model.reader.place) ?? "this view"}.`;
 }
 
 /** The first Todo item creates its Todo file and Workspace in the same request. */
