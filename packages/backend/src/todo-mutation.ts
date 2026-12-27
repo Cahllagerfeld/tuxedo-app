@@ -185,7 +185,8 @@ export function createTodoMutations(state: SessionState) {
 			| DesktopRequest<"bulkSetTodoCompletion">
 			| DesktopRequest<"bulkDeleteTodos">,
 		label: UndoLabel,
-		transform: (contents: string, todoFile: TodoFile) => TodoTransformResult
+		transform: (contents: string, todoFile: TodoFile) => TodoTransformResult,
+		exact = true
 	): TodoEffect =>
 		Effect.gen(function* () {
 			const { previous, workspace } = yield* context(input);
@@ -198,7 +199,7 @@ export function createTodoMutations(state: SessionState) {
 								current.items.find((item) => item.line_number === target.lineNumber)?.raw !==
 								target.expectedRaw
 						)
-					: contents !== state.todoContents;
+					: exact && contents !== state.todoContents;
 			if (conflicts)
 				return conflict(
 					previous.session,
@@ -230,23 +231,5 @@ export function createTodoMutations(state: SessionState) {
 				result.notice
 			);
 		});
-	const appendToTodoFile = (
-		input: TodoIdentity,
-		label: UndoLabel,
-		transform: (contents: string) => string
-	): TodoEffect =>
-		Effect.gen(function* () {
-			const { previous, workspace } = yield* context(input);
-			const contents = yield* readContents(workspace.todo_path);
-			const result = yield* transformBody(contents, transform);
-			return yield* commit(
-				previous.session,
-				input.workspaceId,
-				workspace.todo_path,
-				contents,
-				result.contents,
-				{ contents, label }
-			);
-		});
-	return { context, conflict, commit, mutateTodo, mutateTodoFile, appendToTodoFile };
+	return { context, conflict, commit, mutateTodo, mutateTodoFile };
 }

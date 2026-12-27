@@ -1,6 +1,7 @@
 import type { DesktopRequest, TodoSortOrder } from "@tuxedo/contracts";
 
 import {
+	activeWorkspace,
 	activeWorkspaceId,
 	canManage,
 	canWrite,
@@ -53,12 +54,6 @@ export function requestedUndo(state: SessionState, identity: Identity | null): S
 	const current = currentReady(state, identity);
 	if (!current?.shown.undoLabel) return stay(state);
 	return submit(state, { kind: "undoTodo", request: current.identity });
-}
-
-function activeWorkspace(shown: ReadySession) {
-	return shown.session.catalogue.workspaces.find(
-		(workspace) => workspace.id === shown.session.catalogue.active_workspace_id
-	);
 }
 
 export function requestedSortOrder(

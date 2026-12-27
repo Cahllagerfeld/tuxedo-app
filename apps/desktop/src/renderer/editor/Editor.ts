@@ -1,13 +1,20 @@
-import { Html } from "effect/ui/html";
+import { Component } from "effect/ui";
+import { Html, HtmlCommand } from "effect/ui/html";
 import { Check, LoaderCircle, Pencil, Plus, TriangleAlert, X } from "lucide";
 
 import { iconButton, outlineButton, primaryButton } from "../reader/styles";
 import { Icon } from "../shell/icon";
 import type { Suggestion } from "./autocomplete";
 import { EditorAction, type EditorOptions } from "./state";
+import type { Focus } from "./transitions";
 
 export const quickAddRef = Html.ref("QuickAdd", "textarea");
 export const inlineRef = Html.ref("InlineEditor", "textarea");
+
+const refOf = (focus: Focus) => (focus === "quickAdd" ? quickAddRef : inlineRef);
+export const focusOn = (focus: Focus) => HtmlCommand.focus(refOf(focus), () => Component.noop);
+export const placeCaret = (focus: Focus, start: number) =>
+	HtmlCommand.select(refOf(focus), () => Component.noop, { start });
 
 export const INLINE_FIELD = "textarea[data-inline-editor]";
 export const DETACHED_FIELD = "textarea[data-detached-draft]";

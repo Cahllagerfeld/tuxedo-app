@@ -1,20 +1,23 @@
 import { Effect } from "effect";
-import { app, BrowserWindow, globalShortcut, Menu, screen } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, screen } from "electron";
 
-import { quickAddOpenedEvent, type ConfirmedSession } from "@tuxedo/contracts";
+import {
+	draftStatusReport,
+	quickAddDismissal,
+	quickAddOpenedEvent,
+	type ConfirmedSession,
+	type DesktopAPI,
+} from "@tuxedo/contracts";
 
 import type { DraftGuard } from "./draft-guard";
+import { registerDesktopOperation, registerReport } from "./ipc";
 import { denyUntrustedNavigation, isolatedPreferences } from "./window-security";
 
 const shortcut = "Control+Alt+N";
 // Taller than the visible card, so its suggestions have room to open below the field.
 const size = { width: 640, height: 420 };
 
-export type QuickAddPanel = {
-	readonly window: BrowserWindow;
-	readonly open: () => Promise<void>;
-	readonly hide: () => void;
-};
+export type QuickAddPanel = { readonly open: () => Promise<void> };
 
 /** One hidden window for the life of the app, so the panel opens at once and keeps unsaved text. */
 export const quickAddPanel = (options: {
@@ -26,6 +29,7 @@ export const quickAddPanel = (options: {
 	readonly guard: DraftGuard;
 	readonly quitting: () => boolean;
 	readonly readSession: () => Promise<ConfirmedSession>;
+	readonly addLine: DesktopAPI["quickAddLine"];
 	/** Without an open Todo file there is nothing to add to, so the main window takes over. */
 	readonly openMainWindow: () => void;
 }) =>
@@ -92,11 +96,31 @@ export const quickAddPanel = (options: {
 			);
 			window.show();
 		};
+		const openSafely = () =>
+			open().catch((error) => console.error("Quick add panel failed to open", error));
 		const toggle = () => {
 			if (options.quitting()) return;
 			if (window.isVisible()) return hide();
-			void open().catch((error) => console.error("Quick add panel failed to open", error));
+			void openSafely();
 		};
+		const { trusted } = options;
+		const getWindow = () => window;
+		yield* Effect.acquireRelease(
+			Effect.sync(() => [
+				registerReport(ipcMain, getWindow, trusted, draftStatusReport, (next) =>
+					options.guard.report(next)
+				),
+				registerReport(ipcMain, getWindow, trusted, quickAddDismissal, hide),
+				registerDesktopOperation(ipcMain, getWindow, trusted, "quickAddLine", async (request) => {
+					const outcome = await options.addLine(request);
+					if (outcome.status === "applied") hide();
+					// The user may have clicked away before the save failed, so show the kept text again.
+					else if (!window.isVisible()) await openSafely();
+					return outcome;
+				}),
+			]),
+			(releases) => Effect.sync(() => releases.forEach((release) => release()))
+		);
 		yield* Effect.promise(() => window.loadURL(options.url));
 		app.dock?.setMenu(Menu.buildFromTemplate([{ label: "Quick Add…", click: toggle }]));
 		if (!options.hidden)
@@ -107,5 +131,5 @@ export const quickAddPanel = (options: {
 				}),
 				() => Effect.sync(() => globalShortcut.unregister(shortcut))
 			);
-		return { window, open, hide } satisfies QuickAddPanel;
+		return { open: openSafely } satisfies QuickAddPanel;
 	});

@@ -19,7 +19,6 @@ import {
 import { WorkspaceSession } from "@tuxedo/backend";
 import {
 	draftStatusReport,
-	quickAddDismissal,
 	systemResumedEvent,
 	todoFileChangeEvent,
 	type DesktopOperation,
@@ -124,9 +123,8 @@ const owned = (acquire: () => void, release: () => void) =>
 	Effect.acquireRelease(Effect.sync(acquire), () => Effect.sync(release));
 const startup = Effect.gen(function* () {
 	yield* Effect.promise(() => app.whenReady());
-	const windowsClosed = () => {
-		if (process.platform !== "darwin" && !quitting) app.quit();
-	};
+	// Electron would quit by default. The List window's own close decides, as the panel stays hidden.
+	const windowsClosed = () => {};
 	yield* owned(
 		() => app.on("window-all-closed", windowsClosed),
 		() => app.removeListener("window-all-closed", windowsClosed)
@@ -242,7 +240,6 @@ const startup = Effect.gen(function* () {
 							)
 						)
 						.catch((error) => console.error("Window release failed", error));
-				// The hidden Quick add panel would otherwise keep the app running without a window.
 				if (process.platform !== "darwin" && !quitting) app.quit();
 			};
 			yield* owned(
@@ -258,27 +255,21 @@ const startup = Effect.gen(function* () {
 		}).pipe(Scope.provide(windowScope));
 	});
 	const getWindow = () => mainWindow;
-	const getPanel = () => quickAdd?.window ?? null;
 	const register = <K extends DesktopOperation>(
 		operation: K,
-		handler: (request: DesktopRequest<K>) => Promise<DesktopResponse<K>>,
-		sender = getWindow
+		handler: (request: DesktopRequest<K>) => Promise<DesktopResponse<K>>
 	) =>
 		Effect.acquireRelease(
-			Effect.sync(() => registerDesktopOperation(ipcMain, sender, trusted, operation, handler)),
+			Effect.sync(() => registerDesktopOperation(ipcMain, getWindow, trusted, operation, handler)),
 			(release) => Effect.sync(release)
 		);
 	yield* Effect.acquireRelease(
-		Effect.sync(() => [
+		Effect.sync(() =>
 			registerReport(ipcMain, getWindow, trusted, draftStatusReport, (next) =>
 				draftGuard.report(next)
-			),
-			registerReport(ipcMain, getPanel, trusted, draftStatusReport, (next) =>
-				quickAddGuard.report(next)
-			),
-			registerReport(ipcMain, getPanel, trusted, quickAddDismissal, () => quickAdd?.hide()),
-		]),
-		(releases) => Effect.sync(() => releases.forEach((release) => release()))
+			)
+		),
+		(release) => Effect.sync(release)
 	);
 	yield* register("readSession", backend.readSession);
 	yield* register("refreshSession", backend.refreshSession);
@@ -295,17 +286,6 @@ const startup = Effect.gen(function* () {
 	yield* register("reorderTodo", backend.reorderTodo);
 	yield* register("appendTodoLine", backend.appendTodoLine);
 	yield* register("editTodoLine", backend.editTodoLine);
-	yield* register(
-		"quickAddLine",
-		async (request) => {
-			const outcome = await backend.quickAddLine(request);
-			if (outcome.status === "applied") quickAdd?.hide();
-			// The user may have clicked away before the save failed, so show the kept text again.
-			else if (!quickAdd?.window.isVisible()) await quickAdd?.open();
-			return outcome;
-		},
-		getPanel
-	);
 	yield* register("switchWorkspace", backend.switchWorkspace);
 	yield* register("createWorkspace", backend.createWorkspace);
 	yield* register("deleteWorkspace", backend.deleteWorkspace);
@@ -370,6 +350,7 @@ const startup = Effect.gen(function* () {
 		guard: quickAddGuard,
 		quitting: () => quitting,
 		readSession: () => backend.readSession({}),
+		addLine: backend.quickAddLine,
 		openMainWindow: () => {
 			if (mainWindow === null) return activate();
 			if (testHidden) return;

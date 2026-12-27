@@ -8,6 +8,7 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 import { ReadSavedViews, ReadSession, RunOperation, SuggestFile } from "./commands";
 import { Desktop } from "./Desktop";
 import { draftGuard } from "./draftGuard";
+import { focusOn } from "./editor/Editor";
 import type { EditorAction } from "./editor/state";
 import {
 	canSubmit,
@@ -69,7 +70,6 @@ import { Shell } from "./shell/Shell";
 import { initialWorkspace, WorkspaceAction, workspaceModal } from "./shell/workspace";
 import {
 	AppDef,
-	focusOn,
 	guarded,
 	guardedWorkspaceAction,
 	proceed,

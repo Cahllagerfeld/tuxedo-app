@@ -4,41 +4,13 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 
 import type { ConfirmedSession, DesktopRequest } from "@tuxedo/contracts";
-import type { TodoItem } from "@tuxedo/contracts/todo";
 
 import { DesktopError } from "../Desktop";
+import { confirmed, item, workspaceId } from "../testing/session";
 import { QuickAddHost } from "./QuickAddHost";
 import { QuickAddPanel } from "./QuickAddPanel";
 
-const workspaceId = "0b9c8d7e-6f5a-4b3c-9d2e-1f0a9b8c7d6e";
-const path = "/tmp/work.txt";
-const session: ConfirmedSession = {
-	scope: "6f1c2c1e-3a4b-4c5d-8e6f-7a8b9c0d1e2f",
-	revision: 3,
-	session: {
-		status: "ready",
-		catalogue: {
-			version: 1,
-			active_workspace_id: workspaceId,
-			workspaces: [
-				{
-					id: workspaceId,
-					name: "Work",
-					color: "blue",
-					todo_path: path,
-					created_at: "2026-12-01T09:00:00Z",
-				},
-			],
-		},
-		todo_file: {
-			path,
-			items: [{ line_number: 1, raw: "Plan +Launch", projects: ["Launch"], contexts: [] }].map(
-				(item) => item as unknown as TodoItem
-			),
-			skipped: [],
-		},
-	},
-};
+const session = confirmed(3, [{ ...item(1, "Plan +Launch", false), projects: ["Launch"] }]);
 
 layer(TestHost.layer(), { buildPerTest: true })("Quick add panel", (it) => {
 	it.effect("keeps text through refusals, lost replies and clicking away, never resending", () =>

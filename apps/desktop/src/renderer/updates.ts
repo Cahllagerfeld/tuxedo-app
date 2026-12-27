@@ -1,9 +1,8 @@
 import { Schema } from "effect";
-import { Component } from "effect/ui";
-import { Html, HtmlCommand } from "effect/ui/html";
+import { Html } from "effect/ui/html";
 
 import { issue } from "./commands";
-import { inlineRef, quickAddRef } from "./editor/Editor";
+import { focusOn, placeCaret } from "./editor/Editor";
 import { draftStatus, editing, focusAfterSettle, type Focus } from "./editor/transitions";
 import { AppMessage, AppModel, GuardedIntent, leftLifecycleUi, settledUi } from "./model";
 import {
@@ -32,13 +31,6 @@ type Transition = (model: AppModel) => {
 	readonly focus?: Focus;
 	readonly caret?: number;
 };
-
-const refOf = (focus: Focus) => (focus === "quickAdd" ? quickAddRef : inlineRef);
-
-export const focusOn = (focus: Focus) => HtmlCommand.focus(refOf(focus), () => Component.noop);
-
-const placeCaret = (focus: Focus, start: number) =>
-	HtmlCommand.select(refOf(focus), () => Component.noop, { start });
 
 export const session = (
 	transition: Transition,

@@ -1,35 +1,20 @@
 import { Effect, Schema, Stream } from "effect";
 import { Command, Component, Subscription, UiSchema } from "effect/ui";
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
+import { Html, HtmlSubscription } from "effect/ui/html";
 
-import {
-	quickAddLineRequestSchema,
-	type ConfirmedSession,
-	type DesktopResponse,
-} from "@tuxedo/contracts";
+import { quickAddLineRequestSchema, type DesktopResponse } from "@tuxedo/contracts";
 
 import { draftGuard } from "../draftGuard";
-import { QuickAdd, quickAddRef } from "../editor/Editor";
+import { focusOn, placeCaret, QuickAdd } from "../editor/Editor";
 import { Draft, EditorAction } from "../editor/state";
-import {
-	changedEditor,
-	completionOf,
-	draftStatus,
-	type EditorModel,
-	type EditorStep,
-} from "../editor/transitions";
+import { changedDraft, completionOf, draftStatus } from "../editor/transitions";
 import { localToday } from "../localDates";
-import { initialReader } from "../reader/state";
-import { activeWorkspaceId, initialSession, isReady } from "../session/state";
+import { activeWorkspace, activeWorkspaceId, Confirmed, isReady, opaque } from "../session/state";
 import { WorkspaceDot } from "../shell/ui";
 import { QuickAddHost } from "./QuickAddHost";
 
 const UNCERTAIN =
 	"Tuxedo could not confirm whether this was saved. Check the List before adding it again.";
-
-const opaque = <A>() =>
-	Schema.declare((value: unknown): value is A => typeof value === "object" && value !== null);
-const Confirmed = opaque<ConfirmedSession>();
 
 const Message = UiSchema.TaggedEnum({
 	Opened: { confirmed: Confirmed, today: Schema.String },
@@ -38,7 +23,6 @@ const Message = UiSchema.TaggedEnum({
 	Failed: {},
 	/** Hides the panel and keeps its text for the next time it opens. */
 	ClickedAway: {},
-	PressedEscape: {},
 });
 type Message = typeof Message.Type;
 
@@ -79,12 +63,6 @@ class Dismiss extends Command.Service<Dismiss>()("tuxedo/renderer/quickAdd/Dismi
 	);
 }
 
-const editorModel = (model: Model): EditorModel => ({
-	...initialSession,
-	...model,
-	reader: initialReader,
-});
-
 const Definition = Html.component({
 	name: "QuickAddPanel",
 	props: Schema.Struct({}),
@@ -116,20 +94,6 @@ const submit = Definition.update(($) => {
 	}).run(AddLine.make(parsed.data));
 });
 
-const edit = (action: EditorAction) =>
-	Definition.update(($) => {
-		const { state, focus, caret }: EditorStep<EditorModel> = changedEditor(
-			editorModel($.model),
-			action
-		);
-		return $.set({ ...$.model, draft: state.draft }).run(
-			...(focus === undefined ? [] : [HtmlCommand.focus(quickAddRef, () => Component.noop)]),
-			...(caret === undefined
-				? []
-				: [HtmlCommand.select(quickAddRef, () => Component.noop, { start: caret })])
-		);
-	});
-
 const opened = Stream.unwrap(
 	Effect.gen(function* () {
 		return (yield* QuickAddHost).opened;
@@ -140,23 +104,39 @@ export const QuickAddPanel = Definition.make({
 	init: () => ({ shown: null, today: localToday(), draft: null }),
 	update: {
 		Opened: ($, { confirmed, today }) =>
-			$.set({ ...$.model, shown: confirmed, today }).run(
-				HtmlCommand.focus(quickAddRef, () => Component.noop)
-			),
-		ChangedEditor: ($, { action }) =>
-			$.combine(
-				action._tag === "Submitted" ? submit : action._tag === "Discarded" ? close : edit(action)
-			),
+			$.set({ ...$.model, shown: confirmed, today }).run(focusOn("quickAdd")),
+		ChangedEditor: ($, { action }) => {
+			switch (action._tag) {
+				case "Submitted":
+					return $.combine(submit);
+				case "Discarded":
+					return $.combine(close);
+				case "ChangedText":
+				case "MovedCaret":
+				case "Scrolled":
+				case "HighlightedSuggestion":
+				case "AcceptedSuggestion":
+				case "DismissedSuggestions":
+				case "InvalidInput": {
+					const { state, focus, caret } = changedDraft($.model, action);
+					return $.set(state).run(
+						...(focus === undefined ? [] : [focusOn(focus)]),
+						...(focus === undefined || caret === undefined ? [] : [placeCaret(focus, caret)])
+					);
+				}
+				default:
+					// The remaining actions belong to the List.
+					return $.model;
+			}
+		},
 		Answered: ($, { reply }) =>
 			reply.status === "applied" ? { ...$.model, draft: null } : failed($.model, reply.message),
 		Failed: ($) => failed($.model, UNCERTAIN),
 		ClickedAway: ($) => $.run(Dismiss.make({})),
-		PressedEscape: close,
 	},
 	view: (h, model) => {
 		if (!isReady(model.shown)) return h.main();
-		const { catalogue } = model.shown.session;
-		const workspace = catalogue.workspaces.find(({ id }) => id === catalogue.active_workspace_id);
+		const workspace = activeWorkspace(model.shown);
 		const saving = draftStatus(model.draft) === "saving";
 		return h.main.class("fixed inset-0 p-5").children(
 			h.div
@@ -172,7 +152,7 @@ export const QuickAddPanel = Definition.make({
 						h,
 						{
 							draft: model.draft,
-							...completionOf(editorModel(model)),
+							...completionOf(model),
 							saving,
 							canSubmit: !saving,
 							send: (action) => Message.ChangedEditor({ action }),
@@ -192,7 +172,11 @@ export const QuickAddPanel = Definition.make({
 	subscriptions: ({ model }) => [
 		Subscription.make("quick-add-opened", opened),
 		HtmlSubscription.shortcuts([
-			{ key: "Escape", message: Message.PressedEscape(), whileTyping: true },
+			{
+				key: "Escape",
+				message: Message.ChangedEditor({ action: EditorAction.Discarded() }),
+				whileTyping: true,
+			},
 		]),
 		draftGuard(draftStatus(model.draft)),
 	],

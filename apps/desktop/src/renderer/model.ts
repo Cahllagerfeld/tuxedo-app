@@ -19,8 +19,10 @@ import {
 	updateReader,
 } from "./reader/state";
 import {
+	Confirmed,
 	FileChoice,
 	isStarting,
+	opaque,
 	type Answer,
 	type Operation,
 	type SavedViews,
@@ -34,10 +36,6 @@ import {
 	workspaceModal,
 } from "./shell/workspace";
 
-// Validated at the Desktop bridge.
-const opaque = <A>() =>
-	Schema.declare((value: unknown): value is A => typeof value === "object" && value !== null);
-const Confirmed = opaque<ConfirmedSession>();
 export const OperationSchema = opaque<Operation>();
 const AnswerSchema = opaque<Answer>();
 const Suggestion = opaque<NonNullable<DesktopResponse<"suggestTodoFile">>>();

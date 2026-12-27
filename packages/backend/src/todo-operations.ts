@@ -26,8 +26,22 @@ import { parseTodoFile, parseTodoLine } from "./todo-file";
 import { createTodoMutations } from "./todo-mutation";
 
 export function createTodoOperations(state: SessionState) {
-	const { context, conflict, commit, mutateTodo, mutateTodoFile, appendToTodoFile } =
-		createTodoMutations(state);
+	const { context, conflict, commit, mutateTodo, mutateTodoFile } = createTodoMutations(state);
+	const append = (
+		target: Omit<DesktopRequest<"appendTodoLine">, "raw">,
+		raw: string,
+		exact: boolean
+	) =>
+		Effect.gen(function* () {
+			const today = new Date((yield* Identity).now());
+			const line = yield* attempt(() => newTodoLine(raw, today));
+			return yield* mutateTodoFile(
+				target,
+				"Undo creation",
+				(contents) => appendTodoLine(contents, line),
+				exact
+			);
+		});
 	return {
 		undoTodo: (request: DesktopRequest<"undoTodo">) =>
 			Effect.gen(function* () {
@@ -132,25 +146,15 @@ export function createTodoOperations(state: SessionState) {
 			}),
 		appendTodoLine: (request: DesktopRequest<"appendTodoLine">) =>
 			Effect.gen(function* () {
-				const { raw, ...input } = yield* attempt(() => appendTodoLineRequestSchema.parse(request));
-				const today = new Date((yield* Identity).now());
-				const line = yield* attempt(() => newTodoLine(raw, today));
-				return yield* mutateTodoFile(input, "Undo creation", (contents) =>
-					appendTodoLine(contents, line)
-				);
+				const { raw, ...target } = yield* attempt(() => appendTodoLineRequestSchema.parse(request));
+				return yield* append(target, raw, true);
 			}),
 		// Typed outside the List, so it appends to the current file whatever else changed it.
 		quickAddLine: (request: DesktopRequest<"quickAddLine">) =>
 			Effect.gen(function* () {
 				const { raw, workspaceId } = yield* attempt(() => quickAddLineRequestSchema.parse(request));
-				const today = new Date((yield* Identity).now());
-				const line = yield* attempt(() => newTodoLine(raw, today));
 				const { scope, revision } = yield* state.read;
-				return yield* appendToTodoFile(
-					{ scope, revision, workspaceId },
-					"Undo creation",
-					(contents) => appendTodoLine(contents, line)
-				);
+				return yield* append({ scope, revision, workspaceId }, raw, false);
 			}),
 		editTodoLine: (request: DesktopRequest<"editTodoLine">) =>
 			Effect.gen(function* () {

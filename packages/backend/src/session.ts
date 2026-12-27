@@ -103,6 +103,15 @@ export function sessionLayer(
 			};
 			const diagnostic = (operation: string, cause: unknown) =>
 				console.error(`Workspace session ${operation} failed unexpectedly`, cause);
+			// Best effort: the change is already confirmed, so a failure here must not look like a failed write.
+			const announce = (event: TodoFileChange) =>
+				Effect.sync(() => {
+					if (!isShuttingDown()) onTodoFileChanged(event);
+				}).pipe(
+					Effect.catchCause((cause) =>
+						Effect.sync(() => diagnostic("change notification", Cause.pretty(cause)))
+					)
+				);
 			const serialize = <A, E>(
 				operation: string,
 				effect: Effect.Effect<A, E, FileSystem | Identity | WorkspaceCatalogue>
@@ -185,8 +194,8 @@ export function sessionLayer(
 										);
 										if (!matchesTarget() || contents === todoContents) return;
 										const accepted = state.accept(yield* workspace.load());
-										if (isShuttingDown() || observed?.scope !== targetScope) return;
-										onTodoFileChanged({
+										if (observed?.scope !== targetScope) return;
+										yield* announce({
 											scope: accepted.scope,
 											revision: accepted.revision,
 											workspaceId: ready.catalogue.active_workspace_id!,
@@ -395,17 +404,18 @@ export function sessionLayer(
 					operation("appendTodoLine", "Cannot create Todo item: ", todos.appendTodoLine(request)),
 				// The List did not issue this write, so it learns of the new revision like an external change.
 				quickAddLine: (request) =>
-					operation(
+					serialize(
 						"quickAddLine",
-						"Cannot create Todo item: ",
-						todos.quickAddLine(request).pipe(
-							Effect.tap((outcome) =>
-								Effect.sync(() => {
-									if (outcome.status === "rejected") return;
-									const { scope, revision, workspaceId, todo_file } = outcome.confirmed;
-									onTodoFileChanged({ scope, revision, workspaceId, todoPath: todo_file.path });
-								})
-							)
+						operationResult(
+							"quickAddLine",
+							"Cannot create Todo item: ",
+							todos.quickAddLine(request)
+						).pipe(
+							Effect.tap((outcome) => {
+								if (outcome.status === "rejected") return Effect.void;
+								const { scope, revision, workspaceId, todo_file } = outcome.confirmed;
+								return announce({ scope, revision, workspaceId, todoPath: todo_file.path });
+							})
 						)
 					),
 				editTodoLine: (request) =>
