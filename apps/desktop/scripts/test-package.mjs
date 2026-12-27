@@ -15,6 +15,7 @@ const visible = process.argv.includes("--visible");
 const environment = {
 	...process.env,
 	TUXEDO_USER_DATA: directory,
+	TUXEDO_DOCUMENTS: directory,
 	TUXEDO_TEST_HIDDEN: visible ? "0" : "1",
 	// A packaged app must ignore a development origin and load its bundled renderer.
 	TUXEDO_RENDERER_ORIGIN: "http://127.0.0.1:1",
@@ -36,7 +37,12 @@ try {
 		verbatimSymlinks: true,
 	});
 	const entries = listPackage(join(bundle, "Contents/Resources/app.asar"));
-	for (const entry of ["/build/index.html", "/dist-electron/main.js", "/dist-electron/preload.cjs"])
+	for (const entry of [
+		"/build/index.html",
+		"/build/quick-add.html",
+		"/dist-electron/main.js",
+		"/dist-electron/preload.cjs",
+	])
 		assert(entries.includes(entry), entry);
 	assert(
 		!entries.some((path) => path.startsWith("/node_modules/")),
@@ -54,7 +60,8 @@ try {
 	});
 	const page = await application.firstWindow();
 	page.setDefaultTimeout(10000);
-	await page.getByText("No workspace open", { exact: true }).waitFor();
+	const quickAdd = page.getByRole("textbox", { name: "Add a Todo item", exact: true });
+	await quickAdd.waitFor();
 	assert.equal(page.url(), "tuxedo://app/");
 	const appPath = await application.evaluate(({ app }) => app.isPackaged && app.getAppPath());
 	assert(appPath?.startsWith(bundle + sep), `Application must run from the copy, not ${appPath}`);
@@ -109,17 +116,7 @@ try {
 	);
 
 	const todoPath = join(directory, "todo.txt");
-	await application.evaluate(({ dialog }, path) => {
-		dialog.showSaveDialog = async () => ({ canceled: false, filePath: path });
-	}, todoPath);
-	await page.getByRole("button", { name: "New workspace", exact: true }).click();
-	const setup = page.getByRole("dialog");
-	await setup.getByRole("textbox", { name: "Name", exact: true }).fill("Packaged");
-	await setup.getByRole("button", { name: "Create a Todo file…", exact: true }).click();
-	await setup.getByText(todoPath, { exact: true }).waitFor();
-	await setup.getByRole("button", { name: "Create workspace", exact: true }).click();
-	await setup.waitFor({ state: "detached" });
-	const quickAdd = page.getByRole("textbox", { name: "Add a Todo item", exact: true });
+	await page.getByTitle(todoPath, { exact: true }).waitFor();
 	await quickAdd.fill("Packaged item");
 	await page
 		.getByRole("button", { name: "Add", exact: true })
@@ -134,7 +131,7 @@ try {
 	await page.getByRole("button", { name: "Undo creation", exact: true }).click();
 	await item.waitFor({ state: "detached" });
 	assert.equal(await readFile(todoPath, "utf8"), "");
-	console.log("Packaged Workspace creation, Quick add, reload and Undo passed.");
+	console.log("Packaged first Todo item, reload and Undo passed.");
 } finally {
 	try {
 		await stop();

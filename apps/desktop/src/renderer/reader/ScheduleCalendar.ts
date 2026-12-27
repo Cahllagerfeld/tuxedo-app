@@ -18,6 +18,13 @@ const validDay = (date: string | null) =>
 const LAST_DAY = day("9999-12-31");
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
 export const weekdayOf = (date: string) => weekday.format(new Date(`${date}T00:00:00Z`));
+const longDay = new Intl.DateTimeFormat("en-GB", {
+	weekday: "short",
+	day: "numeric",
+	month: "long",
+	timeZone: "UTC",
+});
+export const longDayOf = (date: string) => longDay.format(new Date(`${date}T00:00:00Z`));
 
 type Props = {
 	readonly value: string | null;

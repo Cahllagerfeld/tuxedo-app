@@ -10,6 +10,7 @@ import {
 	appendTodoLineRequestSchema,
 	bulkDeleteTodosRequestSchema,
 	bulkSetTodoCompletionRequestSchema,
+	quickAddLineRequestSchema,
 	reorderTodoRequestSchema,
 	setTodoCompletionRequestSchema,
 	todoLineEditRequestSchema,
@@ -21,6 +22,8 @@ import {
 	confirmedSessionSchema,
 	createWorkspaceRequestSchema,
 	deleteWorkspaceRequestSchema,
+	editWorkspaceRequestSchema,
+	locateTodoFileRequestSchema,
 	sessionOutcomeSchema,
 	sessionTarget,
 	setWorkspaceShowDeferredRequestSchema,
@@ -28,6 +31,7 @@ import {
 	switchWorkspaceRequestSchema,
 	TodoPath,
 	UUID,
+	type ConfirmedSession,
 } from "./workspace";
 
 export {
@@ -37,7 +41,9 @@ export {
 	setWorkspaceShowDeferredRequestSchema,
 	setWorkspaceSortOrderRequestSchema,
 	switchWorkspaceRequestSchema,
-	WorkspaceCreationRequest,
+	EditWorkspaceRequest,
+	editWorkspaceRequestSchema,
+	locateTodoFileRequestSchema,
 } from "./workspace";
 export type { Catalogue, ConfirmedSession, TodoSortOrder, UndoLabel } from "./workspace";
 export {
@@ -45,6 +51,7 @@ export {
 	bulkDeleteTodosRequestSchema,
 	bulkSetTodoCompletionRequestSchema,
 	editTodoLineRequestSchema,
+	quickAddLineRequestSchema,
 	reorderTodoRequestSchema,
 	scheduleTodoLineRequestSchema,
 	setTodoCompletionRequestSchema,
@@ -55,7 +62,9 @@ export {
 export type { ConfirmedTodo } from "./todo-operations";
 export {
 	deleteViewRequestSchema,
+	SavedViewDue,
 	SavedViewFilters,
+	SavedViewStatus,
 	saveViewRequestSchema,
 	savedViewsFileSchema,
 } from "./saved-views";
@@ -63,6 +72,8 @@ export type { SavedView, SavedViewFilterValues } from "./saved-views";
 export { todoDateSchema, todoRepeatRuleSchema } from "./todo";
 export type { TodoFile } from "./todo";
 export const emptyRequestSchema = effectValidator(Schema.Record(Schema.String, Schema.Never));
+/** Authorizes creating exactly this Todo file. */
+const NewTodoFile = Schema.Struct({ todoPath: TodoPath, creationToken: UUID });
 export const desktopContract = {
 	readSession: {
 		channel: "tuxedo:read-session",
@@ -139,6 +150,11 @@ export const desktopContract = {
 		request: appendTodoLineRequestSchema,
 		response: todoOutcomeSchema,
 	},
+	quickAddLine: {
+		channel: "tuxedo:quick-add-line",
+		request: quickAddLineRequestSchema,
+		response: todoOutcomeSchema,
+	},
 	editTodoLine: {
 		channel: "tuxedo:edit-todo-line",
 		request: todoLineEditRequestSchema,
@@ -157,9 +173,25 @@ export const desktopContract = {
 	selectNewTodoFile: {
 		channel: "tuxedo:select-new-todo-file",
 		request: emptyRequestSchema,
+		response: effectValidator(Schema.NullOr(NewTodoFile)),
+	},
+	// Where the first Todo item is saved unless the user chooses another location.
+	suggestTodoFile: {
+		channel: "tuxedo:suggest-todo-file",
+		request: emptyRequestSchema,
 		response: effectValidator(
-			Schema.NullOr(Schema.Struct({ todoPath: TodoPath, creationToken: UUID }))
+			Schema.NullOr(Schema.Struct({ ...NewTodoFile.fields, existing: Schema.NullOr(TodoPath) }))
 		),
+	},
+	editWorkspace: {
+		channel: "tuxedo:edit-workspace",
+		request: editWorkspaceRequestSchema,
+		response: sessionOutcomeSchema,
+	},
+	locateTodoFile: {
+		channel: "tuxedo:locate-todo-file",
+		request: locateTodoFileRequestSchema,
+		response: sessionOutcomeSchema,
 	},
 	createWorkspace: {
 		channel: "tuxedo:create-workspace",
@@ -205,6 +237,19 @@ export type DraftStatus = ReturnType<typeof draftStatusReport.payload.parse>;
 export type DraftStatusReporting = {
 	reportDraftStatus: (status: DraftStatus) => void;
 };
+/** Main opened the Quick add panel for the Active workspace of this ready session. */
+export const quickAddOpenedEvent = {
+	channel: "tuxedo:quick-add-opened",
+	payload: confirmedSessionSchema,
+} as const;
+export const quickAddDismissal = {
+	channel: "tuxedo:quick-add-dismissed",
+	payload: effectValidator(Schema.Null),
+} as const;
+export type QuickAddPanelBridge = {
+	onQuickAddOpened: (listener: (confirmed: ConfirmedSession) => void) => () => void;
+	dismissQuickAdd: () => void;
+};
 export function createDesktopClient(
 	invoke: (channel: string, request: unknown) => Promise<unknown>
 ): DesktopAPI {
@@ -233,15 +278,23 @@ export function createDesktopClient(
 		bulkDeleteTodos: (request) => call("bulkDeleteTodos", request),
 		deleteTodo: (request) => call("deleteTodo", request),
 		appendTodoLine: (request) => call("appendTodoLine", request),
+		quickAddLine: (request) => call("quickAddLine", request),
 		editTodoLine: (request) => call("editTodoLine", request),
 		switchWorkspace: (request) => call("switchWorkspace", request),
 		selectTodoFile: (request) => call("selectTodoFile", request),
 		selectNewTodoFile: (request) => call("selectNewTodoFile", request),
+		suggestTodoFile: (request) => call("suggestTodoFile", request),
+		editWorkspace: (request) => call("editWorkspace", request),
+		locateTodoFile: (request) => call("locateTodoFile", request),
 		createWorkspace: (request) => call("createWorkspace", request),
 	};
 }
 declare global {
 	interface Window {
-		desktop: DesktopAPI & TodoFileObservation & SystemResumeObservation & DraftStatusReporting;
+		desktop: DesktopAPI &
+			TodoFileObservation &
+			SystemResumeObservation &
+			DraftStatusReporting &
+			QuickAddPanelBridge;
 	}
 }

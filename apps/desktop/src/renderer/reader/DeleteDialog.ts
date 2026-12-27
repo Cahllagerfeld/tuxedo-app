@@ -14,6 +14,7 @@ import {
 	outlineButton,
 } from "../shell/ui";
 import type { ReaderProjection } from "./projection";
+import { ReturnDialogFocus } from "./rowNavigation";
 import { ReaderAction, sameTarget, targetOf, type ReaderOptions } from "./state";
 
 const LISTED = 5;
@@ -43,6 +44,7 @@ export const DeleteDialog = <M>(
 						? EditorAction.DeletedSelection()
 						: EditorAction.Deleted({ target: deleting })
 				);
+	const returnFocus = ReturnDialogFocus({ target: deleting === "selection" ? null : deleting });
 	return AlertDialog(h, {
 		key: "delete-todo",
 		props: { open: deleting !== null },
@@ -53,7 +55,7 @@ export const DeleteDialog = <M>(
 				dialog.portal(h.div)?.children(
 					dialog.backdrop(h.div.class(dialogBackdrop, "z-50")),
 					dialog.viewport(h.div.class(dialogViewport, "z-50")).children(
-						dialog.popup(h.div.class(dialogPopup)).children(
+						dialog.popup(h.div.class(dialogPopup).onMount(returnFocus)).children(
 							h.div
 								.class("grid gap-1.5")
 								.children(

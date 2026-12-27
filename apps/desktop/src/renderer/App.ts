@@ -5,9 +5,10 @@ import { HtmlCommand, type HtmlKeyboard, HtmlSubscription } from "effect/ui/html
 import type { ConfirmedSession } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 
-import { ReadSavedViews, ReadSession, RunOperation } from "./commands";
+import { ReadSavedViews, ReadSession, RunOperation, SuggestFile } from "./commands";
 import { Desktop } from "./Desktop";
 import { draftGuard } from "./draftGuard";
+import { focusOn } from "./editor/Editor";
 import type { EditorAction } from "./editor/state";
 import {
 	canSubmit,
@@ -20,10 +21,18 @@ import {
 	completionOf,
 } from "./editor/transitions";
 import { localDates } from "./localDates";
-import { answeredUi, AppMessage, GuardedIntent, inlineNotice, itemsOf, showsList } from "./model";
+import {
+	answeredUi,
+	AppMessage,
+	GuardedIntent,
+	inlineNotice,
+	itemsOf,
+	showsList,
+	showsStart,
+} from "./model";
 import { changeReader } from "./reader/projection";
 import { searchRef } from "./reader/Reader";
-import { initialReader, ReaderAction } from "./reader/state";
+import { initialReader, ReaderAction, ReaderStatus } from "./reader/state";
 import {
 	activeWorkspaceId,
 	activity,
@@ -32,6 +41,8 @@ import {
 	canWrite,
 	dismissedNotice,
 	failed,
+	FileChoice,
+	fileSuggested,
 	identityOf,
 	initialSession,
 	isPending,
@@ -40,9 +51,9 @@ import {
 	readSucceeded,
 	refreshed,
 	requestedCompletion,
-	requestedCreate,
 	requestedDelete,
 	requestedDeleteView,
+	requestedEdit,
 	requestedFile,
 	requestedSaveView,
 	requestedShowDeferred,
@@ -59,7 +70,6 @@ import { Shell } from "./shell/Shell";
 import { initialWorkspace, WorkspaceAction, workspaceModal } from "./shell/workspace";
 import {
 	AppDef,
-	focusOn,
 	guarded,
 	guardedWorkspaceAction,
 	proceed,
@@ -126,18 +136,20 @@ export const AppNoDeps = AppDef.make({
 			$.combine(write((state) => requestedSortOrder(state, identity, sortOrder))),
 		RequestedShowDeferred: ($, { identity, showDeferred }) =>
 			$.combine(write((state) => requestedShowDeferred(state, identity, showDeferred))),
-		ClickedHome: guarded(GuardedIntent.Home()),
 		RequestedSwitch: ($, { workspaceId }) =>
 			$.combine(
 				activeWorkspaceId($.model.shown) === workspaceId
 					? switchTo(workspaceId)
 					: guarded(GuardedIntent.Switch({ workspaceId }))
 			),
-		RequestedCreate: ($, { request }) =>
-			$.combine(session((state) => requestedCreate(state, request))),
+		RequestedOpen: ($, { path }) => $.combine(guarded(GuardedIntent.Open({ path }))),
+		RequestedCreate: guarded(GuardedIntent.Create()),
+		RequestedEdit: ($, { request }) => $.combine(session((state) => requestedEdit(state, request))),
 		RequestedDelete: ($, { workspaceId }) =>
 			$.combine(session((state) => requestedDelete(state, workspaceId))),
-		RequestedFile: ($, { kind }) => $.combine(session((state) => requestedFile(state, kind))),
+		RequestedFile: ($, { choice }) => $.combine(session((state) => requestedFile(state, choice))),
+		SucceededSuggestFile: ($, { reply }) =>
+			$.combine(session((state) => fileSuggested(state, reply))),
 		RequestedSaveView: ($, { workspaceId, name, filters }) =>
 			$.combine(session((state) => requestedSaveView(state, workspaceId, name, filters))),
 		RequestedDeleteView: ($, { workspaceId, viewId }) =>
@@ -150,7 +162,9 @@ export const AppNoDeps = AppDef.make({
 					(previous, next) => {
 						if (!isPending(previous, answer)) return next;
 						const ui = answeredUi(next, answer);
-						return answer.kind === "appendTodoLine" || answer.kind === "editTodoLine"
+						return answer.kind === "appendTodoLine" ||
+							answer.kind === "editTodoLine" ||
+							answer.kind === "createWorkspace"
 							? settleDraft(ui, answer.id, answer.reply)
 							: ui;
 					}
@@ -210,7 +224,7 @@ export const AppNoDeps = AppDef.make({
 			activity: activity(model),
 			notice: model.notice,
 			today: model.today,
-			home: model.home,
+			location: model.location,
 			sidebarOpen: model.sidebarOpen,
 			sidebarSheetOpen: model.sidebarSheetOpen,
 			workspace: model.workspace,
@@ -224,6 +238,7 @@ export const AppNoDeps = AppDef.make({
 						},
 			reader: {
 				state: model.reader,
+				external: model.external,
 				today: model.today,
 				canWrite: writable,
 				canWriteViews: viewsWritable(model, workspaceId),
@@ -257,11 +272,14 @@ export const AppNoDeps = AppDef.make({
 				toggleSidebarSheet: AppMessage.ToggledSidebarSheet(),
 				dismissSidebarSheet: AppMessage.DismissedSidebarSheet(),
 				workspace: workspaceAction,
-				home: AppMessage.ClickedHome(),
 				switchWorkspace: (workspaceId) => AppMessage.RequestedSwitch({ workspaceId }),
 				deleteWorkspace: (workspaceId) => AppMessage.RequestedDelete({ workspaceId }),
-				createWorkspace: (request) => AppMessage.RequestedCreate({ request }),
-				chooseFile: (kind) => AppMessage.RequestedFile({ kind }),
+				editWorkspace: (request) => AppMessage.RequestedEdit({ request }),
+				openFile: (path) => AppMessage.RequestedOpen({ path }),
+				createFile: AppMessage.RequestedCreate(),
+				chooseLocation: AppMessage.RequestedFile({ choice: FileChoice.SaveTo() }),
+				locateFile: (workspaceId) =>
+					AppMessage.RequestedFile({ choice: FileChoice.Locate({ workspaceId }) }),
 			},
 		});
 	},
@@ -287,6 +305,11 @@ export const AppNoDeps = AppDef.make({
 						...(identity === null ? [] : shortcut("z", AppMessage.RequestedUndo({ identity }))),
 						...shortcut("f", AppMessage.PressedSearchShortcut(), { whileTyping: true }),
 						...shortcut("n", AppMessage.PressedQuickAdd(), { whileTyping: true }),
+						...ReaderStatus.literals.flatMap((status, index) =>
+							shortcut(`${index + 1}`, readerAction(ReaderAction.ChoseStatus({ status })), {
+								whileTyping: true,
+							})
+						),
 						...shortcut("p", workspaceAction(WorkspaceAction.OpenedMenu({ place: "header" }))),
 						...(viewsWritable(model, activeWorkspaceId(model.shown))
 							? shortcut("s", readerAction(ReaderAction.OpenedViewForm()), { shift: true })
@@ -301,7 +324,13 @@ export const AppNoDeps = AppDef.make({
 			model.reader.viewForm === null &&
 			model.guard === null &&
 			!model.sidebarSheetOpen
-				? shortcut("n", workspaceAction(WorkspaceAction.StartedCreation()), { shift: true })
+				? [
+						...shortcut("n", AppMessage.RequestedCreate(), { shift: true, whileTyping: true }),
+						...shortcut("o", AppMessage.RequestedOpen({ path: null }), { whileTyping: true }),
+					]
+				: []),
+			...(showsStart(model)
+				? shortcut("n", AppMessage.PressedQuickAdd(), { whileTyping: true })
 				: []),
 		];
 		return [
@@ -322,5 +351,6 @@ export const AppNoDeps = AppDef.make({
 export const App = AppNoDeps.pipe(
 	Component.provide(ReadSession.layer),
 	Component.provide(RunOperation.layer),
-	Component.provide(ReadSavedViews.layer)
+	Component.provide(ReadSavedViews.layer),
+	Component.provide(SuggestFile.layer)
 );

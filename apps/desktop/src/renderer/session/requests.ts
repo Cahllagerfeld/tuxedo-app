@@ -1,6 +1,7 @@
 import type { DesktopRequest, TodoSortOrder } from "@tuxedo/contracts";
 
 import {
+	activeWorkspace,
 	activeWorkspaceId,
 	canManage,
 	canWrite,
@@ -8,6 +9,7 @@ import {
 	sameIdentity,
 	stay,
 	submit,
+	type FileChoice,
 	type Identity,
 	type ReadySession,
 	type SessionState,
@@ -54,12 +56,6 @@ export function requestedUndo(state: SessionState, identity: Identity | null): S
 	return submit(state, { kind: "undoTodo", request: current.identity });
 }
 
-function activeWorkspace(shown: ReadySession) {
-	return shown.session.catalogue.workspaces.find(
-		(workspace) => workspace.id === shown.session.catalogue.active_workspace_id
-	);
-}
-
 export function requestedSortOrder(
 	state: SessionState,
 	identity: Identity | null,
@@ -89,7 +85,7 @@ export function requestedShowDeferred(
 }
 
 export function requestedSwitch(state: SessionState, workspaceId: string): SessionStep {
-	if (activeWorkspaceId(state.shown) === workspaceId) return stay({ ...state, home: false });
+	if (activeWorkspaceId(state.shown) === workspaceId) return stay(state);
 	return canManage(state)
 		? submit(state, { kind: "switchWorkspace", request: { workspaceId } })
 		: stay(state);
@@ -108,8 +104,17 @@ export function requestedDelete(state: SessionState, workspaceId: string): Sessi
 		: stay(state);
 }
 
-export function requestedFile(state: SessionState, kind: "open" | "save"): SessionStep {
-	return canManage(state)
-		? submit(state, { kind: kind === "open" ? "selectTodoFile" : "selectNewTodoFile", request: {} })
-		: stay(state);
+export function requestedEdit(
+	state: SessionState,
+	request: DesktopRequest<"editWorkspace">
+): SessionStep {
+	return canManage(state) ? submit(state, { kind: "editWorkspace", request }) : stay(state);
+}
+
+export function requestedFile(state: SessionState, choice: FileChoice): SessionStep {
+	if (!canManage(state)) return stay(state);
+	const create = choice._tag === "New" || choice._tag === "SaveTo";
+	return create
+		? submit(state, { kind: "selectNewTodoFile", request: {}, choice })
+		: submit(state, { kind: "selectTodoFile", request: {}, choice });
 }

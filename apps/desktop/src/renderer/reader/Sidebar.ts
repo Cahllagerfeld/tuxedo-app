@@ -1,7 +1,18 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Input } from "effect/ui/kit";
-import { Check, ChevronDown, Circle, CircleCheck, List, Plus, Search, Trash2, X } from "lucide";
+import {
+	Check,
+	ChevronDown,
+	Circle,
+	CircleCheck,
+	List,
+	Plus,
+	Search,
+	Sun,
+	Trash2,
+	X,
+} from "lucide";
 
 import type { SavedView } from "@tuxedo/contracts";
 
@@ -15,8 +26,11 @@ import {
 	DueFilter,
 	type FacetKind,
 	type FilterSection,
+	filtersDue,
 	type ReaderOptions,
+	ReaderStatus,
 	sameFilters,
+	statusLabels,
 } from "./state";
 import {
 	iconButton,
@@ -28,11 +42,12 @@ import {
 	smallButton,
 } from "./styles";
 
-const statuses = [
-	{ status: "all", label: "All", icon: List, count: "total" },
-	{ status: "open", label: "Open", icon: Circle, count: "open" },
-	{ status: "completed", label: "Completed", icon: CircleCheck, count: "completed" },
-] as const;
+const statusDetails = {
+	today: { icon: Sun, count: "today" },
+	all: { icon: List, count: "total" },
+	open: { icon: Circle, count: "open" },
+	completed: { icon: CircleCheck, count: "completed" },
+} as const satisfies Record<ReaderStatus, unknown>;
 
 const FACET_PREVIEW = 5;
 
@@ -77,19 +92,20 @@ const Overview = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOpti
 		.children(
 			h.h2.class(sidebarHeading).children("Overview"),
 			h.ul.class("space-y-0.5").children(
-				statuses.map((view) =>
-					h.li.key(view.status).children(
+				ReaderStatus.literals.map((status, index) =>
+					h.li.key(status).children(
 						h.button
 							.class(sidebarItem)
 							.attrs({
 								type: "button",
-								"aria-pressed": `${reader.filters.status === view.status}`,
+								"aria-pressed": `${reader.filters.status === status}`,
+								"aria-keyshortcuts": `Meta+${index + 1} Control+${index + 1}`,
 							})
-							.on("click", options.change(ReaderAction.ChoseStatus({ status: view.status })))
+							.on("click", options.change(ReaderAction.ChoseStatus({ status })))
 							.children(
-								h.span.class("text-muted-foreground").children(Icon(h, view.icon)),
-								h.span.children(view.label),
-								Count(h, reader.counts[view.count])
+								h.span.class("text-muted-foreground").children(Icon(h, statusDetails[status].icon)),
+								h.span.children(statusLabels[status]),
+								Count(h, reader.counts[statusDetails[status].count])
 							)
 					)
 				)
@@ -167,10 +183,11 @@ const FilterSearch = <M>(h: Html.H<M>, options: ReaderOptions<M>) => {
 
 const DueSection = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) => {
 	const search = options.state.facetSearch;
-	const completed = reader.filters.status === "completed";
+	const { status } = reader.filters;
+	const available = filtersDue(status);
 	const shown = DueFilter.literals.filter(
 		(category) =>
-			(category !== "invalid" || (reader.invalidDueCount > 0 && !completed)) &&
+			(category !== "invalid" || (reader.invalidDueCount > 0 && available)) &&
 			matches(dueLabels[category], search)
 	);
 	return Section(
@@ -185,7 +202,7 @@ const DueSection = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOp
 						h.button
 							.class(sidebarItem)
 							.attrs({ type: "button", "aria-pressed": `${reader.filters.due === category}` })
-							.disabled(completed)
+							.disabled(!available)
 							.on("click", options.change(ReaderAction.ToggledDue({ due: category })))
 							.children(
 								dueLabels[category],
@@ -195,7 +212,11 @@ const DueSection = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOp
 				)
 			),
 			shown.length === 0 && Note(h, "No due dates found."),
-			completed && Note(h, "Due dates apply to Open items."),
+			!available &&
+				Note(
+					h,
+					status === "today" ? "Today already filters by date." : "Due dates apply to Open items."
+				),
 		],
 		search !== ""
 	);

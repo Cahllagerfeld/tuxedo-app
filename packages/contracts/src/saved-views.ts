@@ -5,19 +5,23 @@ import { TodoPriority, TodoTag } from "./todo";
 import { Rejected, UUID } from "./workspace";
 
 const SavedViewName = Schema.NonEmptyString.check(Schema.isTrimmed());
+export const SavedViewStatus = Schema.Literals(["today", "all", "open", "completed"]);
+export const SavedViewDue = Schema.Literals(["overdue", "today", "upcoming", "none", "invalid"]);
 export const SavedViewFilters = Schema.Struct({
-	status: Schema.Literals(["all", "open", "completed"]),
+	status: SavedViewStatus,
 	search: Schema.String,
 	project: Schema.NullOr(TodoTag),
 	context: Schema.NullOr(TodoTag),
 	priority: Schema.NullOr(TodoPriority),
-	due: Schema.NullOr(Schema.Literals(["overdue", "today", "upcoming", "none", "invalid"])),
+	due: Schema.NullOr(SavedViewDue),
 }).check(
-	Schema.makeFilter((value) =>
-		value.status === "completed" && (value.due !== null || value.priority !== null)
-			? "Completed views cannot filter by Due date or Priority."
-			: undefined
-	)
+	Schema.makeFilter((value) => {
+		if (value.status === "completed" && (value.due !== null || value.priority !== null))
+			return "Completed views cannot filter by Due date or Priority.";
+		return value.status === "today" && value.due !== null
+			? "Today views cannot filter by Due date."
+			: undefined;
+	})
 );
 const SavedViewSchema = Schema.Struct({
 	id: UUID,

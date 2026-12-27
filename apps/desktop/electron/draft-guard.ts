@@ -1,4 +1,4 @@
-import { dialog, type BrowserWindow } from "electron";
+import { dialog, type BrowserWindow, type MessageBoxOptions } from "electron";
 
 import type { DraftStatus } from "@tuxedo/contracts";
 
@@ -36,27 +36,34 @@ export function createDraftGuard() {
 			discarded = false;
 			settle();
 		},
+		/** Forgets an earlier Discard, because the quit it allowed did not go ahead. */
+		retract() {
+			discarded = false;
+		},
 		get open() {
 			return status === "clean" || discarded;
 		},
 		get discarded() {
 			return discarded;
 		},
-		/** `blocked` means the renderer refused an unload, so a stale clean report still prompts. */
-		confirm(window: BrowserWindow, action: string, blocked = false): Promise<boolean> {
+		/** A null window asks in an app dialog. `blocked` means the renderer refused an unload, so a stale clean report still prompts. */
+		confirm(window: BrowserWindow | null, action: string, blocked = false): Promise<boolean> {
 			return (decision ??= (async () => {
 				const reportedClean = status === "clean";
 				await saved();
-				if (discarded || window.isDestroyed()) return true;
+				if (discarded || window?.isDestroyed()) return true;
 				if (status === "clean" && !(blocked && reportedClean)) return true;
-				const { response } = await dialog.showMessageBox(window, {
+				const options: MessageBoxOptions = {
 					type: "warning",
 					message: "Discard unsaved Todo text?",
 					detail: "Quick add or an inline edit has text that is not saved to the Todo file.",
 					buttons: [`Discard and ${action}`, "Keep Editing"],
 					defaultId: 1,
 					cancelId: 1,
-				});
+				};
+				const { response } = await (window === null
+					? dialog.showMessageBox(options)
+					: dialog.showMessageBox(window, options));
 				discarded = response === 0;
 				return discarded;
 			})()

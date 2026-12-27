@@ -1,11 +1,9 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { AlertDialog, Button, Dialog, Field, Form, Input } from "effect/ui/kit";
-import { FilePlus, FolderOpen } from "lucide";
 
-import { createWorkspaceRequestSchema, type Catalogue } from "@tuxedo/contracts";
+import { editWorkspaceRequestSchema, type Catalogue } from "@tuxedo/contracts";
 
-import { Icon } from "./icon";
 import type { WorkspaceMessages } from "./switcher";
 import {
 	Activity,
@@ -52,13 +50,8 @@ const issueAt = (
 		return (typeof segment === "object" ? segment.key : segment) === field;
 	})?.message ?? null;
 
-const requestOf = (form: WorkspaceForm) =>
-	createWorkspaceRequestSchema.safeParse({
-		name: form.name,
-		color: form.color,
-		todoPath: form.todoPath,
-		...(form.creationToken === undefined ? {} : { creationToken: form.creationToken }),
-	});
+const requestOf = ({ workspaceId, name, color }: WorkspaceForm) =>
+	editWorkspaceRequestSchema.safeParse({ workspaceId, name, color });
 
 const Footer = <M, C extends View.Children<M>>(h: Html.H<M>, activity: string | null, buttons: C) =>
 	h.div
@@ -70,7 +63,7 @@ const Footer = <M, C extends View.Children<M>>(h: Html.H<M>, activity: string | 
 
 type DialogParts<M> = Parameters<Parameters<typeof Dialog<M>>[1]["view"]>[0];
 
-const CreationForm = <M>(
+const EditForm = <M>(
 	h: Html.H<M>,
 	dialog: DialogParts<M>,
 	form: WorkspaceForm,
@@ -80,24 +73,23 @@ const CreationForm = <M>(
 	const result = requestOf(form);
 	const issues = form.submitted && !result.success ? result.error.issues : [];
 	const nameError = issueAt(issues, "name");
-	const pathError = issueAt(issues, "todoPath");
 	return Form(h, {
 		onEmit: () =>
 			disabled
 				? undefined
 				: result.success
-					? messages.createWorkspace(result.data)
+					? messages.editWorkspace(result.data)
 					: messages.workspace(WorkspaceAction.SubmittedInvalid()),
 		view: (parts) =>
 			parts.root(h.form.class("grid gap-5")).children(
 				h.div
 					.class("grid gap-1.5")
 					.children(
-						dialog.title(h.h2.class("text-base font-medium")).children("New workspace"),
+						dialog.title(h.h2.class("text-base font-medium")).children("Edit workspace"),
 						dialog
 							.description(h.p.class("text-muted-foreground"))
 							.children(
-								"Create an empty Todo file or open one you already use, then name the Workspace and pick a color."
+								"Only the name and color in Tuxedo change. The Todo file keeps its own name."
 							)
 					),
 				Field(h, {
@@ -119,47 +111,9 @@ const CreationForm = <M>(
 				}),
 				h.div
 					.class("grid gap-2")
-					.attrs({ role: "group", "aria-labelledby": "new-workspace-file" })
+					.attrs({ role: "group", "aria-labelledby": "workspace-color" })
 					.children(
-						h.span.id("new-workspace-file").class(label).children("Todo file"),
-						h.div.class("grid gap-2 sm:grid-cols-2").children(
-							h.button
-								.class(outlineButton)
-								.attrs({
-									type: "button",
-									"aria-invalid": pathError === null ? "false" : "true",
-									"aria-describedby": "new-workspace-path",
-								})
-								.disabled(disabled)
-								.on("click", messages.chooseFile("save"))
-								.children(Icon(h, FilePlus), "Create a Todo file…"),
-							h.button
-								.class(outlineButton)
-								.attrs({ type: "button", "aria-describedby": "new-workspace-path" })
-								.disabled(disabled)
-								.on("click", messages.chooseFile("open"))
-								.children(Icon(h, FolderOpen), "Open a Todo file…")
-						),
-						h.p
-							.id("new-workspace-path")
-							.class("text-muted-foreground")
-							.children(
-								form.todoPath === ""
-									? "Choose where to save a new file, or select an existing plain-text Todo file."
-									: [
-											form.creationToken === undefined ? "Existing file: " : "New file: ",
-											h.span
-												.class("font-mono text-xs break-all text-foreground")
-												.children(form.todoPath),
-										]
-							),
-						pathError !== null && h.p.class(fieldError).children(pathError)
-					),
-				h.div
-					.class("grid gap-2")
-					.attrs({ role: "group", "aria-labelledby": "new-workspace-color" })
-					.children(
-						h.span.id("new-workspace-color").class(label).children("Color"),
+						h.span.id("workspace-color").class(label).children("Color"),
 						h.div.class("flex flex-wrap gap-2").children(
 							colors.map((color) =>
 								h.button
@@ -187,20 +141,20 @@ const CreationForm = <M>(
 						.children("Cancel"),
 					Button(h, { props: { type: "submit", disabled } })
 						.class(primaryButton)
-						.children("Create workspace"),
+						.children("Save"),
 				])
 			),
 	});
 };
 
-export const CreationDialog = <M>(h: Html.H<M>, options: DialogOptions<M>) => {
+export const EditDialog = <M>(h: Html.H<M>, options: DialogOptions<M>) => {
 	const { form } = options.state;
 	return Dialog(h, {
-		key: "create-workspace",
+		key: "edit-workspace",
 		props: { open: form !== null, disablePointerDismissal: true },
 		onEmit: (event) =>
 			event._tag === "RequestedClose" && options.canNavigate
-				? options.messages.workspace(WorkspaceAction.ClosedCreation())
+				? options.messages.workspace(WorkspaceAction.ClosedEdit())
 				: undefined,
 		view: (dialog) =>
 			h.div
@@ -215,7 +169,7 @@ export const CreationDialog = <M>(h: Html.H<M>, options: DialogOptions<M>) => {
 								.children(
 									dialog
 										.popup(h.div.class(dialogPopup))
-										.children(form !== null && CreationForm(h, dialog, form, options))
+										.children(form !== null && EditForm(h, dialog, form, options))
 								)
 						)
 				),

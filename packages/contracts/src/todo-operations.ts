@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { effectValidator } from "./effect-validation";
-import { TodoDate, TodoFileSchema, TodoItemSchema } from "./todo";
+import { RawTodoLine, TodoDate, TodoFileSchema, TodoItemSchema } from "./todo";
 import { Rejected, Revision, sessionTarget, UndoLabel, UUID } from "./workspace";
 
 const TodoMutationRequest = Schema.Struct({
@@ -10,17 +10,12 @@ const TodoMutationRequest = Schema.Struct({
 	expectedRaw: Schema.String,
 });
 export const todoMutationRequestSchema = effectValidator(TodoMutationRequest);
-const RawTodoLine = Schema.String.check(
-	Schema.makeFilter((value) =>
-		/[\r\n]/u.test(value)
-			? "Enter one line without line breaks."
-			: /^\p{White_Space}*$/u.test(value)
-				? "Enter a Todo item."
-				: undefined
-	)
-);
 export const appendTodoLineRequestSchema = effectValidator(
 	Schema.Struct({ ...sessionTarget, raw: RawTodoLine })
+);
+// Sent from outside the List, so it names the Workspace it was typed for but no displayed revision.
+export const quickAddLineRequestSchema = effectValidator(
+	Schema.Struct({ workspaceId: UUID, raw: RawTodoLine })
 );
 const EditTodoLineRequest = Schema.Struct({ ...TodoMutationRequest.fields, raw: RawTodoLine });
 export const editTodoLineRequestSchema = effectValidator(EditTodoLineRequest);

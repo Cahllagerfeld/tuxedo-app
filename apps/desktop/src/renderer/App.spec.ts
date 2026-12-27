@@ -1,4 +1,4 @@
-import { expect, layer } from "@effect/vitest";
+import { describe, expect, it as test, layer } from "@effect/vitest";
 import { Deferred, Effect, Queue, Stream } from "effect";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
@@ -8,49 +8,12 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 
 import { App } from "./App";
 import { Desktop, DesktopError, type ObservationSignal } from "./Desktop";
-
-const scope = "6f1c2c1e-3a4b-4c5d-8e6f-7a8b9c0d1e2f";
-const workspaceId = "0b9c8d7e-6f5a-4b3c-9d2e-1f0a9b8c7d6e";
-const path = "/tmp/work.txt";
-
-const item = (line_number: number, raw: string, completed: boolean): TodoItem => {
-	const description = raw.replace(/^x \d{4}-\d{2}-\d{2} /, "");
-	return {
-		line_number,
-		raw,
-		completed,
-		priority: null,
-		creation_date: null,
-		completion_date: completed ? "2026-12-20" : null,
-		description,
-		edit: { description, metadata: [] },
-		projects: [],
-		contexts: [],
-		metadata: {},
-	};
-};
-
-const confirmed = (revision: number, items: Array<TodoItem>): ConfirmedSession => ({
-	scope,
-	revision,
-	session: {
-		status: "ready",
-		catalogue: {
-			version: 1,
-			active_workspace_id: workspaceId,
-			workspaces: [
-				{
-					id: workspaceId,
-					name: "Work",
-					color: "blue",
-					todo_path: path,
-					created_at: "2026-12-01T09:00:00Z",
-				},
-			],
-		},
-		todo_file: { path, items, skipped: [] },
-	},
-});
+import { EditorAction } from "./editor/state";
+import { changedEditor, type EditorModel } from "./editor/transitions";
+import { changeReader, projectReader } from "./reader/projection";
+import { initialReader, ReaderAction, targetOf, type ReaderState } from "./reader/state";
+import { initialSession } from "./session/state";
+import { confirmed, item, path, scope, workspaceId } from "./testing/session";
 
 const callSam = HtmlLocator.role("checkbox", { name: "Call Sam" });
 
@@ -71,6 +34,9 @@ const stubDesktop = (overrides: Partial<Desktop["Service"]>) =>
 		switchWorkspace: unused("switchWorkspace"),
 		createWorkspace: unused("createWorkspace"),
 		deleteWorkspace: unused("deleteWorkspace"),
+		editWorkspace: unused("editWorkspace"),
+		locateTodoFile: unused("locateTodoFile"),
+		suggestTodoFile: unused("suggestTodoFile"),
 		setWorkspaceSortOrder: unused("setWorkspaceSortOrder"),
 		setWorkspaceShowDeferred: unused("setWorkspaceShowDeferred"),
 		readSavedViews: (request) =>
@@ -147,6 +113,53 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 		})
 	);
 
+	it.effect(
+		"keeps the first Todo item's text after a refusal, then opens the List it created",
+		() =>
+			Effect.gen(function* () {
+				const empty: ConfirmedSession = {
+					scope,
+					revision: 0,
+					session: {
+						status: "empty",
+						catalogue: { version: 1, active_workspace_id: null, workspaces: [] },
+						warning: null,
+					},
+				};
+				const file = { todoPath: path, creationToken: "3f1c2c1e-3a4b-4c5d-8e6f-7a8b9c0d1e2f" };
+				const requests: Array<DesktopRequest<"createWorkspace">> = [];
+				const desktop = stubDesktop({
+					readSession: Effect.succeed(empty),
+					suggestTodoFile: () => Effect.succeed({ ...file, existing: null }),
+					createWorkspace: (request) =>
+						Effect.sync(() => {
+							requests.push(request);
+							return requests.length === 1
+								? { status: "rejected", message: "The disk is full" }
+								: { status: "applied", confirmed: confirmed(1, [item(1, "Call Sam", false)]) };
+						}),
+				});
+				yield* Effect.gen(function* () {
+					const play = yield* HtmlPlay.make(App, { today: "2026-12-20" });
+					const quickAdd = HtmlLocator.role("textbox", { name: "Add a Todo item" });
+					const add = HtmlLocator.role("button", { name: "Add" });
+					yield* play.expect(Locator.text(path)).toExist();
+					yield* play.type(quickAdd, "Call Sam");
+					yield* play.click(add);
+					yield* play.expect(Locator.text("The disk is full")).toExist();
+					yield* play.expect(quickAdd).toHaveValue("Call Sam");
+
+					yield* play.click(add);
+					yield* play.expect(callSam).toBeChecked(false);
+					yield* play.expect(quickAdd).toHaveValue("");
+					expect(requests).toEqual([
+						{ ...file, firstLine: "Call Sam" },
+						{ ...file, firstLine: "Call Sam" },
+					]);
+				}).pipe(Effect.provideService(Desktop, desktop));
+			})
+	);
+
 	it.effect("opens a Todo item's details from a click on its row, without toggling it", () =>
 		Effect.gen(function* () {
 			const disk = confirmed(0, [item(1, "Call Sam", false)]);
@@ -168,4 +181,81 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 			}).pipe(Effect.provideService(Desktop, desktop));
 		})
 	);
+
+	it.effect("chooses Today from the keyboard while a Quick add draft is being typed", () =>
+		Effect.gen(function* () {
+			const added: Array<string> = [];
+			const desktop = stubDesktop({
+				readSession: Effect.succeed(confirmed(0, [item(1, "Call Sam", false)])),
+				appendTodoLine: ({ raw }) => (added.push(raw), Effect.never),
+			});
+			yield* Effect.gen(function* () {
+				const play = yield* HtmlPlay.make(App, { today: "2026-12-21" });
+				const quickAdd = HtmlLocator.label("Add a Todo item");
+				yield* play.focus(quickAdd);
+				yield* play.type(quickAdd, "Water plants");
+
+				yield* play.press("1", { meta: true });
+				yield* play.expect(callSam).toBeAbsent();
+				yield* play.press("Enter");
+				expect(added).toEqual(["Water plants"]);
+			}).pipe(Effect.provideService(Desktop, desktop));
+		})
+	);
+});
+
+describe("Today", () => {
+	const today = "2026-12-20";
+	const entry = (line: number, raw: string, fields: Partial<TodoItem>): TodoItem => ({
+		...item(line, raw, false),
+		...fields,
+	});
+	const past = "2026-12-01";
+	const future = "2026-12-24";
+	const items = [
+		entry(1, "Shown, due later", { metadata: { t: past, due: future } }),
+		entry(2, "Due today", { metadata: { due: today } }),
+		entry(3, "Shown today, B", { priority: "B", metadata: { t: today } }),
+		entry(4, "Overdue", { metadata: { due: past } }),
+		entry(5, "Overdue, B", { priority: "B", metadata: { due: "2026-11-01" } }),
+		entry(6, "Overdue, A", { priority: "A", metadata: { due: past } }),
+		entry(7, "Overdue again", { metadata: { due: "2026-11-01" } }),
+		entry(8, "Overdue but deferred", { metadata: { due: past, t: future } }),
+		entry(9, "Upcoming", { projects: ["work"], metadata: { due: future } }),
+		entry(10, "Invalid dates", { metadata: { due: "0000", t: "soon" } }),
+		entry(11, "Completed", { completed: true, metadata: { due: past, t: past } }),
+	];
+	const inToday: ReaderState = {
+		...initialReader,
+		filters: { ...initialReader.filters, status: "today" },
+	};
+	const shown = confirmed(1, items);
+
+	test("has fixed membership and order whatever the saved preferences", () => {
+		const { session } = confirmed(1, items, { sort_order: "due", show_deferred: true });
+		const { visible } = projectReader(session, today, inToday);
+		expect(visible.map((todo) => todo.line_number)).toEqual([6, 5, 4, 7, 2, 3, 1]);
+	});
+
+	test("drops the Due date filter and facets that Today does not have", () => {
+		const filters = { ...initialReader.filters, project: "work", due: "upcoming" as const };
+		const chose = ReaderAction.ChoseStatus({ status: "today" });
+		const entered = changeReader({ ...initialReader, filters }, chose, items, today);
+		expect(entered.filters).toEqual(inToday.filters);
+	});
+
+	test("refuses a reorder while file sort is saved", () => {
+		const model = (reader: ReaderState): EditorModel => ({
+			...initialSession,
+			shown,
+			listening: true,
+			draft: null,
+			reader,
+			today,
+		});
+		// Line 4 follows line 5 in Today, and line 3 in the file.
+		const move = EditorAction.Moved({ target: targetOf(items[3]), direction: "up" });
+		expect(changedEditor(model(inToday), move).commands).toEqual([]);
+		expect(changedEditor(model(initialReader), move).commands).toHaveLength(1);
+	});
 });

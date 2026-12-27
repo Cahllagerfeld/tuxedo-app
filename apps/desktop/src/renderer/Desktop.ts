@@ -4,6 +4,7 @@ import {
 	desktopContract,
 	todoFileChangeEvent,
 	type ConfirmedSession,
+	type DesktopOperation,
 	type DesktopRequest,
 	type DesktopResponse,
 	type SystemResumeObservation,
@@ -35,6 +36,9 @@ type Command =
 	| "switchWorkspace"
 	| "createWorkspace"
 	| "deleteWorkspace"
+	| "editWorkspace"
+	| "locateTodoFile"
+	| "suggestTodoFile"
 	| "setWorkspaceSortOrder"
 	| "setWorkspaceShowDeferred"
 	| "readSavedViews"
@@ -60,7 +64,7 @@ const describe = (error: unknown) =>
 
 const REPLY_TIMEOUT = "30 seconds";
 
-const call = <K extends Read | Command | Picker>(
+export const call = <K extends DesktopOperation>(
 	operation: K,
 	invoke: () => Promise<DesktopResponse<K>>,
 	deadline = true
@@ -164,6 +168,9 @@ export class Desktop extends Context.Service<
 				switchWorkspace: command("switchWorkspace"),
 				createWorkspace: command("createWorkspace"),
 				deleteWorkspace: command("deleteWorkspace"),
+				editWorkspace: command("editWorkspace"),
+				locateTodoFile: command("locateTodoFile"),
+				suggestTodoFile: command("suggestTodoFile"),
 				setWorkspaceSortOrder: command("setWorkspaceSortOrder"),
 				setWorkspaceShowDeferred: command("setWorkspaceShowDeferred"),
 				readSavedViews: command("readSavedViews"),

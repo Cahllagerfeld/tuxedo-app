@@ -32,16 +32,16 @@ _Avoid_: Archive, remove, clear
 The complete stored text of one Todo item, including dates, Priority and metadata. Tuxedo accepts one nonblank line without CR or LF that the backend parses as a Todo item with a plain description.
 
 **Todo-item creation**:
-Appending one Raw line to the Active workspace's Todo file through Quick add. An omitted Creation date becomes today's local date.
+Appending one Raw line to the Active workspace's Todo file through Quick add or the Quick add panel. An omitted Creation date becomes today's local date.
 
 **Todo-item editing**:
 Replacing one Todo item's Raw line in place through the inline editor while retaining its physical-line position and line ending. It requires the exact Todo file the List displays. Adding or removing the leading `x` follows completion rules, and editing completed history never generates a successor.
 
 **Draft**:
-Unsaved Raw line text in Quick add or the inline editor. A conflict detaches it from its target as read-only text to copy. Tuxedo asks before a Workspace change, close, reload or quit would discard it.
+Unsaved Raw line text in Quick add, the Quick add panel or the inline editor. A conflict detaches it from its target as read-only text to copy. Tuxedo asks before a Workspace change, close, reload or quit would discard it.
 
 **Todo-item reordering**:
-Moving the displayed Todo items among their existing physical-line positions. Hidden Todo items, blank lines, skipped lines, and each position's line ending remain in place.
+Moving the displayed Todo items among their existing physical-line positions. Hidden Todo items, blank lines, skipped lines, and each position's line ending remain in place. It requires file sort order and is unavailable in Today.
 
 **Legacy board metadata**:
 `board:` and `board-done:` tokens written by the retired Kanban board. Tuxedo keeps them as opaque metadata through edits, completion, reopening and moves. A Recurring Todo item's successor omits them.
@@ -60,10 +60,14 @@ The optional calendar date recorded for a Todo item's creation.
 The optional valid calendar date in a Todo item's effective `due:YYYY-MM-DD` value. Overdue dates precede today, Today dates equal today, and Upcoming dates follow today in the user's local calendar. Absent or malformed values belong to No due date.
 
 **Show from date**:
-The optional valid absolute date in a Todo item's effective `t:YYYY-MM-DD` value. An open Todo item with a future Show from date is deferred until that local calendar date.
+The optional valid absolute date in a Todo item's effective `t:YYYY-MM-DD` value. An open Todo item with a future Show from date is deferred until that local calendar date. From that date it belongs to Today until it is completed or rescheduled.
 
 **Show deferred**:
-A saved Workspace preference that includes deferred open Todo items alongside actionable items. It is independent of filters and saved views.
+A saved Workspace preference that includes deferred open Todo items alongside actionable items. It is independent of filters and saved views. Today ignores it.
+
+**Today**:
+The built-in view of open Todo items that are not deferred and have a Due date or Show from date on or before the current local date. Its order is fixed: overdue, due today, then items present only through their Show from date, each by Priority and then physical-line position. It is broader than Today dates, which only equal today, and does not combine with the Due-date filter.
+_Avoid_: Agenda, My Day
 
 **Todo-file summary**:
 A read-only projection of one parsed Todo file: its items and skipped lines, counts of total, open, and completed Todo items, and a Skipped-line count. Without a loaded Todo file it is empty, and it does not filter Todo items.
@@ -84,7 +88,7 @@ An exact `@`-prefixed token parsed from a Todo item. Contexts with different spe
 A non-empty Todo-file line that could not be parsed as a Todo item. It is reported separately from parsed Todo-item counts.
 
 **Priority**:
-An uppercase letter parsed from a leading Priority token in an open Todo item or a legacy completed Todo item. Completion stores it as `pri:A` metadata, and uncompletion restores a valid single-letter Priority. Priority facets expose leading Priority values and their Todo-item counts in the selected completion view. `pri:` metadata is not a Priority facet.
+An uppercase letter parsed from a leading Priority token in an open Todo item or a legacy completed Todo item. Completion stores it as `pri:A` metadata, and uncompletion restores a valid single-letter Priority. Priority facets expose leading Priority values and their Todo-item counts in the selected completion view or Today. `pri:` metadata is not a Priority facet.
 
 **Active workspace**:
 The most recently successfully selected Workspace and the one the app attempts to open on startup. A failed switch does not change it.
@@ -104,20 +108,28 @@ The startup attempt to return the Workspace session snapshot for the saved Activ
 **Workspace operation failure**:
 An unsuccessful user-initiated Workspace creation, switch, or deletion. It reports an error notice, clears on the next Workspace operation, and leaves the current Workspace session snapshot unchanged.
 
-**Workspace replacement**:
-The MVP remedy for a saved Workspace whose name, color, or Todo file must change: delete it, then create a new Workspace. Direct editing is not part of the MVP.
+**Workspace editing**:
+Changing a saved Workspace's name and color. It never changes the Todo file, and Undo stays available.
+
+**Todo-file location**:
+Pointing a saved Workspace at the new path of its moved or renamed Todo file and opening it. The Workspace keeps its identity, name, color and saved views.
 
 **Workspace deletion**:
 The confirmed removal of a Workspace from the saved catalogue followed by a refreshed Workspace session snapshot. It never removes the referenced Todo file. Deleting the Active workspace enters the Empty state, and failure to reopen a remaining Active workspace enters the Empty state with a warning without undoing the deletion.
 
 **Empty state**:
-The state with no active Todo file loaded. It prompts the user to open an existing Workspace or create one, including after the Active workspace is deleted or cannot be opened.
+The state with no active Todo file loaded. It shows the Start screen when no Workspace is saved, and the Recovery screen otherwise.
 
-**Home**:
-The setup and recovery screen listing saved Workspaces to open, with Workspace creation. It appears when no Workspace is loaded or a Workspace cannot open. Visiting it never changes the Active workspace. Everyday navigation uses the Workspace switcher.
+**Start screen**:
+The empty List shown before any Workspace is saved. Its first Todo item creates the Todo file and its Workspace in one operation, at the location named in the footer. An existing Todo file can be opened instead.
+_Avoid_: Home, onboarding, welcome screen
+
+**Recovery screen**:
+The saved Workspaces beside an explanation of why no Todo file is loaded, with Todo-file location and a retry for an Active workspace whose file cannot open.
+_Avoid_: Home
 
 **List**:
-The single view of the Active workspace's Todo items, with Quick add above its rows. It shows Todo items only after that Workspace is confirmed as the Active workspace, and returns to Home with an explanation when its Todo file cannot open.
+The single view of the Active workspace's Todo items, with Quick add above its rows. It shows Todo items only after that Workspace is confirmed as the Active workspace, and gives way to the Recovery screen when its Todo file cannot open.
 _Avoid_: Workspace destination, Kanban
 
 **Workspace creation**:
@@ -127,16 +139,20 @@ The act of saving a new Workspace after its chosen Todo file has been successful
 A fixed-palette color token that distinguishes a Workspace and has appropriate light- and dark-theme representations. The initial palette is blue, green, amber, red, violet, pink, cyan, and orange.
 
 **Workspace switcher**:
-The menu at the top of the sidebar, or in the header while the sidebar is collapsed, for viewing saved Workspaces in creation order, choosing the Active workspace, starting Workspace creation, visiting Home, and removing a saved Workspace after confirmation without opening its Todo file.
+The menu at the top of the sidebar, or in the header while the sidebar is collapsed, for viewing saved Workspaces in creation order, choosing the Active workspace, opening or creating a Todo file, editing a Workspace, and removing a saved Workspace after confirmation without opening its Todo file.
 
 **Workspace catalogue**:
 The saved collection of Workspaces and the Active workspace reference. If it cannot be read, it is preserved and the app shows an error instead of replacing it.
 
 **Quick add**:
-The single-line field above the List that appends a Raw line. It clears only after the write is confirmed, and reports where the new Todo item went when the current filters or deferral hide it.
+The single-line field above the List that appends a Raw line. It clears only after the write is confirmed, and reports where the new Todo item went when the current view, filters or deferral hide it.
+
+**Quick add panel**:
+The floating field opened from any app by a system-wide shortcut or the Dock menu. It appends a Raw line to the Active workspace's Todo file whatever revision the List displays, and keeps unsaved text while hidden.
+_Avoid_: Capture window, popup
 
 **Saved view**:
-A named, Workspace-specific copy of the Todo-item text search, completion view, and Project, Context, Priority, and Due-date filters. Applying it replaces the current filters, keeps date categories relative to the current local date, and retains absent selections so that they produce zero matches.
+A named, Workspace-specific copy of the Todo-item text search, completion view or Today, and Project, Context, Priority, and Due-date filters. Applying it replaces the current filters, keeps date categories relative to the current local date, and retains absent selections so that they produce zero matches. A saved Today view has no Due-date filter.
 
 **Recurring Todo item**:
 A Todo item configured to generate one open successor when completed, with its next Due date relative to the recorded Completion date.

@@ -9,13 +9,17 @@ import type { TodoSortOrder } from "@tuxedo/contracts";
 import { Icon } from "../shell/icon";
 import { dueLabels } from "../todoMetadata";
 import type { ReaderProjection } from "./projection";
-import { ReaderAction, type ReaderOptions } from "./state";
+import { longDayOf } from "./ScheduleCalendar";
+import { ReaderAction, statusLabels, type ReaderOptions } from "./state";
 import { chip, iconButton, input, pressed, smallButton } from "./styles";
 
 export const searchRef = Html.ref("TodoSearch", "input");
 
 const SortOrder = Schema.Literals(["file", "due"]);
 const sortLabels: Record<TodoSortOrder, string> = { file: "File order", due: "Due date" };
+
+// Lets a disabled button still show the title that says why.
+const explained = "disabled:pointer-events-auto! disabled:bg-transparent!";
 
 const SortMenuMessage = UiSchema.TaggedEnum({
 	RequestedOpen: {},
@@ -26,7 +30,10 @@ const SortMenuEvents = UiSchema.TaggedEnum({ Chose: { order: SortOrder } });
 
 const SortMenu = Html.component({
 	name: "SortMenu",
-	props: Schema.Struct({ order: SortOrder, disabled: Schema.Boolean }),
+	props: Schema.Struct({
+		order: Schema.Literals([...SortOrder.literals, "today"]),
+		disabled: Schema.Boolean,
+	}),
 	model: Schema.Struct({ open: Schema.Boolean }),
 	message: SortMenuMessage,
 	events: SortMenuEvents,
@@ -47,7 +54,7 @@ const SortMenu = Html.component({
 		Menu(h, {
 			props: {
 				open: model.open,
-				disabled: h.props.disabled,
+				disabled: h.props.disabled || h.props.order === "today",
 				align: "end",
 				items: SortOrder.literals.map((order) => ({
 					value: order,
@@ -66,10 +73,15 @@ const SortMenu = Html.component({
 			view: (menu) =>
 				h.div.class("contents").children(
 					menu
-						.trigger({ element: h.button.class(iconButton) })
+						.trigger({
+							element: h.button.class(iconButton, h.props.order === "today" && explained),
+						})
 						.attrs({
 							"aria-label": "Sort Todo items",
-							title: `Sort: ${sortLabels[h.props.order]}`,
+							title:
+								h.props.order === "today"
+									? "Today has a fixed order: overdue, due today, then the rest"
+									: `Sort: ${sortLabels[h.props.order]}`,
 						})
 						.children(Icon(h, ArrowDownUp)),
 					menu.positioner(h.div.class("z-50 m-0 border-0 bg-transparent p-0")).children(
@@ -146,6 +158,9 @@ const SearchField = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderO
 export const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) => {
 	const { selecting } = options.state;
 	const count = reader.visible.length;
+	const items = count === 1 ? "item" : "items";
+	const { status } = reader.filters;
+	const today = status === "today";
 	return h.div
 		.class("flex h-(--list-header-height) shrink-0 items-center gap-3 border-b border-border px-4")
 		.children(
@@ -153,12 +168,14 @@ export const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 				h.p
 					.class("truncate text-sm font-medium")
 					.attr("aria-live", "polite")
-					.children(selecting ? `${reader.selected.length} selected` : "Todo items"),
+					.children(selecting ? `${reader.selected.length} selected` : statusLabels[status]),
 				h.p
 					.class("truncate text-xs text-muted-foreground")
 					.attr("aria-label", "Filtered result count")
 					.children(
-						`${count} matching ${count === 1 ? "item" : "items"}`,
+						today
+							? `${longDayOf(options.today)} · ${count} ${items}`
+							: `${count} matching ${items}`,
 						reader.hiddenDeferred > 0 && ` · ${reader.hiddenDeferred} deferred hidden`
 					)
 			),
@@ -182,14 +199,16 @@ export const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 							.on("click", options.change(ReaderAction.StartedSelecting()))
 							.children(Icon(h, ListChecks)),
 				h.button
-					.class(iconButton, pressed, "relative")
+					.class(iconButton, pressed, "relative", today && explained)
 					.attrs({
 						type: "button",
 						"aria-label": "Show deferred",
 						"aria-pressed": `${reader.showDeferred}`,
-						title: `${reader.showDeferred ? "Hide" : "Show"} deferred (${reader.deferredCount})`,
+						title: today
+							? "Today never shows deferred items"
+							: `${reader.showDeferred ? "Hide" : "Show"} deferred (${reader.deferredCount})`,
 					})
-					.disabled(!options.canWrite || reader.filters.status === "completed")
+					.disabled(!options.canWrite || today || status === "completed")
 					.on("click", options.showDeferred(!reader.showDeferred))
 					.children(
 						Icon(h, Clock),
@@ -202,7 +221,7 @@ export const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 								.children(String(reader.deferredCount))
 					),
 				SortMenu(h, {
-					props: { order: reader.sortOrder, disabled: !options.canWrite },
+					props: { order: reader.order, disabled: !options.canWrite },
 					onEmit: { Chose: ({ order }) => options.sort(order) },
 				})
 			)

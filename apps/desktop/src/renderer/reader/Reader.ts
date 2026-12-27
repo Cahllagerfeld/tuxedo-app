@@ -30,7 +30,7 @@ const rowActions = <M>(reader: ReaderProjection, options: ReaderOptions<M>) => {
 	const { state, editor, canWrite } = options;
 	const selected = new Set(reader.selected);
 	const last = reader.visible.length - 1;
-	const movable = canWrite && reader.sortOrder === "file";
+	const movable = canWrite && reader.order === "file";
 	return (item: TodoItem, index: number): RowActions<M> => {
 		const target = targetOf(item);
 		const schedule = (field: ScheduleField) =>
@@ -98,14 +98,7 @@ export const ReaderContent = <M>(
 						.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")
 						.children(
 							Composer(h, editor, editing < 0),
-							TodoList(
-								h,
-								reader,
-								options.today,
-								rowActions(reader, options),
-								options.editor,
-								editing
-							)
+							TodoList(h, reader, options, rowActions(reader, options), editing)
 						),
 					Details(h, reader, options)
 				),

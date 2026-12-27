@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ const directory = await realpath(await mkdtemp(join(tmpdir(), "tuxedo-electron-"
 const environment = {
 	...process.env,
 	TUXEDO_USER_DATA: directory,
+	TUXEDO_DOCUMENTS: directory,
 	TUXEDO_TEST_HIDDEN: visible ? "0" : "1",
 };
 for (const name of [
@@ -65,9 +66,14 @@ const surface = [
 	"deleteTodo",
 	"deleteView",
 	"deleteWorkspace",
+	"dismissQuickAdd",
 	"editTodoLine",
+	"editWorkspace",
+	"locateTodoFile",
+	"onQuickAddOpened",
 	"onSystemResumed",
 	"onTodoFileChanged",
+	"quickAddLine",
 	"readSavedViews",
 	"readSession",
 	"refreshSession",
@@ -79,6 +85,7 @@ const surface = [
 	"setTodoCompletion",
 	"setWorkspaceShowDeferred",
 	"setWorkspaceSortOrder",
+	"suggestTodoFile",
 	"switchWorkspace",
 	"undoTodo",
 ];
@@ -132,7 +139,7 @@ try {
 	const undo = (name = "Undo") => page.getByRole("button", { name, exact: true });
 	const focused = (label) =>
 		page.waitForFunction((label) => document.activeElement?.ariaLabel === label, label);
-	const quickAdd = page.getByRole("textbox", { name: "Add a Todo item", exact: true });
+	let quickAdd = page.getByRole("textbox", { name: "Add a Todo item", exact: true });
 
 	await row("Call Mom").waitFor();
 	assert.equal(await readFile(todoPath, "utf8"), initial);
@@ -144,8 +151,15 @@ try {
 	await row("Plan sprint").waitFor();
 	console.log("Version-1 catalogue, saved view and Todo file restored without rewriting them.");
 
-	const preferences = await application.evaluate(({ BrowserWindow }) =>
-		BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences()
+	// The hidden Quick add panel is a window too, in no fixed order.
+	await application.evaluate(({ BrowserWindow }) => {
+		globalThis.listWindow = () =>
+			BrowserWindow.getAllWindows().find((window) =>
+				window.webContents.getURL().endsWith("//app/")
+			);
+	});
+	const preferences = await application.evaluate(() =>
+		globalThis.listWindow().webContents.getLastWebPreferences()
 	);
 	assert.equal(preferences.sandbox, true);
 	assert.equal(preferences.contextIsolation, true);
@@ -214,8 +228,8 @@ try {
 			}),
 		]);
 	});
-	await application.evaluate(({ BrowserWindow, powerMonitor }, valid) => {
-		const contents = BrowserWindow.getAllWindows()[0].webContents;
+	await application.evaluate(({ powerMonitor }, valid) => {
+		const contents = globalThis.listWindow().webContents;
 		for (const invalid of [null, { ...valid, revision: -1 }, { ...valid, unexpected: true }])
 			contents.send("tuxedo:todo-file-changed", invalid);
 		contents.send("tuxedo:todo-file-changed", valid);
@@ -399,7 +413,11 @@ try {
 		rescheduled.replace(/due:\S+/, (due) => `${due} t:${localDate(1)}`),
 		"Deferring keeps the Due date"
 	);
-	assert.ok(await focusedRow(), "Focus moves to the next row once the deferred one hides");
+	assert.equal(
+		await page.evaluate(() => document.activeElement?.type),
+		"checkbox",
+		"Focus moves to the next row's checkbox once the deferred one hides"
+	);
 	console.log(
 		"D then Enter set today's Due date, the calendar set a date next month and S then Enter deferred until tomorrow."
 	);
@@ -411,26 +429,87 @@ try {
 	assert.equal(await readFile(todoPath, "utf8"), external);
 	console.log("Todo-file observation refreshed the List without writing.");
 
-	await application.evaluate(({ ipcMain }) => {
-		globalThis.draftDirty = new Promise((resolve) => {
-			const listener = (_event, status) => {
-				if (status !== "dirty") return;
-				ipcMain.removeListener("tuxedo:draft-status", listener);
-				resolve();
-			};
-			ipcMain.on("tuxedo:draft-status", listener);
-		});
-	});
-	await quickAdd.fill("Unsaved draft");
-	await signalled(
-		application.evaluate(() => globalThis.draftDirty),
-		"dirty draft status"
+	// The Dock menu runs the same action as the system-wide shortcut, which hidden tests leave alone.
+	const openPanel = () => application.evaluate(({ app }) => app.dock.getMenu().items[0].click());
+	const panel = application.windows().find((window) => window.url().endsWith("/quick-add.html"));
+	panel.setDefaultTimeout(10000);
+	const panelField = panel.getByRole("textbox", { name: "Add a Todo item", exact: true });
+	await assert.rejects(
+		panel.evaluate(() => window.desktop.readSession({})),
+		/Untrusted/
 	);
+	await assert.rejects(
+		page.evaluate(
+			(workspaceId) => window.desktop.quickAddLine({ workspaceId, raw: "Wrong window" }),
+			workspaceId
+		),
+		/Untrusted/
+	);
+	await openPanel();
+	await panel.getByText("Adds to Personal", { exact: true }).waitFor();
+	await panelField.pressSequentially("From anywhere +Obs");
+	await panel.getByRole("option", { name: "+Observed", exact: true }).waitFor();
+	await panelField.press("Tab");
+	await panelField.press("Enter");
+	await row("From anywhere").waitFor();
+	await panel.waitForFunction(() => document.querySelector("textarea").value === "");
+	assert.match(
+		(await readFile(todoPath, "utf8")).slice(external.length),
+		/^\d{4}-\d{2}-\d{2} From anywhere \+Observed\r\n$/
+	);
+	await undo("Undo creation").click();
+	await row("From anywhere").waitFor({ state: "detached" });
+	assert.equal(await readFile(todoPath, "utf8"), external);
+
+	// The panel still adds, and the Dock still reopens the List, after its window closes.
+	await application.evaluate(() => {
+		const main = globalThis.listWindow();
+		const closed = new Promise((resolve) => main.once("closed", resolve));
+		main.close();
+		return closed;
+	});
+	await writeFile(todoPath, `${external}Changed while closed +Unseen\n`);
+	await openPanel();
+	await panelField.pressSequentially("Without a window +Uns");
+	await panel.getByRole("option", { name: "+Unseen", exact: true }).waitFor();
+	await panelField.press("Tab");
+	await panelField.press("Enter");
+	await panel.waitForFunction(() => document.querySelector("textarea").value === "");
+	const reopened = application.waitForEvent("window");
+	await application.evaluate(({ app }) => void app.emit("activate"));
+	page = await reopened;
+	page.setDefaultTimeout(10000);
+	quickAdd = page.getByRole("textbox", { name: "Add a Todo item", exact: true });
+	await row("Without a window").waitFor();
+	await writeFile(todoPath, external);
+	await row("Without a window").waitFor({ state: "detached" });
+	console.log("The Quick add panel added items with and without the main window open.");
+
+	// Quit reads the last reported status, so wait for the report instead of racing it.
+	const fillDraft = async (field, text) => {
+		await application.evaluate(({ ipcMain }) => {
+			globalThis.draftDirty = new Promise((resolve) => {
+				const listener = (_event, status) => {
+					if (status !== "dirty") return;
+					ipcMain.removeListener("tuxedo:draft-status", listener);
+					resolve();
+				};
+				ipcMain.on("tuxedo:draft-status", listener);
+			});
+		});
+		await field.fill(text);
+		await signalled(
+			application.evaluate(() => globalThis.draftDirty),
+			"dirty draft status"
+		);
+	};
+	await fillDraft(quickAdd, "Unsaved draft");
 	const quitAnswering = (response) =>
 		application.evaluate(({ app, dialog }, response) => {
 			globalThis.quitPrompt = new Promise((resolve) => {
-				dialog.showMessageBox = async (_window, { message }) => {
-					resolve(message);
+				// The panel has no window for the dialog to attach to.
+				dialog.showMessageBox = async (...args) => {
+					resolve(args.at(-1).message);
 					return { response };
 				};
 			});
@@ -445,6 +524,17 @@ try {
 		"Discard unsaved Todo text?"
 	);
 	assert.equal(await quickAdd.inputValue(), "Unsaved draft");
+	await quickAdd.press("Escape");
+	await fillDraft(panelField, "Unsaved in the panel");
+	await quitAnswering(1);
+	assert.equal(
+		await signalled(
+			application.evaluate(() => globalThis.quitPrompt),
+			"panel quit prompt"
+		),
+		"Discard unsaved Todo text?"
+	);
+	assert.equal(await panelField.inputValue(), "Unsaved in the panel");
 	const exited = exit();
 	await quitAnswering(0);
 	assert.equal((await exited)[0], 0, "Normal quit must complete cleanup and exit successfully");
@@ -452,8 +542,35 @@ try {
 	assert.equal(await readFile(todoPath, "utf8"), external);
 	console.log("Quit kept an unsaved draft until discarded, then drained and exited.");
 
+	const movedPath = join(directory, "moved.txt");
+	await rename(todoPath, movedPath);
 	page = await launch();
-	await page.waitForFunction(() => typeof window.desktop?.selectTodoFile === "function");
+	await page.getByRole("heading", { name: "Can’t open Personal", exact: true }).waitFor();
+	await application.evaluate(({ dialog }, path) => {
+		dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+	}, movedPath);
+	await page.getByRole("button", { name: "Locate file…", exact: true }).click();
+	await row("External insertion").waitFor();
+	assert.equal(await readFile(movedPath, "utf8"), external);
+	console.log("Locating a moved Todo file reopened its Workspace without writing the file.");
+	await stop();
+
+	page = await launch();
+	await row("External insertion").waitFor();
+	// Move the top row further down than the List renders ahead; the rows above it must still render.
+	await writeFile(movedPath, `One\nTwo\nThree\nFour\n${external}`);
+	// Another program moves the focused item beyond the rendered rows; Space must still complete it.
+	await row("One").focus();
+	const others = Array.from({ length: 60 }, (_, index) => `Other ${index}\n`).join("");
+	await writeFile(movedPath, `${others}One\n`);
+	await page.getByText("61 matching items", { exact: true }).waitFor();
+	await page.waitForFunction(() => document.activeElement?.type === "checkbox");
+	await page.keyboard.press("Space");
+	await undo("Undo completion").waitFor();
+	const moved = await readFile(movedPath, "utf8");
+	assert(moved.startsWith(others), "Space must not complete the item now on the old line");
+	assert.match(moved.slice(others.length), /^x \S+ One\n$/);
+	console.log("External inserts rendered every row, and focus followed an item moved externally.");
 	await application.evaluate(({ dialog }) => {
 		globalThis.dialogEntered = new Promise((resolve) => {
 			dialog.showOpenDialog = () => {

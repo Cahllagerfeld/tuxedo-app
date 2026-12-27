@@ -1,15 +1,16 @@
 import { Schema } from "effect";
-import { Component } from "effect/ui";
-import { Html, HtmlCommand } from "effect/ui/html";
+import { Html } from "effect/ui/html";
 
 import { issue } from "./commands";
-import { inlineRef, quickAddRef } from "./editor/Editor";
+import { focusOn, placeCaret } from "./editor/Editor";
 import { draftStatus, editing, focusAfterSettle, type Focus } from "./editor/transitions";
 import { AppMessage, AppModel, GuardedIntent, leftLifecycleUi, settledUi } from "./model";
 import {
 	activeWorkspaceId,
+	FileChoice,
+	requestedCreate,
+	requestedFile,
 	requestedSwitch,
-	wentHome,
 	type SessionCommand,
 	type SessionState,
 	type SessionStep,
@@ -31,13 +32,6 @@ type Transition = (model: AppModel) => {
 	readonly caret?: number;
 };
 
-const refOf = (focus: Focus) => (focus === "quickAdd" ? quickAddRef : inlineRef);
-
-export const focusOn = (focus: Focus) => HtmlCommand.focus(refOf(focus), () => Component.noop);
-
-const placeCaret = (focus: Focus, start: number) =>
-	HtmlCommand.select(refOf(focus), () => Component.noop, { start });
-
 export const session = (
 	transition: Transition,
 	ui: (previous: AppModel, next: AppModel) => AppModel = (_, next) => next
@@ -56,7 +50,8 @@ export const session = (
 export const write = (transition: (state: SessionState) => SessionStep) =>
 	session((model) => (editing(model.draft) ? stay(model) : transition(model)));
 
-const goHome = session(wentHome, (_, next) => leftLifecycleUi(next));
+const leaving = (transition: (state: SessionState) => SessionStep) =>
+	session(transition, (_, next) => leftLifecycleUi(next));
 
 export const switchTo = (workspaceId: string) =>
 	session(
@@ -69,9 +64,14 @@ const changeWorkspace = (action: WorkspaceAction) =>
 
 export const proceed = (intent: GuardedIntent) =>
 	GuardedIntent.match(intent, {
-		Home: () => goHome,
 		Switch: ({ workspaceId }) => switchTo(workspaceId),
-		Create: () => changeWorkspace(WorkspaceAction.StartedCreation()),
+		Open: ({ path }) =>
+			leaving((state) =>
+				path === null
+					? requestedFile(state, FileChoice.Open())
+					: requestedCreate(state, { todoPath: path })
+			),
+		Create: () => leaving((state) => requestedFile(state, FileChoice.New())),
 		Remove: ({ workspaceId }) => changeWorkspace(WorkspaceAction.RequestedRemoval({ workspaceId })),
 	});
 
@@ -88,7 +88,6 @@ export const guarded = (intent: GuardedIntent) =>
 	});
 
 export function guardedWorkspaceAction(model: AppModel, action: WorkspaceAction) {
-	if (action._tag === "StartedCreation") return guarded(GuardedIntent.Create());
 	if (action._tag === "RequestedRemoval" && action.workspaceId === activeWorkspaceId(model.shown))
 		return guarded(GuardedIntent.Remove({ workspaceId: action.workspaceId }));
 	return changeWorkspace(action);

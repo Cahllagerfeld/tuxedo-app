@@ -3,35 +3,35 @@ import { contextBridge, ipcRenderer } from "electron";
 import {
 	createDesktopClient,
 	draftStatusReport,
+	quickAddDismissal,
+	quickAddOpenedEvent,
 	systemResumedEvent,
 	todoFileChangeEvent,
-	type SystemResumeObservation,
-	type TodoFileObservation,
 } from "@tuxedo/contracts";
-const observation: TodoFileObservation & SystemResumeObservation = {
-	onTodoFileChanged(listener) {
-		const receive = (_event: Electron.IpcRendererEvent, payload: unknown) => {
-			const parsed = todoFileChangeEvent.payload.safeParse(payload);
-			if (parsed.success) listener(parsed.data);
-		};
-		ipcRenderer.on(todoFileChangeEvent.channel, receive);
-		return () => {
-			ipcRenderer.removeListener(todoFileChangeEvent.channel, receive);
-		};
-	},
-	onSystemResumed(listener) {
-		const receive = (_event: Electron.IpcRendererEvent, payload: unknown) => {
-			if (systemResumedEvent.payload.safeParse(payload).success) listener();
-		};
-		ipcRenderer.on(systemResumedEvent.channel, receive);
-		return () => {
-			ipcRenderer.removeListener(systemResumedEvent.channel, receive);
-		};
-	},
+type DesktopEvent<A> = {
+	readonly channel: string;
+	readonly payload: {
+		safeParse: (input: unknown) => { success: true; data: A } | { success: false };
+	};
+};
+const listen = <A>({ channel, payload }: DesktopEvent<A>, listener: (data: A) => void) => {
+	const receive = (_event: Electron.IpcRendererEvent, input: unknown) => {
+		const parsed = payload.safeParse(input);
+		if (parsed.success) listener(parsed.data);
+	};
+	ipcRenderer.on(channel, receive);
+	return () => {
+		ipcRenderer.removeListener(channel, receive);
+	};
 };
 contextBridge.exposeInMainWorld("desktop", {
 	...createDesktopClient((channel, request) => ipcRenderer.invoke(channel, request)),
-	...observation,
+	onTodoFileChanged: (listener) => listen(todoFileChangeEvent, listener),
+	onSystemResumed: (listener) => listen(systemResumedEvent, () => listener()),
+	onQuickAddOpened: (listener) => listen(quickAddOpenedEvent, listener),
+	dismissQuickAdd() {
+		ipcRenderer.send(quickAddDismissal.channel, null);
+	},
 	reportDraftStatus(status) {
 		ipcRenderer.send(draftStatusReport.channel, draftStatusReport.payload.parse(status));
 	},

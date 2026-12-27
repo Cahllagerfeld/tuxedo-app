@@ -4,7 +4,7 @@
 (D) Confirm overflow priority is hidden by default +TuxedoApp @computer
 2026-05-24 Document parser behavior +TuxedoApp @computer
 Plan next feature
-Create an empty Todo file from New workspace, open it after setup, and press ⌘N to add your first Todo item +TuxedoApp @computer
+Start without a Workspace, type your first Todo item and press Enter to create its Todo file +TuxedoApp @computer
 Open an existing work.txt without changing its contents +TuxedoApp @computer
 Capture inbox item @home @computer +TuxedoApp +Ideas
 Email Sam about launch notes @email +TuxedoApp
@@ -31,8 +31,9 @@ x 2026-10-12 2026-10-01 Show Completion date instead of historical Due date +Tux
 x Leave the date slot empty without a Completion date +Legacy @computer due:2026-10-10
 
 (A) Reveal a deferred Todo item with Show deferred and its deferred count +TuxedoApp @computer t:2099-01-01
-(B) Keep an overdue Todo item deferred until its Show from date +TuxedoApp @computer due:2026-10-13 t:2099-01-01
-Show an actionable Todo item after its Show from date +TuxedoApp @computer t:2026-10-14
+(B) Keep an overdue Todo item deferred and out of Today until its Show from date +TuxedoApp @computer due:2026-10-13 t:2099-01-01
+Show an actionable Todo item in Today after its Show from date, without a Due date +TuxedoApp @computer t:2026-10-14
+Press ⌘1 to find this in Today from its Show from date on, long before its Due date +TuxedoApp @computer due:2099-01-01 t:2026-10-14
 Focus this line and press S then Enter to defer it until tomorrow, keeping its Due date, then press ⌘Z to bring it back +Scheduling @computer due:2027-01-15
 Press D then Enter to make this line due today, or press D and Escape to leave it unchanged +Scheduling @computer
 Open this line's row menu, choose Set due date and clear its Due date +Scheduling @computer due:2027-01-15
@@ -82,22 +83,23 @@ Keep this unselected neighbor and its formatting when deleting a selection +Bulk
 x 2026-10-16 2026-10-02 Cancel or Escape preserves selection then leave selection mode to undo the whole deletion +BulkDelete pri:A
 Keep this filtered-out Todo item when deleting only matching selections +HiddenFromBulkDelete
 
-Restart Tuxedo to resume the last Workspace without flashing Home +TuxedoApp @review
+Restart Tuxedo to resume the last Workspace without flashing the Start screen +TuxedoApp @review
 Press ⌘P to open the Workspace menu and switch to another Todo file +TuxedoApp @review
 Press ⇧⌘N to create a Workspace from a new or existing Todo file +TuxedoApp @review
-Choose All workspaces to visit Home without changing the Active workspace or clearing Undo +TuxedoApp @review
+Rename or recolor a Workspace from its options without clearing Undo +TuxedoApp @review
 Remove a saved Workspace after confirmation without deleting its Todo file +TuxedoApp @review
-Move or delete a Todo file, then restart to see Home explain the missing file +TuxedoApp @review
+Move a Todo file, restart, then use Locate file to reopen its Workspace +TuxedoApp @review
 Collapse the sidebar with ⌘B and switch Workspaces from the header +TuxedoApp @review
 
 (A) Filter +Launch and @phone, then press ⇧⌘S to save the filters as the Launch calls view +Launch @phone due:2027-01-18
 Apply Launch calls from the sidebar to replace the current search and filters +Launch @phone
 Apply a view saved with +Launch in a Workspace without it to see its absent filter match nothing +Launch @desk
 Search for invoice and turn on Show deferred to find this deferred invoice before its Show from date +Launch @desk t:2099-01-01
-Leave the window open past midnight or wake from sleep to see this move from Today to Overdue +Launch @desk due:2026-12-21
+Leave the window open past midnight or wake from sleep to see this change from Due today to Overdue +Launch @desk due:2026-12-21
 
 (A) Press ⌘N, type a line without a date and press Enter to see today's Creation date added +RawEdit @review
 Quick add a line with a future t: date to see where the hidden item went +RawEdit @review
+Press Control Option N in another app and add an item from the Quick add panel +QuickAddPanel @review
 (B) 2026-12-20 Press Enter or E to edit this full line in place, then Escape to discard the draft +RawEdit @desk due:2027-01-20
 Keep  double  spaces and   unknown tokens in order when editing this line +RawEdit ticket:4821 ticket:4822
 Edit only the words here and keep both Due dates exactly as written +RawEdit due:2027-01-20 due:2027-01-22

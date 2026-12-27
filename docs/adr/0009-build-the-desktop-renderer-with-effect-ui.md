@@ -49,10 +49,11 @@ Keep the replacement under `apps/desktop/src/renderer`. Import browser-safe cont
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `main.ts`, `Desktop.ts` | Mount lifetime, platform Layer, typed bridge failures and event subscription cleanup.                                                                |
 | `App.ts`                | Root component, Schema-defined model and messages, session commands, subscription to file changes, and dispatch to pure updates.                     |
-| `session.ts`            | Loading, Home, ready and recovery transitions, outstanding operation, confirmation checks and saved views keyed by Workspace.                        |
+| `session.ts`            | Loading, start, ready and recovery transitions, outstanding operation, confirmation checks and saved views keyed by Workspace.                       |
 | `reader/`               | List, filters, selection, details and visible row projections. Keep the root's selection tied to its source revision.                                |
 | `editor/`               | Quick add and inline editor views, draft transitions, focus requests and submission rules. The draft lives in the root model, outside recycled rows. |
-| `shell/`                | Window header, Workspace menu, sidebar, Home, status bar and dialogs.                                                                                |
+| `quickAdd/`             | Quick add panel root, its page entry and its narrow bridge. It reuses the `editor/` field, suggestions and draft transitions.                        |
+| `shell/`                | Window header, Workspace menu, sidebar, Start and Recovery screens, status bar and dialogs.                                                          |
 
 Use typed messages for events and ordinary functions for calculations. Keep DOM focus, commands and subscriptions outside pure updates. For example, render the target row before requesting focus and ignore a late focus request if editing has since started elsewhere.
 
@@ -69,7 +70,7 @@ Keep the existing [desktop outcomes](../../packages/contracts/src/contract.ts). 
 
 | Input                                  | Root transition                                                                                                                                                                                                                                 |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mount or reload                        | Subscribe before the first `readSession`. Main has already run `refreshSession`. Render Home, the ready List or a recovery screen from that result.                                                                                             |
+| Mount or reload                        | Subscribe before the first `readSession`. Main has already run `refreshSession`. Render the Start screen, the ready List or a recovery screen from that result.                                                                                 |
 | Workspace created, switched or removed | Accept the matching operation's full `ConfirmedSession`. Change selection, drafts and filters only on a real Workspace change. A failed switch leaves the old screen and observation intact.                                                    |
 | Todo operation applied                 | Merge `ConfirmedTodo` into the matching ready session, including revision and replacement or removal of the Undo label. Keep the catalogue. Clear only the submitted draft.                                                                     |
 | Conflict                               | Accept the matching confirmed disk contents, explain the refusal and keep unsaved text available to copy. Never attach it to the new occupant of a line.                                                                                        |

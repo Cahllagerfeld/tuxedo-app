@@ -7,6 +7,7 @@ import { FileSystem } from "effect/FileSystem";
 import * as PlatformError from "effect/PlatformError";
 
 import { WorkspaceSession, workspaceSessionLayer, Identity, identityLayer } from "@tuxedo/backend";
+import type { TodoFileChange } from "@tuxedo/contracts";
 
 import { readConfirmation } from "./testing/read-confirmation";
 
@@ -14,6 +15,7 @@ type SessionDependencies = {
 	filesystem?: FileSystem;
 	identity?: Identity["Service"];
 	initial?: string;
+	onTodoFileChanged?: (event: TodoFileChange) => void;
 };
 
 const setup = (dependencies: SessionDependencies = {}) =>
@@ -23,7 +25,11 @@ const setup = (dependencies: SessionDependencies = {}) =>
 		const todoPath = join(directory, "todo.txt");
 		yield* fs.writeFileString(todoPath, dependencies.initial ?? "First\r\nLast");
 		const services = yield* Layer.build(
-			workspaceSessionLayer(join(directory, "workspaces.json")).pipe(
+			workspaceSessionLayer(
+				join(directory, "workspaces.json"),
+				undefined,
+				dependencies.onTodoFileChanged
+			).pipe(
 				Layer.provide(Layer.succeed(FileSystem, dependencies.filesystem ?? fs)),
 				Layer.provide(
 					dependencies.identity ? Layer.succeed(Identity, dependencies.identity) : identityLayer
@@ -71,6 +77,32 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("Effect Todo-item edi
 			expect(yield* fs.readFileString(todoPath)).toBe(
 				"First\r\nLast\r\n(B) 2020-05-24 Added\r\n2019-01-01 Dated"
 			);
+		})
+	);
+
+	it.effect("the Quick add panel appends after unseen changes and tells the List", () =>
+		Effect.gen(function* () {
+			const changes: TodoFileChange[] = [];
+			const { fs, todoPath, session, target } = yield* setup({
+				identity: fixedDate,
+				onTodoFileChanged: (event) => changes.push(event),
+			});
+			const { scope, workspaceId } = target;
+			yield* fs.writeFileString(todoPath, "First\r\nExternal\r\n");
+			const added = yield* session.quickAddLine({ workspaceId, raw: "Panel" });
+			if (added.status !== "applied") throw Error(JSON.stringify(added));
+			const contents = "First\r\nExternal\r\n2030-01-02 Panel\r\n";
+			expect(yield* fs.readFileString(todoPath)).toBe(contents);
+			const { revision } = added.confirmed;
+			expect(changes).toMatchObject([{ scope, revision, workspaceId }]);
+
+			expect(
+				yield* session.quickAddLine({ workspaceId: crypto.randomUUID(), raw: "Elsewhere" })
+			).toMatchObject({ status: "rejected" });
+			expect(yield* fs.readFileString(todoPath)).toBe(contents);
+
+			yield* session.undoTodo({ scope, revision, workspaceId });
+			expect(yield* fs.readFileString(todoPath)).toBe("First\r\nExternal\r\n");
 		})
 	);
 

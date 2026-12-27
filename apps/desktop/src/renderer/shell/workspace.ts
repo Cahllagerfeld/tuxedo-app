@@ -1,19 +1,18 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 
-import { WorkspaceCreationRequest } from "@tuxedo/contracts";
+import { EditWorkspaceRequest } from "@tuxedo/contracts";
 
-export const WorkspaceColor = WorkspaceCreationRequest.fields.color;
+export const WorkspaceColor = EditWorkspaceRequest.fields.color;
 export type WorkspaceColor = typeof WorkspaceColor.Type;
 
 export const SwitcherPlace = Schema.Literals(["sidebar", "header"]);
 export type SwitcherPlace = typeof SwitcherPlace.Type;
 
 export const WorkspaceForm = Schema.Struct({
+	workspaceId: Schema.String,
 	name: Schema.String,
 	color: WorkspaceColor,
-	todoPath: Schema.String,
-	creationToken: Schema.optional(Schema.String),
 	submitted: Schema.Boolean,
 	error: Schema.NullOr(Schema.String),
 });
@@ -37,8 +36,8 @@ export const WorkspaceAction = UiSchema.TaggedEnum({
 	ClosedMenu: {},
 	OpenedOptions: { workspaceId: Schema.String },
 	ClosedOptions: {},
-	StartedCreation: {},
-	ClosedCreation: {},
+	StartedEdit: { workspaceId: Schema.String, name: Schema.String, color: WorkspaceColor },
+	ClosedEdit: {},
 	EditedName: { name: Schema.String },
 	PickedColor: { color: WorkspaceColor },
 	SubmittedInvalid: {},
@@ -55,14 +54,6 @@ export const initialWorkspace: WorkspaceState = {
 	removal: null,
 };
 
-const emptyForm: WorkspaceForm = {
-	name: "",
-	color: "blue",
-	todoPath: "",
-	submitted: false,
-	error: null,
-};
-
 const editForm = (state: WorkspaceState, edit: Partial<WorkspaceForm>): WorkspaceState =>
 	state.form === null ? state : { ...state, form: { ...state.form, ...edit, error: null } };
 
@@ -76,9 +67,14 @@ export function updateWorkspace(state: WorkspaceState, action: WorkspaceAction):
 			return { ...state, options: action.workspaceId };
 		case "ClosedOptions":
 			return { ...state, options: null };
-		case "StartedCreation":
-			return { ...initialWorkspace, form: emptyForm };
-		case "ClosedCreation":
+		case "StartedEdit": {
+			const { workspaceId, name, color } = action;
+			return {
+				...initialWorkspace,
+				form: { workspaceId, name, color, submitted: false, error: null },
+			};
+		}
+		case "ClosedEdit":
 			return { ...state, form: null };
 		case "EditedName":
 			return editForm(state, { name: action.name });
@@ -96,23 +92,6 @@ export function updateWorkspace(state: WorkspaceState, action: WorkspaceAction):
 				return { ...state, removal: { ...state.removal, error: action.message } };
 			return state;
 	}
-}
-
-export function pickedFile(
-	state: WorkspaceState,
-	choice: { readonly todoPath: string; readonly creationToken?: string }
-): WorkspaceState {
-	if (state.form === null) return state;
-	const { creationToken: _, ...form } = state.form;
-	return {
-		...state,
-		form: {
-			...form,
-			todoPath: choice.todoPath,
-			...(choice.creationToken === undefined ? {} : { creationToken: choice.creationToken }),
-			error: null,
-		},
-	};
 }
 
 export const workspaceModal = (state: WorkspaceState): boolean =>
