@@ -1,6 +1,6 @@
 # Use Effect for backend orchestration
 
-**Status** — Current for main and backend. [ADR-0009](0009-build-the-desktop-renderer-with-effect-ui.md) replaced the SvelteKit loader ownership, Superforms validation and renderer test seams described below. Raw-line editing requires the exact confirmed file rather than a targeted-line check. The pinned Effect version is now 4.2.1, matching the read-only reference.
+**Status** — Current for main and backend. [ADR-0009](0009-build-the-desktop-renderer-with-effect-ui.md) replaced the SvelteKit loader ownership, Superforms validation and renderer test seams described below. Raw-line editing requires the exact confirmed file rather than a targeted-line check. The pinned Effect version is now 4.2.2, matching the read-only reference.
 
 Use Effect 4 for Electron main-process orchestration, retaining the Electron-independent backend in ADR-0004. Renderer ownership follows [ADR-0008](0008-simplify-loader-owned-dataflow.md): SvelteKit loaders own displayed data and commands invalidate their dependencies. The desktop API remains narrow, plain-data, and Promise-based. Todo files and the version-1 JSON Workspace catalogue keep their existing formats; this adoption requires no user-data migration. The specification is [issue #91](https://github.com/Cahllagerfeld/tuxedo-app/issues/91).
 
