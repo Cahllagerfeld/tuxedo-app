@@ -349,7 +349,8 @@ const startup = Effect.gen(function* () {
 		hidden: testHidden,
 		guard: quickAddGuard,
 		quitting: () => quitting,
-		readSession: () => backend.readSession({}),
+		// Observation stops with the List window, and no List then needs to hear of a newer revision.
+		readSession: () => (mainWindow === null ? backend.refreshSession({}) : backend.readSession({})),
 		addLine: backend.quickAddLine,
 		openMainWindow: () => {
 			if (mainWindow === null) return activate();

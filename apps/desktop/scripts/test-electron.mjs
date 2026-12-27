@@ -468,8 +468,11 @@ try {
 		main.close();
 		return closed;
 	});
+	await writeFile(todoPath, `${external}Changed while closed +Unseen\n`);
 	await openPanel();
-	await panelField.fill("Without a window");
+	await panelField.pressSequentially("Without a window +Uns");
+	await panel.getByRole("option", { name: "+Unseen", exact: true }).waitFor();
+	await panelField.press("Tab");
 	await panelField.press("Enter");
 	await panel.waitForFunction(() => document.querySelector("textarea").value === "");
 	const reopened = application.waitForEvent("window");

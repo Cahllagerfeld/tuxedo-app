@@ -16,6 +16,8 @@ import { QuickAddHost } from "./QuickAddHost";
 const UNCERTAIN =
 	"Tuxedo could not confirm whether this was saved. Check the List before adding it again.";
 
+const NO_FILE = "No Todo file is open. Open one in Tuxedo, then add this item.";
+
 const Message = UiSchema.TaggedEnum({
 	Opened: { confirmed: Confirmed, today: Schema.String },
 	ChangedEditor: { action: EditorAction },
@@ -84,7 +86,8 @@ const close = Definition.update(($) =>
 const submit = Definition.update(($) => {
 	const { draft, shown } = $.model;
 	const workspaceId = activeWorkspaceId(shown);
-	if (draft === null || draftStatus(draft) !== "dirty" || workspaceId === null) return $.model;
+	if (draft === null || draftStatus(draft) !== "dirty") return $.model;
+	if (workspaceId === null) return failed($.model, NO_FILE);
 	const parsed = quickAddLineRequestSchema.safeParse({ workspaceId, raw: draft.text });
 	if (!parsed.success)
 		return failed($.model, parsed.error.issues[0]?.message ?? "Enter a valid Todo item.");
@@ -135,8 +138,9 @@ export const QuickAddPanel = Definition.make({
 		ClickedAway: ($) => $.run(Dismiss.make({})),
 	},
 	view: (h, model) => {
-		if (!isReady(model.shown)) return h.main();
-		const workspace = activeWorkspace(model.shown);
+		if (model.shown === null) return h.main();
+		// Unsaved text stays reachable after its Todo file closes.
+		const workspace = isReady(model.shown) ? activeWorkspace(model.shown) : undefined;
 		const saving = draftStatus(model.draft) === "saving";
 		return h.main.class("fixed inset-0 p-5").children(
 			h.div

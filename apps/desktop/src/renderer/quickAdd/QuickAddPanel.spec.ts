@@ -55,6 +55,17 @@ layer(TestHost.layer(), { buildPerTest: true })("Quick add panel", (it) => {
 				yield* Queue.offer(opened, { ...session, revision: 4 });
 				yield* play.expect(field).toHaveValue("Call Sam +Launch");
 				expect(dismissed).toBe(0);
+
+				const catalogue = { version: 1 as const, active_workspace_id: null, workspaces: [] };
+				yield* Queue.offer(opened, {
+					...session,
+					revision: 5,
+					session: { status: "empty", catalogue, warning: null },
+				});
+				yield* play.expect(Locator.text("Adds to Work")).toBeAbsent();
+				yield* play.press("Enter");
+				yield* play.expect(field).toHaveValue("Call Sam +Launch");
+				expect(requests).toHaveLength(2);
 				yield* play.press("Escape");
 				yield* play.expect(field).toHaveValue("");
 				expect(dismissed).toBe(1);

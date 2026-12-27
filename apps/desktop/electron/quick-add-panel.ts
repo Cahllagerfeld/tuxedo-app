@@ -30,7 +30,7 @@ export const quickAddPanel = (options: {
 	readonly quitting: () => boolean;
 	readonly readSession: () => Promise<ConfirmedSession>;
 	readonly addLine: DesktopAPI["quickAddLine"];
-	/** Without an open Todo file there is nothing to add to, so the main window takes over. */
+	/** Without an open Todo file or unsaved text to show, the main window takes over. */
 	readonly openMainWindow: () => void;
 }) =>
 	Effect.gen(function* () {
@@ -83,7 +83,8 @@ export const quickAddPanel = (options: {
 		const open = async () => {
 			const confirmed = await options.readSession();
 			if (options.quitting() || window.isDestroyed()) return;
-			if (confirmed.session.status !== "ready") return options.openMainWindow();
+			if (confirmed.session.status !== "ready" && options.guard.open)
+				return options.openMainWindow();
 			window.webContents.send(
 				quickAddOpenedEvent.channel,
 				quickAddOpenedEvent.payload.parse(confirmed)

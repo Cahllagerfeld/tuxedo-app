@@ -31,7 +31,9 @@ export class QuickAddHost extends Context.Service<
 					(remove) => Effect.sync(remove)
 				)
 			),
-			add: (request) => call("quickAddLine", () => bridge.quickAddLine(request)),
+			// No reply deadline: the panel cannot check the List, so a slow save stays pending rather
+			// than inviting a second one.
+			add: (request) => call("quickAddLine", () => bridge.quickAddLine(request), false),
 			dismiss: Effect.sync(() => bridge.dismissQuickAdd()),
 		});
 }
