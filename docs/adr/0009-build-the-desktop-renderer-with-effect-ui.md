@@ -52,6 +52,7 @@ Keep the replacement under `apps/desktop/src/renderer`. Import browser-safe cont
 | `session.ts`            | Loading, start, ready and recovery transitions, outstanding operation, confirmation checks and saved views keyed by Workspace.                       |
 | `reader/`               | List, filters, selection, details and visible row projections. Keep the root's selection tied to its source revision.                                |
 | `editor/`               | Quick add and inline editor views, draft transitions, focus requests and submission rules. The draft lives in the root model, outside recycled rows. |
+| `quickAdd/`             | Quick add panel root, its page entry and its narrow bridge. It reuses the `editor/` field, suggestions and draft transitions.                        |
 | `shell/`                | Window header, Workspace menu, sidebar, Start and Recovery screens, status bar and dialogs.                                                          |
 
 Use typed messages for events and ordinary functions for calculations. Keep DOM focus, commands and subscriptions outside pure updates. For example, render the target row before requesting focus and ignore a late focus request if editing has since started elsewhere.

@@ -230,5 +230,23 @@ export function createTodoMutations(state: SessionState) {
 				result.notice
 			);
 		});
-	return { context, conflict, commit, mutateTodo, mutateTodoFile };
+	const appendToTodoFile = (
+		input: TodoIdentity,
+		label: UndoLabel,
+		transform: (contents: string) => string
+	): TodoEffect =>
+		Effect.gen(function* () {
+			const { previous, workspace } = yield* context(input);
+			const contents = yield* readContents(workspace.todo_path);
+			const result = yield* transformBody(contents, transform);
+			return yield* commit(
+				previous.session,
+				input.workspaceId,
+				workspace.todo_path,
+				contents,
+				result.contents,
+				{ contents, label }
+			);
+		});
+	return { context, conflict, commit, mutateTodo, mutateTodoFile, appendToTodoFile };
 }

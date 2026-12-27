@@ -122,14 +122,27 @@ export function reconcileDraft(draft: Draft | null, shown: ConfirmedSession | nu
 	return draft.target === null ? { ...draft, source } : detach(draft, MOVED);
 }
 
-const rawLines = (shown: ConfirmedSession | null) =>
-	isReady(shown)
-		? shown.session.todo_file.items
-				.map(({ line_number, raw }) => `${line_number} ${raw}`)
-				.join("\n")
-		: null;
+/** Whether every line kept its place and none of the lines added below repeats the edited one. */
+function onlyAppended(
+	previous: ConfirmedSession | null,
+	shown: ConfirmedSession | null,
+	target: ItemTarget
+): boolean {
+	if (!isReady(previous) || !isReady(shown)) return false;
+	const before = previous.session.todo_file.items;
+	const after = shown.session.todo_file.items;
+	return (
+		before.every((item, index) => {
+			const kept = after[index];
+			return kept?.line_number === item.line_number && kept.raw === item.raw;
+		}) && after.slice(before.length).every(({ raw }) => raw !== target.raw)
+	);
+}
 
-/** Moves a draft to a newer revision that left its Todo file alone, such as a renamed Workspace. */
+/**
+ * Moves a draft to a newer revision that left its Todo file alone, such as a renamed Workspace, or
+ * only appended to it, such as an item from the Quick add panel.
+ */
 export function rebaseDraft(
 	draft: Draft | null,
 	previous: ConfirmedSession | null,
@@ -142,7 +155,7 @@ export function rebaseDraft(
 		source.revision !== draft.source.revision &&
 		previous?.revision === draft.source.revision &&
 		sameFile(source, draft.source) &&
-		rawLines(previous) === rawLines(shown)
+		onlyAppended(previous, shown, draft.target)
 		? { ...draft, source }
 		: draft;
 }

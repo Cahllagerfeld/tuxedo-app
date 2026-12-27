@@ -78,6 +78,7 @@ export function desktopSessionBackend(runtime: ReturnType<typeof createSessionRu
 		switchWorkspace: (request) => run("switchWorkspace", request),
 		deleteWorkspace: (request) => run("deleteWorkspace", request),
 		appendTodoLine: (request) => run("appendTodoLine", request),
+		quickAddLine: (request) => run("quickAddLine", request),
 		editTodoLine: (request) => run("editTodoLine", request),
 		setTodoCompletion: (request) => run("setTodoCompletion", request),
 		bulkSetTodoCompletion: (request) => run("bulkSetTodoCompletion", request),

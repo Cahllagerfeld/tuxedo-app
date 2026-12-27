@@ -37,7 +37,12 @@ try {
 		verbatimSymlinks: true,
 	});
 	const entries = listPackage(join(bundle, "Contents/Resources/app.asar"));
-	for (const entry of ["/build/index.html", "/dist-electron/main.js", "/dist-electron/preload.cjs"])
+	for (const entry of [
+		"/build/index.html",
+		"/build/quick-add.html",
+		"/dist-electron/main.js",
+		"/dist-electron/preload.cjs",
+	])
 		assert(entries.includes(entry), entry);
 	assert(
 		!entries.some((path) => path.startsWith("/node_modules/")),

@@ -18,6 +18,8 @@ import {
 
 import { WorkspaceSession } from "@tuxedo/backend";
 import {
+	draftStatusReport,
+	quickAddDismissal,
 	systemResumedEvent,
 	todoFileChangeEvent,
 	type DesktopOperation,
@@ -26,9 +28,12 @@ import {
 } from "@tuxedo/contracts";
 
 import { createDraftGuard, guardWindow } from "./draft-guard";
-import { registerDesktopOperation, registerDraftStatus } from "./ipc";
+import { registerDesktopOperation, registerReport } from "./ipc";
 import { createTodoFileObservation } from "./observation";
+import { quickAddPanel, type QuickAddPanel } from "./quick-add-panel";
 import { createSessionRuntime, desktopSessionBackend } from "./session-runtime";
+import { denyUntrustedNavigation, isolatedPreferences } from "./window-security";
+
 const here = dirname(fileURLToPath(import.meta.url));
 app.setName("Tuxedo Electron");
 app.setPath(
@@ -51,11 +56,14 @@ const trusted = (url: string) => {
 		return false;
 	}
 };
+const preload = join(here, "preload.cjs");
 const listDirectories = () =>
 	process.env.TUXEDO_DOCUMENTS
 		? [process.env.TUXEDO_DOCUMENTS]
 		: [app.getPath("documents"), app.getPath("home")];
+const testHidden = process.env.TUXEDO_TEST_HIDDEN === "1";
 let mainWindow: BrowserWindow | null = null;
+let quickAdd: QuickAddPanel | null = null;
 
 const observation = createTodoFileObservation();
 const runtime = createSessionRuntime(
@@ -71,16 +79,30 @@ const runtime = createSessionRuntime(
 );
 const backend = desktopSessionBackend(runtime);
 const draftGuard = createDraftGuard();
+const quickAddGuard = createDraftGuard();
 let quitAllowed = false;
 let quitting = false;
+const draftsAllowQuit = () => (mainWindow === null || draftGuard.open) && quickAddGuard.open;
+const confirmQuit = async () => {
+	const main = mainWindow === null || (await draftGuard.confirm(mainWindow, "Quit"));
+	if (main && (await quickAddGuard.confirm(null, "Quit"))) return true;
+	// A later quit must ask about both drafts again.
+	draftGuard.retract();
+	quickAddGuard.retract();
+	if (main) await quickAdd?.open();
+	return false;
+};
 app.on("before-quit", (event) => {
 	if (quitAllowed) return;
 	event.preventDefault();
 	if (quitting) return;
-	if (mainWindow && !draftGuard.open) {
-		void draftGuard.confirm(mainWindow, "Quit").then((confirmed) => {
-			if (confirmed) app.quit();
-		});
+	if (!draftsAllowQuit()) {
+		void confirmQuit().then(
+			(confirmed) => {
+				if (confirmed) app.quit();
+			},
+			(error) => console.error("Quit confirmation failed", error)
+		);
 		return;
 	}
 	quitting = true;
@@ -178,13 +200,7 @@ const startup = Effect.gen(function* () {
 							width: 1200,
 							height: 850,
 							...(process.platform === "darwin" ? { titleBarStyle: "hiddenInset" as const } : {}),
-							webPreferences: {
-								preload: join(here, "preload.cjs"),
-								sandbox: true,
-								contextIsolation: true,
-								nodeIntegration: false,
-								webSecurity: true,
-							},
+							webPreferences: isolatedPreferences(preload),
 						})
 				),
 				(window) =>
@@ -211,7 +227,7 @@ const startup = Effect.gen(function* () {
 				() => powerMonitor.removeListener("resume", resumed)
 			);
 			window.once("ready-to-show", () => {
-				if (quitting || process.env.TUXEDO_TEST_HIDDEN === "1") return;
+				if (quitting || testHidden) return;
 				window.maximize();
 				window.show();
 			});
@@ -226,6 +242,8 @@ const startup = Effect.gen(function* () {
 							)
 						)
 						.catch((error) => console.error("Window release failed", error));
+				// The hidden Quick add panel would otherwise keep the app running without a window.
+				if (process.platform !== "darwin" && !quitting) app.quit();
 			};
 			yield* owned(
 				() => window.on("closed", closed),
@@ -234,35 +252,33 @@ const startup = Effect.gen(function* () {
 					if (mainWindow === window) mainWindow = null;
 				}
 			);
-			window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-			window.webContents.on("will-navigate", (event, url) => {
-				if (!trusted(url)) event.preventDefault();
-			});
-			window.webContents.on("will-redirect", (event, url) => {
-				if (!trusted(url)) event.preventDefault();
-			});
-			window.webContents.on("will-frame-navigate", (event) => {
-				if (!trusted(event.url)) event.preventDefault();
-			});
-			window.webContents.on("will-attach-webview", (event) => event.preventDefault());
+			denyUntrustedNavigation(window, trusted);
 			yield* WorkspaceSession.use((session) => session.refreshSession({}));
 			yield* Effect.promise(() => window.loadURL(devOrigin ?? "tuxedo://app/"));
 		}).pipe(Scope.provide(windowScope));
 	});
 	const getWindow = () => mainWindow;
+	const getPanel = () => quickAdd?.window ?? null;
 	const register = <K extends DesktopOperation>(
 		operation: K,
-		handler: (request: DesktopRequest<K>) => Promise<DesktopResponse<K>>
+		handler: (request: DesktopRequest<K>) => Promise<DesktopResponse<K>>,
+		sender = getWindow
 	) =>
 		Effect.acquireRelease(
-			Effect.sync(() => registerDesktopOperation(ipcMain, getWindow, trusted, operation, handler)),
+			Effect.sync(() => registerDesktopOperation(ipcMain, sender, trusted, operation, handler)),
 			(release) => Effect.sync(release)
 		);
 	yield* Effect.acquireRelease(
-		Effect.sync(() =>
-			registerDraftStatus(ipcMain, getWindow, trusted, (next) => draftGuard.report(next))
-		),
-		(release) => Effect.sync(release)
+		Effect.sync(() => [
+			registerReport(ipcMain, getWindow, trusted, draftStatusReport, (next) =>
+				draftGuard.report(next)
+			),
+			registerReport(ipcMain, getPanel, trusted, draftStatusReport, (next) =>
+				quickAddGuard.report(next)
+			),
+			registerReport(ipcMain, getPanel, trusted, quickAddDismissal, () => quickAdd?.hide()),
+		]),
+		(releases) => Effect.sync(() => releases.forEach((release) => release()))
 	);
 	yield* register("readSession", backend.readSession);
 	yield* register("refreshSession", backend.refreshSession);
@@ -279,6 +295,17 @@ const startup = Effect.gen(function* () {
 	yield* register("reorderTodo", backend.reorderTodo);
 	yield* register("appendTodoLine", backend.appendTodoLine);
 	yield* register("editTodoLine", backend.editTodoLine);
+	yield* register(
+		"quickAddLine",
+		async (request) => {
+			const outcome = await backend.quickAddLine(request);
+			if (outcome.status === "applied") quickAdd?.hide();
+			// The user may have clicked away before the save failed, so show the kept text again.
+			else if (!quickAdd?.window.isVisible()) await quickAdd?.open();
+			return outcome;
+		},
+		getPanel
+	);
 	yield* register("switchWorkspace", backend.switchWorkspace);
 	yield* register("createWorkspace", backend.createWorkspace);
 	yield* register("deleteWorkspace", backend.deleteWorkspace);
@@ -327,7 +354,7 @@ const startup = Effect.gen(function* () {
 		(release) => Effect.sync(release)
 	);
 	const activate = () => {
-		if (!quitting && BrowserWindow.getAllWindows().length === 0)
+		if (!quitting && mainWindow === null)
 			void backend.run("activate", createWindow).catch(startupFailed);
 	};
 	yield* owned(
@@ -335,6 +362,22 @@ const startup = Effect.gen(function* () {
 		() => app.removeListener("activate", activate)
 	);
 	yield* createWindow;
+	quickAdd = yield* quickAddPanel({
+		preload,
+		url: devOrigin ? `${devOrigin}/quick-add.html` : "tuxedo://app/quick-add.html",
+		trusted,
+		hidden: testHidden,
+		guard: quickAddGuard,
+		quitting: () => quitting,
+		readSession: () => backend.readSession({}),
+		openMainWindow: () => {
+			if (mainWindow === null) return activate();
+			if (testHidden) return;
+			if (mainWindow.isMinimized()) mainWindow.restore();
+			mainWindow.show();
+			app.focus({ steal: true });
+		},
+	});
 });
 function startupFailed(error: unknown) {
 	console.error("Desktop startup failed", error);

@@ -279,7 +279,7 @@ const Feedback = <M>(h: Html.H<M>, error: string | null, id: string, hint: strin
 
 const marker = "-m-1 flex size-6 shrink-0 items-center justify-center text-muted-foreground";
 
-export const QuickAdd = <M>(h: Html.H<M>, editor: EditorOptions<M>) => {
+export const QuickAdd = <M>(h: Html.H<M>, editor: EditorOptions<M>, hint = `${modKey}N`) => {
 	const { draft } = editor;
 	const dirty = draft !== null && draft.text !== "";
 	return h.div
@@ -305,7 +305,7 @@ export const QuickAdd = <M>(h: Html.H<M>, editor: EditorOptions<M>) => {
 								.key("shortcut")
 								.class("font-sans text-xs text-muted-foreground")
 								.attr("aria-hidden", "true")
-								.children(`${modKey}N`)
+								.children(hint)
 				),
 			draft?.error != null &&
 				h.div

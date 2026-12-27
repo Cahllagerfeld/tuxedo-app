@@ -7,6 +7,7 @@ import {
 	bulkDeleteTodosRequestSchema,
 	undoTodoRequestSchema,
 	appendTodoLineRequestSchema,
+	quickAddLineRequestSchema,
 	todoLineEditRequestSchema,
 	type DesktopRequest,
 } from "@tuxedo/contracts";
@@ -25,7 +26,8 @@ import { parseTodoFile, parseTodoLine } from "./todo-file";
 import { createTodoMutations } from "./todo-mutation";
 
 export function createTodoOperations(state: SessionState) {
-	const { context, conflict, commit, mutateTodo, mutateTodoFile } = createTodoMutations(state);
+	const { context, conflict, commit, mutateTodo, mutateTodoFile, appendToTodoFile } =
+		createTodoMutations(state);
 	return {
 		undoTodo: (request: DesktopRequest<"undoTodo">) =>
 			Effect.gen(function* () {
@@ -135,6 +137,19 @@ export function createTodoOperations(state: SessionState) {
 				const line = yield* attempt(() => newTodoLine(raw, today));
 				return yield* mutateTodoFile(input, "Undo creation", (contents) =>
 					appendTodoLine(contents, line)
+				);
+			}),
+		// Typed outside the List, so it appends to the current file whatever else changed it.
+		quickAddLine: (request: DesktopRequest<"quickAddLine">) =>
+			Effect.gen(function* () {
+				const { raw, workspaceId } = yield* attempt(() => quickAddLineRequestSchema.parse(request));
+				const today = new Date((yield* Identity).now());
+				const line = yield* attempt(() => newTodoLine(raw, today));
+				const { scope, revision } = yield* state.read;
+				return yield* appendToTodoFile(
+					{ scope, revision, workspaceId },
+					"Undo creation",
+					(contents) => appendTodoLine(contents, line)
 				);
 			}),
 		editTodoLine: (request: DesktopRequest<"editTodoLine">) =>

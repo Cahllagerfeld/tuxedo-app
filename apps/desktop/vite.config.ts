@@ -50,6 +50,9 @@ export default defineConfig(async (): Promise<ViteUserConfig> => ({
 	plugins: [...(process.env.VITEST ? [] : await desktopElectron()), tailwindcss()],
 	build: {
 		outDir: join(desktop, "build"),
+		rolldownOptions: {
+			input: ["index.html", "quick-add.html"].map((page) => join(desktop, "src/renderer", page)),
+		},
 		emptyOutDir: true,
 		// The renderer CSP allows fonts and images only from 'self', so never inline assets.
 		assetsInlineLimit: 0,

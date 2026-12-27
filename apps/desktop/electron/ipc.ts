@@ -2,11 +2,9 @@ import type { BrowserWindow, IpcMain, IpcMainEvent, IpcMainInvokeEvent } from "e
 
 import {
 	desktopContract,
-	draftStatusReport,
 	type DesktopOperation,
 	type DesktopRequest,
 	type DesktopResponse,
-	type DraftStatus,
 } from "@tuxedo/contracts";
 type Request<K extends DesktopOperation> = DesktopRequest<K>;
 type Response<K extends DesktopOperation> = DesktopResponse<K>;
@@ -39,16 +37,24 @@ export function registerDesktopOperation<K extends DesktopOperation>(
 	});
 	return () => ipc.removeHandler(contract.channel);
 }
-export function registerDraftStatus(
+type Report<A> = {
+	readonly channel: string;
+	readonly payload: {
+		safeParse: (input: unknown) => { success: true; data: A } | { success: false };
+	};
+};
+/** Receives a one-way renderer message from the given window only. */
+export function registerReport<A>(
 	ipc: IpcMain,
 	getWindow: () => BrowserWindow | null,
 	trusted: (url: string) => boolean,
-	report: (status: DraftStatus) => void
+	contract: Report<A>,
+	report: (payload: A) => void
 ): () => void {
 	const receive = (event: IpcMainEvent, payload: unknown) => {
-		const parsed = draftStatusReport.payload.safeParse(payload);
+		const parsed = contract.payload.safeParse(payload);
 		if (parsed.success && fromTrustedWindow(event, getWindow, trusted)) report(parsed.data);
 	};
-	ipc.on(draftStatusReport.channel, receive);
-	return () => ipc.removeListener(draftStatusReport.channel, receive);
+	ipc.on(contract.channel, receive);
+	return () => ipc.removeListener(contract.channel, receive);
 }

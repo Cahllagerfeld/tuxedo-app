@@ -10,6 +10,7 @@ import {
 	appendTodoLineRequestSchema,
 	bulkDeleteTodosRequestSchema,
 	bulkSetTodoCompletionRequestSchema,
+	quickAddLineRequestSchema,
 	reorderTodoRequestSchema,
 	setTodoCompletionRequestSchema,
 	todoLineEditRequestSchema,
@@ -30,6 +31,7 @@ import {
 	switchWorkspaceRequestSchema,
 	TodoPath,
 	UUID,
+	type ConfirmedSession,
 } from "./workspace";
 
 export {
@@ -49,6 +51,7 @@ export {
 	bulkDeleteTodosRequestSchema,
 	bulkSetTodoCompletionRequestSchema,
 	editTodoLineRequestSchema,
+	quickAddLineRequestSchema,
 	reorderTodoRequestSchema,
 	scheduleTodoLineRequestSchema,
 	setTodoCompletionRequestSchema,
@@ -147,6 +150,11 @@ export const desktopContract = {
 		request: appendTodoLineRequestSchema,
 		response: todoOutcomeSchema,
 	},
+	quickAddLine: {
+		channel: "tuxedo:quick-add-line",
+		request: quickAddLineRequestSchema,
+		response: todoOutcomeSchema,
+	},
 	editTodoLine: {
 		channel: "tuxedo:edit-todo-line",
 		request: todoLineEditRequestSchema,
@@ -229,6 +237,19 @@ export type DraftStatus = ReturnType<typeof draftStatusReport.payload.parse>;
 export type DraftStatusReporting = {
 	reportDraftStatus: (status: DraftStatus) => void;
 };
+/** Main opened the Quick add panel for the Active workspace of this ready session. */
+export const quickAddOpenedEvent = {
+	channel: "tuxedo:quick-add-opened",
+	payload: confirmedSessionSchema,
+} as const;
+export const quickAddDismissal = {
+	channel: "tuxedo:quick-add-dismissed",
+	payload: effectValidator(Schema.Null),
+} as const;
+export type QuickAddPanelBridge = {
+	onQuickAddOpened: (listener: (confirmed: ConfirmedSession) => void) => () => void;
+	dismissQuickAdd: () => void;
+};
 export function createDesktopClient(
 	invoke: (channel: string, request: unknown) => Promise<unknown>
 ): DesktopAPI {
@@ -257,6 +278,7 @@ export function createDesktopClient(
 		bulkDeleteTodos: (request) => call("bulkDeleteTodos", request),
 		deleteTodo: (request) => call("deleteTodo", request),
 		appendTodoLine: (request) => call("appendTodoLine", request),
+		quickAddLine: (request) => call("quickAddLine", request),
 		editTodoLine: (request) => call("editTodoLine", request),
 		switchWorkspace: (request) => call("switchWorkspace", request),
 		selectTodoFile: (request) => call("selectTodoFile", request),
@@ -269,6 +291,10 @@ export function createDesktopClient(
 }
 declare global {
 	interface Window {
-		desktop: DesktopAPI & TodoFileObservation & SystemResumeObservation & DraftStatusReporting;
+		desktop: DesktopAPI &
+			TodoFileObservation &
+			SystemResumeObservation &
+			DraftStatusReporting &
+			QuickAddPanelBridge;
 	}
 }

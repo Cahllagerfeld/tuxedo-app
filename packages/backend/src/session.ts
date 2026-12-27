@@ -393,6 +393,21 @@ export function sessionLayer(
 					operation("reorderTodo", "Cannot reorder Todo items: ", todos.reorderTodo(request)),
 				appendTodoLine: (request) =>
 					operation("appendTodoLine", "Cannot create Todo item: ", todos.appendTodoLine(request)),
+				// The List did not issue this write, so it learns of the new revision like an external change.
+				quickAddLine: (request) =>
+					operation(
+						"quickAddLine",
+						"Cannot create Todo item: ",
+						todos.quickAddLine(request).pipe(
+							Effect.tap((outcome) =>
+								Effect.sync(() => {
+									if (outcome.status === "rejected") return;
+									const { scope, revision, workspaceId, todo_file } = outcome.confirmed;
+									onTodoFileChanged({ scope, revision, workspaceId, todoPath: todo_file.path });
+								})
+							)
+						)
+					),
 				editTodoLine: (request) =>
 					operation("editTodoLine", "Cannot edit Todo item: ", todos.editTodoLine(request)),
 			});
