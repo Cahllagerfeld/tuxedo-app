@@ -161,7 +161,7 @@ export const QuickAddPanel = Definition.make({
 							canSubmit: !saving,
 							send: (action) => Message.ChangedEditor({ action }),
 						},
-						"Esc"
+						{ hint: "Esc" }
 					),
 					workspace !== undefined &&
 						h.p

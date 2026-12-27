@@ -17,7 +17,7 @@ export const Sidebar = <M>(
 		.attr("aria-label", "Workspace")
 		.children(
 			h.div
-				.class("flex h-(--list-header-height) shrink-0 items-center border-b border-border px-2")
+				.class("flex h-(--list-header-height) shrink-0 items-center px-2")
 				.children(SidebarSwitcherTrigger(h, switcher, projection.fileName)),
 			ReaderSidebar(h, projection, reader)
 		);

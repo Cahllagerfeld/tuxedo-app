@@ -23,7 +23,7 @@ import {
 	type SwitcherOptions,
 	type WorkspaceMessages,
 } from "./switcher";
-import { ghostButton, ghostIconButton, outlineButton, WorkspaceDot } from "./ui";
+import { ghostButton, ghostIconButton, outlineButton, sheetSurface, WorkspaceDot } from "./ui";
 import type { WorkspaceState } from "./workspace";
 
 export type ShellMessages<M> = WorkspaceMessages<M> & {
@@ -186,7 +186,7 @@ const WorkspaceView = <M>(
 		.key("sidebar")
 		.class(sidebarFrameClass(options.sidebarOpen, sheet))
 		.children(Sidebar(h, projection, options.reader, switcher));
-	return h.div.class("relative flex min-h-0 min-w-0 flex-1 overflow-hidden").children(
+	return h.div.class("relative flex min-h-0 min-w-0 flex-1").children(
 		sheet &&
 			h.div
 				.key("sidebar-backdrop")
@@ -206,7 +206,8 @@ const WorkspaceView = <M>(
 		h.main
 			.key("content")
 			.class(
-				"flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+				"flex min-h-0 min-w-0 flex-1 flex-col",
+				sheetSurface,
 				sheet && "max-md:[interactivity:inert]"
 			)
 			.children(
@@ -322,7 +323,9 @@ export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 			Header(h, options, switcher),
 			h.div
 				.class(
-					"relative m-1 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-background shadow-sm"
+					"relative m-1 flex min-h-0 min-w-0 flex-1",
+					// Every other screen has a sidebar on the frame and brings its own sheet.
+					catalogue === null && sheetSurface
 				)
 				.attr("data-slot", "app-inset")
 				.children(

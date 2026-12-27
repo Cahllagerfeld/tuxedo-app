@@ -336,7 +336,8 @@ try {
 	const edited = initial.replace(original, navigated);
 	assert.equal(await readFile(todoPath, "utf8"), edited);
 
-	await row("Plan sprint").focus();
+	// A click on its text focuses the row itself, which answers the same keys as its checkbox.
+	await page.locator("[data-virtual-list-item]").getByText("Plan sprint").click();
 	await page.keyboard.press("Space");
 	await undo("Undo completion").waitFor();
 	assert.equal(
@@ -413,11 +414,9 @@ try {
 		rescheduled.replace(/due:\S+/, (due) => `${due} t:${localDate(1)}`),
 		"Deferring keeps the Due date"
 	);
-	assert.equal(
-		await page.evaluate(() => document.activeElement?.type),
-		"checkbox",
-		"Focus moves to the next row's checkbox once the deferred one hides"
-	);
+	// The deferred row was the last one, so focus moves up once the picker has closed.
+	await page.waitForFunction(() => document.activeElement?.type === "checkbox");
+	assert.match((await focusedRow()) ?? "", /Call Mom/, "Focus moves to the row above");
 	console.log(
 		"D then Enter set today's Due date, the calendar set a date next month and S then Enter deferred until tomorrow."
 	);
@@ -563,7 +562,7 @@ try {
 	await row("One").focus();
 	const others = Array.from({ length: 60 }, (_, index) => `Other ${index}\n`).join("");
 	await writeFile(movedPath, `${others}One\n`);
-	await page.getByText("61 matching items", { exact: true }).waitFor();
+	await page.getByText("61 items", { exact: true }).waitFor();
 	await page.waitForFunction(() => document.activeElement?.type === "checkbox");
 	await page.keyboard.press("Space");
 	await undo("Undo completion").waitFor();

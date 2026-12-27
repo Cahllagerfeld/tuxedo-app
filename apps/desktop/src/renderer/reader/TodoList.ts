@@ -18,7 +18,7 @@ import {
 	ROW_HEIGHT,
 	RowNavigation,
 } from "./rowNavigation";
-import type { ReaderOptions } from "./state";
+import { placeLabel, type ReaderOptions, type ReaderState } from "./state";
 import { TodoRow, type RowActions } from "./TodoRow";
 
 const EDITOR_HEIGHT = 64;
@@ -64,22 +64,37 @@ function rowKeys(visible: readonly TodoItem[]) {
 	);
 }
 
-const emptyState = <M>(h: Html.H<M>, reader: ReaderProjection) => {
+const emptyState = <M>(h: Html.H<M>, reader: ReaderProjection, state: ReaderState) => {
 	if (reader.counts.total === 0)
 		return Empty(h, "No valid Todo items", "This Todo file did not contain any parsed Todo items.");
-	if (!reader.hasFilters && reader.filters.status === "today")
+	const { place } = state;
+	if (!reader.narrowed && place._tag !== "View") {
+		const name = place._tag === "BuiltIn" ? place.name : null;
+		if (name === "today")
+			return Empty(
+				h,
+				"Nothing left for today",
+				"Items appear here when they are due or their Show from date arrives.",
+				false
+			);
+		if (name === "completed")
+			return Empty(h, "Nothing completed yet", "Completed Todo items appear here.", false);
+		const { hiddenDeferred } = reader;
 		return Empty(
 			h,
-			"Nothing left for today",
-			"Items appear here when they are due or their Show from date arrives.",
+			name === "upcoming"
+				? "Nothing upcoming"
+				: name === "open"
+					? "Nothing open"
+					: `Nothing open in ${placeLabel(place)}`,
+			hiddenDeferred > 0
+				? `${hiddenDeferred} deferred Todo ${hiddenDeferred === 1 ? "item is" : "items are"} hidden by this Workspace's Show deferred preference.`
+				: name === "upcoming"
+					? "Open items with a Due date after today appear here."
+					: "Finished items are in Completed.",
 			false
 		);
-	if (!reader.hasFilters && reader.filters.status === "all" && reader.hiddenDeferred > 0)
-		return Empty(
-			h,
-			"No Todo items to show",
-			`${reader.hiddenDeferred} deferred Todo ${reader.hiddenDeferred === 1 ? "item is" : "items are"} hidden by this Workspace's Show deferred preference.`
-		);
+	}
 	return Empty(
 		h,
 		"No matching Todo items",
@@ -93,12 +108,12 @@ const emptyState = <M>(h: Html.H<M>, reader: ReaderProjection) => {
 export const TodoList = <M>(
 	h: Html.H<M>,
 	reader: ReaderProjection,
-	{ today, external, editor }: ReaderOptions<M>,
+	{ state, today, external, editor }: ReaderOptions<M>,
 	actions: (item: TodoItem, index: number) => RowActions<M>,
 	editing: number
 ) => {
 	const items = reader.visible;
-	const empty = items.length === 0 && emptyState(h, reader);
+	const empty = items.length === 0 && emptyState(h, reader, state);
 	const keys = rowKeys(items);
 	const rows = items.map((todo) => `${todo.line_number} ${todo.raw}`).join("\n");
 	const dataset = `${reader.workspace.id}:${reader.path}`;

@@ -25,11 +25,10 @@
 	--input: oklch(0.922 0 0);
 	--ring: oklch(0.708 0 0);
 	--radius: 0.625rem;
-	--sidebar: oklch(0.985 0 0);
+	--sidebar: var(--window-background);
 	--sidebar-foreground: oklch(0.145 0 0);
-	--sidebar-accent: oklch(0.97 0 0);
+	--sidebar-accent: oklch(0.895 0 0);
 	--sidebar-accent-foreground: oklch(0.205 0 0);
-	--sidebar-border: oklch(0.922 0 0);
 	--priority-a: oklch(0.55 0.19 25);
 	--priority-a-muted: oklch(0.95 0.03 25);
 	--priority-b: oklch(0.5 0.14 155);
@@ -57,11 +56,10 @@
 		--border: oklch(1 0 0 / 10%);
 		--input: oklch(1 0 0 / 15%);
 		--ring: oklch(0.556 0 0);
-		--sidebar: oklch(0.205 0 0);
+		--sidebar: var(--window-background);
 		--sidebar-foreground: oklch(0.985 0 0);
-		--sidebar-accent: oklch(0.269 0 0);
+		--sidebar-accent: oklch(0.36 0 0);
 		--sidebar-accent-foreground: oklch(0.985 0 0);
-		--sidebar-border: oklch(1 0 0 / 10%);
 		--priority-a: oklch(0.76 0.16 25);
 		--priority-a-muted: oklch(0.3 0.06 25);
 		--priority-b: oklch(0.78 0.12 155);
@@ -76,7 +74,6 @@
 	--color-window-background: var(--window-background);
 	--font-sans: "Figtree Variable", sans-serif;
 	--font-mono: "JetBrains Mono Variable", monospace;
-	--color-sidebar-border: var(--sidebar-border);
 	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
 	--color-sidebar-accent: var(--sidebar-accent);
 	--color-sidebar-foreground: var(--sidebar-foreground);

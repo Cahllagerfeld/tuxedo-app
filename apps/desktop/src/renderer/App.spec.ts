@@ -10,8 +10,18 @@ import { App } from "./App";
 import { Desktop, DesktopError, type ObservationSignal } from "./Desktop";
 import { EditorAction } from "./editor/state";
 import { changedEditor, type EditorModel } from "./editor/transitions";
-import { changeReader, projectReader } from "./reader/projection";
-import { initialReader, ReaderAction, targetOf, type ReaderState } from "./reader/state";
+import { changeReader, projectReader, reconcileReader } from "./reader/projection";
+import {
+	BuiltInPlace,
+	initialReader,
+	openPlace,
+	Place,
+	placeFilters,
+	ReaderAction,
+	targetOf,
+	updateReader,
+	type ReaderState,
+} from "./reader/state";
 import { initialSession } from "./session/state";
 import { confirmed, item, path, scope, workspaceId } from "./testing/session";
 
@@ -105,7 +115,7 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 				expect(reads).toEqual({ read: 1, refresh: 0 });
 
 				yield* Deferred.succeed(reply, undefined);
-				yield* play.expect(callSam).toBeChecked();
+				yield* play.expect(callSam).toBeAbsent();
 				yield* play.expect(Locator.text("Water plants")).toExist();
 				expect(reads).toEqual({ read: 1, refresh: 1 });
 				expect(writes).toHaveLength(1);
@@ -204,12 +214,89 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 	);
 });
 
-describe("Today", () => {
-	const today = "2026-12-20";
-	const entry = (line: number, raw: string, fields: Partial<TodoItem>): TodoItem => ({
-		...item(line, raw, false),
-		...fields,
+const today = "2026-12-20";
+const entry = (line: number, raw: string, fields: Partial<TodoItem>): TodoItem => ({
+	...item(line, raw, false),
+	...fields,
+});
+const at = (place: Place): ReaderState =>
+	updateReader(initialReader, ReaderAction.WentTo({ place }));
+
+describe("Places", () => {
+	const work = { projects: ["work"], contexts: ["desk"] };
+	const items = [
+		entry(1, "Later", { ...work, metadata: { due: "2026-12-30" } }),
+		entry(2, "Sooner", { metadata: { due: "2026-12-24" } }),
+		entry(3, "Deferred", { ...work, metadata: { due: "2026-12-24", t: "2026-12-23" } }),
+		entry(4, "Done", { ...work, completed: true }),
+		entry(5, "Done at home", { projects: ["home"], completed: true }),
+	];
+	const { session } = confirmed(1, items);
+	const project = Place.Project({ project: "work" });
+	const lines = (state: ReaderState) =>
+		projectReader(session, today, state).visible.map((todo) => todo.line_number);
+
+	test("lists what the sidebar counts, with Upcoming by Due date", () => {
+		expect(lines(at(Place.BuiltIn({ name: "upcoming" })))).toEqual([2, 1]);
+		expect(lines(at(project))).toEqual([1]);
+		const reader = projectReader(session, today, initialReader);
+		expect(reader.projects).toEqual([{ value: "work", count: 1 }]);
+		for (const name of BuiltInPlace.literals) {
+			const place = Place.BuiltIn({ name });
+			expect(reader.countFor(placeFilters(place))).toBe(lines(at(place)).length);
+		}
 	});
+
+	test("clears filters back to the place, and drops them on the way to another", () => {
+		const narrow = ReaderAction.ToggledContext({ context: "desk" });
+		const narrowed = changeReader(at(project), narrow, items, today);
+		expect(projectReader(session, today, narrowed).narrowed).toBe(true);
+		const cleared = changeReader(narrowed, ReaderAction.ClearedFilters(), items, today);
+		expect(cleared).toEqual(at(project));
+		const left = changeReader(narrowed, ReaderAction.WentTo({ place: openPlace }), items, today);
+		expect(left).toEqual(initialReader);
+	});
+
+	test("stays in a Project after its last open item, until the file no longer names it", () => {
+		const finished = items.filter((todo) => todo.completed);
+		const kept = reconcileReader(at(project), finished, today);
+		expect(kept).toEqual(at(project));
+		const { projects } = projectReader(confirmed(2, finished).session, today, kept);
+		expect(projects).toEqual([{ value: "work", count: 0 }]);
+		expect(reconcileReader(kept, [items[4]], today)).toEqual(initialReader);
+	});
+});
+
+describe("Quick add", () => {
+	test("adds the Project and Context of its List that the line does not name", () => {
+		const items = [entry(1, "Call Sam", { projects: ["work"], contexts: ["desk"] })];
+		const narrowed = changeReader(
+			at(Place.Project({ project: "work" })),
+			ReaderAction.ToggledContext({ context: "desk" }),
+			items,
+			today
+		);
+		const sent = (reader: ReaderState, text: string) => {
+			const model: EditorModel = {
+				...initialSession,
+				shown: confirmed(1, items),
+				listening: true,
+				draft: null,
+				reader,
+				today,
+			};
+			const typed = changedEditor(model, EditorAction.ChangedText({ text, caret: null })).state;
+			return changedEditor(typed, EditorAction.Submitted()).state.pending;
+		};
+		const raw = (line: string) => ({ request: { raw: line } });
+		expect(sent(narrowed, "Water plants ")).toMatchObject(raw("Water plants +work @desk"));
+		expect(sent(narrowed, "Water @desk plants")).toMatchObject(raw("Water @desk plants +work"));
+		expect(sent(initialReader, "Water plants")).toMatchObject(raw("Water plants"));
+		expect(sent(narrowed, "  ")).toBeNull();
+	});
+});
+
+describe("Today", () => {
 	const past = "2026-12-01";
 	const future = "2026-12-24";
 	const items = [
@@ -225,23 +312,13 @@ describe("Today", () => {
 		entry(10, "Invalid dates", { metadata: { due: "0000", t: "soon" } }),
 		entry(11, "Completed", { completed: true, metadata: { due: past, t: past } }),
 	];
-	const inToday: ReaderState = {
-		...initialReader,
-		filters: { ...initialReader.filters, status: "today" },
-	};
+	const inToday = at(Place.BuiltIn({ name: "today" }));
 	const shown = confirmed(1, items);
 
 	test("has fixed membership and order whatever the saved preferences", () => {
 		const { session } = confirmed(1, items, { sort_order: "due", show_deferred: true });
 		const { visible } = projectReader(session, today, inToday);
 		expect(visible.map((todo) => todo.line_number)).toEqual([6, 5, 4, 7, 2, 3, 1]);
-	});
-
-	test("drops the Due date filter and facets that Today does not have", () => {
-		const filters = { ...initialReader.filters, project: "work", due: "upcoming" as const };
-		const chose = ReaderAction.ChoseStatus({ status: "today" });
-		const entered = changeReader({ ...initialReader, filters }, chose, items, today);
-		expect(entered.filters).toEqual(inToday.filters);
 	});
 
 	test("refuses a reorder while file sort is saved", () => {

@@ -16,6 +16,7 @@ import {
 	byCreation,
 	outlineButton,
 	primaryButton,
+	sheetSurface,
 	sidebarSurface,
 	WorkspaceDot,
 	type Workspace,
@@ -132,7 +133,7 @@ export const Start = <M>(
 			.attr("aria-label", "Workspace")
 			.children(
 				h.div
-					.class("flex h-(--list-header-height) shrink-0 items-center gap-2.5 border-b px-4")
+					.class("flex h-(--list-header-height) shrink-0 items-center gap-2.5 px-4")
 					.children(
 						h.span
 							.class("size-2.5 shrink-0 rounded-full border border-dashed border-muted-foreground")
@@ -148,7 +149,7 @@ export const Start = <M>(
 					)
 			),
 		h.main
-			.class("flex min-h-0 min-w-0 flex-1 flex-col")
+			.class("flex min-h-0 min-w-0 flex-1 flex-col", sheetSurface)
 			.attr("aria-label", "New list")
 			.children(
 				h.div
@@ -233,10 +234,7 @@ export const Recovery = <M>(h: Html.H<M>, options: RecoveryOptions<M>) => {
 		ActionButton(h, style, label, message, options);
 	return h.div.class("flex min-h-0 min-w-0 flex-1 max-md:flex-col").children(
 		h.nav
-			.class(
-				sidebarSurface,
-				"min-h-0 max-md:max-h-1/2 max-md:w-full max-md:border-r-0 max-md:border-b"
-			)
+			.class(sidebarSurface, "min-h-0 max-md:max-h-1/2 max-md:w-full")
 			.attr("aria-label", "Workspaces")
 			.children(
 				Scrollable(h, { content: "p-2", tabStop: false }, [
@@ -255,42 +253,44 @@ export const Recovery = <M>(h: Html.H<M>, options: RecoveryOptions<M>) => {
 						.children(Icon(h, FolderOpen, "size-3.5"), "Open Todo file…"),
 				])
 			),
-		h.main.class("min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-10 sm:px-10").children(
-			active !== undefined && warning !== null
-				? [
-						h.div
-							.key("warning")
-							.attr("role", "alert")
-							.children(
-								h.h1
-									.class("text-xl font-semibold tracking-tight")
-									.children(`Can’t open ${active.name}`),
-								h.p.class("mt-2 max-w-prose text-sm text-muted-foreground").children(warning),
-								h.p.class("mt-1 text-sm").children(FilePath(h, active.todo_path))
-							),
-						h.div
-							.key("actions")
-							.class("mt-6 flex flex-wrap gap-2")
-							.children(
-								button(primaryButton, "Locate file…", messages.locateFile(active.id)),
-								button(outlineButton, "Try again", messages.refresh)
-							),
-					]
-				: [
-						h.h1
-							.key("title")
-							.class("text-xl font-semibold tracking-tight")
-							.children("No Workspace open"),
-						h.p
-							.key("hint")
-							.class("mt-2 text-sm text-muted-foreground")
-							.children("Choose a saved Workspace, or start another Todo file."),
-						h.div
-							.key("actions")
-							.class("mt-6 flex flex-wrap gap-2")
-							.children(button(outlineButton, "New Todo file…", messages.createFile)),
-					],
-			h.div.class("mt-4 min-h-5 text-xs text-muted-foreground").children(Activity(h, activity))
-		)
+		h.main
+			.class(sheetSurface, "min-h-0 min-w-0 flex-1 overflow-y-auto! px-6 py-10 sm:px-10")
+			.children(
+				active !== undefined && warning !== null
+					? [
+							h.div
+								.key("warning")
+								.attr("role", "alert")
+								.children(
+									h.h1
+										.class("text-xl font-semibold tracking-tight")
+										.children(`Can’t open ${active.name}`),
+									h.p.class("mt-2 max-w-prose text-sm text-muted-foreground").children(warning),
+									h.p.class("mt-1 text-sm").children(FilePath(h, active.todo_path))
+								),
+							h.div
+								.key("actions")
+								.class("mt-6 flex flex-wrap gap-2")
+								.children(
+									button(primaryButton, "Locate file…", messages.locateFile(active.id)),
+									button(outlineButton, "Try again", messages.refresh)
+								),
+						]
+					: [
+							h.h1
+								.key("title")
+								.class("text-xl font-semibold tracking-tight")
+								.children("No Workspace open"),
+							h.p
+								.key("hint")
+								.class("mt-2 text-sm text-muted-foreground")
+								.children("Choose a saved Workspace, or start another Todo file."),
+							h.div
+								.key("actions")
+								.class("mt-6 flex flex-wrap gap-2")
+								.children(button(outlineButton, "New Todo file…", messages.createFile)),
+						],
+				h.div.class("mt-4 min-h-5 text-xs text-muted-foreground").children(Activity(h, activity))
+			)
 	);
 };

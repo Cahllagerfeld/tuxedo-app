@@ -62,11 +62,11 @@ export const SaveViewDialog = <M>(
 							)
 							.children(
 								h.div.children(
-									dialog.title(h.h2.class("text-base font-medium")).children("Save current view"),
+									dialog.title(h.h2.class("text-base font-medium")).children("Pin this view"),
 									dialog
 										.description(h.p.class("mt-1 text-muted-foreground"))
 										.children(
-											"Save the current search, completion status and filters for this Workspace. Date categories stay relative to today."
+											"Keeps the current place, search and filters in this Workspace's sidebar. Date categories stay relative to today."
 										)
 								),
 								Form(h, {
@@ -108,7 +108,7 @@ export const SaveViewDialog = <M>(
 														)
 														.attr("type", "submit")
 														.disabled(!options.canWriteViews)
-														.children("Save view")
+														.children("Pin")
 												)
 										),
 								})

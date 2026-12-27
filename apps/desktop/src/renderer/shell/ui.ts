@@ -29,7 +29,10 @@ export const primaryButton = `${button} bg-primary text-primary-foreground hover
 export const destructiveButton = `${button} bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30`;
 
 export const sidebarSurface =
-	"flex w-(--sidebar-width) shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground";
+	"flex w-(--sidebar-width) shrink-0 flex-col bg-sidebar text-sidebar-foreground";
+// The raised surface on the window frame. The sidebar stays on the frame beside it.
+export const sheetSurface =
+	"overflow-hidden rounded-xl border border-border bg-background shadow-sm";
 
 export const menuPositioner = "z-50 m-0 overflow-visible border-0 bg-transparent p-0 outline-none";
 const menuSurface =

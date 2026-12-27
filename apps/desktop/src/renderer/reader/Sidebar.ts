@@ -1,344 +1,188 @@
-import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { Input } from "effect/ui/kit";
-import {
-	Check,
-	ChevronDown,
-	Circle,
-	CircleCheck,
-	List,
-	Plus,
-	Search,
-	Sun,
-	Trash2,
-	X,
-} from "lucide";
+import { CalendarDays, Circle, CircleCheck, PinOff, Sun } from "lucide";
 
 import type { SavedView } from "@tuxedo/contracts";
 
 import { Icon } from "../shell/icon";
 import { Scrollable } from "../shell/scroll";
-import { dueLabels } from "../todoMetadata";
-import type { ReaderProjection } from "./projection";
+import type { Destination, ReaderProjection } from "./projection";
 import { ViewsError } from "./SaveViewDialog";
 import {
-	ReaderAction,
-	DueFilter,
+	BuiltInPlace,
+	builtInLabels,
 	type FacetKind,
-	type FilterSection,
-	filtersDue,
+	Place,
+	placeFilters,
+	placeLabel,
+	ReaderAction,
 	type ReaderOptions,
-	ReaderStatus,
-	sameFilters,
-	statusLabels,
 } from "./state";
-import {
-	iconButton,
-	input,
-	outlineButton,
-	sidebarHeading,
-	sidebarItem,
-	sidebarToggle,
-	smallButton,
-} from "./styles";
+import { iconButton, sidebarHeading, sidebarItem } from "./styles";
 
-const statusDetails = {
-	today: { icon: Sun, count: "today" },
-	all: { icon: List, count: "total" },
-	open: { icon: Circle, count: "open" },
-	completed: { icon: CircleCheck, count: "completed" },
-} as const satisfies Record<ReaderStatus, unknown>;
+const builtInIcons = { today: Sun, upcoming: CalendarDays, open: Circle, completed: CircleCheck };
 
-const FACET_PREVIEW = 5;
-
-const matches = (label: string, search: string) =>
-	label.toLocaleLowerCase().includes(search.toLocaleLowerCase());
+// How many Projects and Contexts show before "more": the busiest, in alphabetical order.
+const PREVIEW = 6;
 
 const Count = <M>(h: Html.H<M>, count: number) =>
+	count > 0 &&
 	h.span
-		.class("ml-auto shrink-0 text-xs text-muted-foreground tabular-nums")
+		.class("ml-auto shrink-0 pl-2 text-xs text-sidebar-foreground/60 tabular-nums")
 		.children(String(count));
 
-const Note = <M>(h: Html.H<M>, text: string) =>
-	h.p.class("px-2 py-1.5 text-xs text-muted-foreground").children(text);
-
-const Section = <M, C extends View.Children<M>>(
+const placeLink = <M>(
 	h: Html.H<M>,
 	options: ReaderOptions<M>,
-	section: FilterSection,
-	label: string,
-	children: () => C,
-	forcedOpen = false
-) => {
-	const open = forcedOpen || !options.state.collapsed.includes(section);
-	return h.section
-		.key(section)
-		.class("min-w-0 shrink-0 px-2")
-		.attr("aria-label", label)
-		.children(
-			h.button
-				.class(sidebarToggle)
-				.attrs({ type: "button", "aria-expanded": `${open}` })
-				.on("click", options.change(ReaderAction.ToggledSection({ section, open: !open })))
-				.children(label, Icon(h, ChevronDown, open ? "size-3.5" : "size-3.5 -rotate-90")),
-			open && h.div.class("min-w-0 pb-2").children(children())
-		);
+	place: Place,
+	current: boolean,
+	name: string
+) =>
+	h.button
+		.class(sidebarItem)
+		.attrs({
+			type: "button",
+			title: name,
+			"aria-label": name,
+			"aria-current": current ? "page" : "false",
+		})
+		.on("click", options.change(ReaderAction.WentTo({ place })));
+
+const BuiltIns = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) => {
+	const { place } = options.state;
+	return h.ul.class("space-y-0.5").children(
+		BuiltInPlace.literals.map((name, index) => {
+			const target = Place.BuiltIn({ name });
+			const current = place._tag === "BuiltIn" && place.name === name;
+			return h.li.key(name).children(
+				placeLink(h, options, target, current, builtInLabels[name])
+					.attr("aria-keyshortcuts", `Meta+${index + 1} Control+${index + 1}`)
+					.children(
+						h.span.class("text-sidebar-foreground/60").children(Icon(h, builtInIcons[name])),
+						builtInLabels[name],
+						name !== "completed" && Count(h, reader.countFor(placeFilters(target)))
+					)
+			);
+		})
+	);
 };
 
-const Overview = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) =>
-	h.section
-		.class("flex min-w-0 flex-col p-2")
-		.attr("aria-label", "Overview")
-		.children(
-			h.h2.class(sidebarHeading).children("Overview"),
-			h.ul.class("space-y-0.5").children(
-				ReaderStatus.literals.map((status, index) =>
-					h.li.key(status).children(
-						h.button
-							.class(sidebarItem)
-							.attrs({
-								type: "button",
-								"aria-pressed": `${reader.filters.status === status}`,
-								"aria-keyshortcuts": `Meta+${index + 1} Control+${index + 1}`,
-							})
-							.on("click", options.change(ReaderAction.ChoseStatus({ status })))
-							.children(
-								h.span.class("text-muted-foreground").children(Icon(h, statusDetails[status].icon)),
-								h.span.children(statusLabels[status]),
-								Count(h, reader.counts[statusDetails[status].count])
-							)
-					)
-				)
-			)
-		);
-
-const SavedViewRow = <M>(
+const PinnedView = <M>(
 	h: Html.H<M>,
 	view: SavedView,
 	reader: ReaderProjection,
 	options: ReaderOptions<M>
-) =>
-	h.li
+) => {
+	const { place } = options.state;
+	const current = place._tag === "View" && place.viewId === view.id;
+	const target = Place.View({ viewId: view.id, filters: view.filters });
+	return h.li
 		.key(view.id)
-		.class("group/view flex min-w-0 items-center gap-0.5")
+		.class("group/view relative min-w-0")
 		.children(
-			h.button
-				.class(sidebarItem, "flex-1")
-				.attrs({
-					type: "button",
-					title: view.name,
-					"aria-pressed": `${options.state.retainAbsent && sameFilters(reader.filters, view.filters)}`,
-				})
-				.on("click", options.change(ReaderAction.AppliedView({ filters: view.filters })))
-				.children(h.span.class("min-w-0 truncate").children(view.name)),
+			placeLink(h, options, target, current, view.name).children(
+				h.span.class("min-w-0 truncate").children(view.name),
+				h.span
+					.class("ml-auto group-focus-within/view:invisible group-hover/view:invisible")
+					.children(Count(h, reader.countFor(view.filters)))
+			),
 			h.button
 				.class(
 					iconButton,
-					"size-7 text-muted-foreground opacity-0 group-hover/view:opacity-100 focus-visible:opacity-100"
+					"absolute top-0.5 right-0.5 size-7 text-muted-foreground opacity-0 group-hover/view:opacity-100 focus-visible:opacity-100"
 				)
-				.attrs({ type: "button", "aria-label": `Delete saved view ${view.name}` })
+				.attrs({ type: "button", title: "Unpin", "aria-label": `Unpin ${view.name}` })
 				.disabled(!options.canWriteViews)
 				.on("click", options.deleteView(view.id))
-				.children(Icon(h, Trash2, "size-3.5"))
+				.children(Icon(h, PinOff, "size-3.5"))
+		);
+};
+
+const Pinned = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) =>
+	(options.views.length > 0 || options.viewsError !== null) &&
+	h.section
+		.key("pinned")
+		.class("min-w-0 shrink-0")
+		.attr("aria-label", "Pinned")
+		.children(
+			h.h2.class(sidebarHeading).children("Pinned"),
+			ViewsError(h, options, "px-2 py-1.5"),
+			h.ul
+				.class("space-y-0.5")
+				.children(options.views.map((view) => PinnedView(h, view, reader, options)))
 		);
 
-const SavedViews = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) =>
-	Section(h, options, "views", "Saved views", () => [
-		ViewsError(h, options, "px-2 py-1.5"),
-		options.viewsLoading && options.views.length === 0
-			? Note(h, "Loading saved views…")
-			: options.views.length === 0 && options.viewsError === null
-				? Note(h, "No saved views yet.")
-				: h.ul
-						.class("space-y-0.5")
-						.children(options.views.map((view) => SavedViewRow(h, view, reader, options))),
-		h.button
-			.class(sidebarItem, "text-muted-foreground")
-			.attr("type", "button")
-			.disabled(!options.canWriteViews)
-			.on("click", options.change(ReaderAction.OpenedViewForm()))
-			.children(Icon(h, Plus), "Save current view"),
-	]);
-
-const FilterSearch = <M>(h: Html.H<M>, options: ReaderOptions<M>) => {
-	const search = options.state.facetSearch;
-	return h.div.class("relative mx-2 mt-1 mb-2 min-w-0 shrink-0").children(
-		h.span
-			.class("pointer-events-none absolute top-2.5 left-2.5 text-muted-foreground")
-			.children(Icon(h, Search, "size-3.5")),
-		Input(h, {
-			props: { value: search },
-			onUpdate: ({ value }) => options.change(ReaderAction.UpdatedFacetSearch({ search: value })),
-		})
-			.class(input, "pr-8 pl-8 text-xs")
-			.attrs({ type: "search", "aria-label": "Find a filter", placeholder: "Find a filter…" }),
-		search !== "" &&
-			h.button
-				.class(iconButton, "absolute top-1 right-1 size-6")
-				.attrs({ type: "button", "aria-label": "Clear filter search" })
-				.on("click", options.change(ReaderAction.UpdatedFacetSearch({ search: "" })))
-				.children(Icon(h, X, "size-3"))
-	);
-};
-
-const DueSection = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) => {
-	const search = options.state.facetSearch;
-	const { status } = reader.filters;
-	const available = filtersDue(status);
-	const shown = DueFilter.literals.filter(
-		(category) =>
-			(category !== "invalid" || (reader.invalidDueCount > 0 && available)) &&
-			matches(dueLabels[category], search)
-	);
-	return Section(
-		h,
-		options,
-		"due",
-		"Due date",
-		() => [
-			h.ul.class("space-y-0.5").children(
-				shown.map((category) =>
-					h.li.key(category).children(
-						h.button
-							.class(sidebarItem)
-							.attrs({ type: "button", "aria-pressed": `${reader.filters.due === category}` })
-							.disabled(!available)
-							.on("click", options.change(ReaderAction.ToggledDue({ due: category })))
-							.children(
-								dueLabels[category],
-								category === "invalid" && Count(h, reader.invalidDueCount)
-							)
-					)
-				)
-			),
-			shown.length === 0 && Note(h, "No due dates found."),
-			!available &&
-				Note(
-					h,
-					status === "today" ? "Today already filters by date." : "Due dates apply to Open items."
-				),
-		],
-		search !== ""
-	);
-};
-
-const FacetSection = <M>(
+const Destinations = <M>(
 	h: Html.H<M>,
-	reader: ReaderProjection,
 	options: ReaderOptions<M>,
-	facet: FacetKind
+	facet: FacetKind,
+	label: string,
+	values: readonly Destination[],
+	placeOf: (value: string) => Place,
+	current: string | null
 ) => {
-	const projects = facet === "projects";
-	const label = projects ? "Projects" : "Contexts";
-	const prefix = projects ? "+" : "@";
-	const values = projects ? reader.facets.projects : reader.facets.contexts;
-	const counts = projects ? reader.facets.counts.projects : reader.facets.counts.contexts;
-	const selected = projects ? reader.filters.project : reader.filters.context;
-	const search = options.state.facetSearch;
 	if (values.length === 0) return null;
-	const found = values.filter((value) => matches(`${prefix}${value}`, search));
 	const expanded = options.state.expanded.includes(facet);
-	const shown =
-		expanded || search !== ""
-			? found
-			: found.filter((value, index) => index < FACET_PREVIEW || value === selected);
-	const hidden = found.length - shown.length;
-	const toggle = (value: string) =>
-		options.change(
-			projects
-				? ReaderAction.ToggledProject({ project: value })
-				: ReaderAction.ToggledContext({ context: value })
-		);
-	return Section(
-		h,
-		options,
-		facet,
-		label,
-		() => [
+	const busiest = values.toSorted((left, right) => right.count - left.count).slice(0, PREVIEW);
+	const shown = expanded
+		? values
+		: values.filter((entry) => entry.value === current || busiest.includes(entry));
+	const hidden = values.length - shown.length;
+	return h.section
+		.key(facet)
+		.class("min-w-0 shrink-0")
+		.attr("aria-label", label)
+		.children(
+			h.h2.class(sidebarHeading).children(label),
 			h.ul.class("space-y-0.5").children(
-				shown.map((value) =>
-					h.li
+				shown.map(({ value, count }) => {
+					const place = placeOf(value);
+					const name = placeLabel(place) ?? value;
+					return h.li
 						.key(value)
 						.class("min-w-0")
 						.children(
-							h.button
-								.class(sidebarItem)
-								.attrs({
-									type: "button",
-									title: `${prefix}${value}`,
-									"aria-label": `${prefix}${value}`,
-									"aria-pressed": `${selected === value}`,
-								})
-								.on("click", toggle(value))
-								.children(
-									h.span.class("min-w-0 flex-1 truncate").children(`${prefix}${value}`),
-									selected === value
-										? Icon(h, Check, "size-4 shrink-0")
-										: Count(h, counts.get(value) ?? 0)
-								)
-						)
-				)
+							placeLink(h, options, place, value === current, name).children(
+								h.span.class("min-w-0 truncate").children(name),
+								Count(h, count)
+							)
+						);
+				})
 			),
-			found.length === 0 && Note(h, `No ${label.toLocaleLowerCase()} found.`),
-			search === "" &&
-				(hidden > 0 || expanded) &&
+			(hidden > 0 || (expanded && values.length > PREVIEW)) &&
 				h.button
-					.class(smallButton, "mt-1 font-normal text-muted-foreground")
+					.class(sidebarItem, "text-sidebar-foreground/60")
 					.attrs({ type: "button", "aria-expanded": `${expanded}` })
 					.on("click", options.change(ReaderAction.ToggledMore({ facet })))
-					.children(expanded ? "Show less" : `Show ${hidden} more`),
-		],
-		search !== ""
-	);
-};
-
-const PrioritySection = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOptions<M>) => {
-	const values = reader.facets.priorities;
-	if (values.length === 0) return null;
-	const search = options.state.facetSearch;
-	const found = values.filter((value) => matches(value, search));
-	return Section(
-		h,
-		options,
-		"priorities",
-		"Priorities",
-		() => [
-			h.div.class("flex min-w-0 flex-wrap gap-1.5 px-2").children(
-				found.map((priority) =>
-					h.button
-						.key(priority)
-						.class(
-							outlineButton,
-							"min-w-9 font-mono aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-						)
-						.attrs({
-							type: "button",
-							"aria-label": `Priority ${priority}`,
-							"aria-pressed": `${reader.filters.priority === priority}`,
-						})
-						.on("click", options.change(ReaderAction.ToggledPriority({ priority })))
-						.children(priority)
-				)
-			),
-			found.length === 0 && Note(h, "No priorities found."),
-		],
-		search !== ""
-	);
+					.children(expanded ? "Show less" : `${hidden} more`)
+		);
 };
 
 export const ReaderSidebar = <M>(
 	h: Html.H<M>,
 	reader: ReaderProjection,
 	options: ReaderOptions<M>
-) =>
-	Scrollable(h, { content: "flex flex-col px-2 pt-1 pb-3", tabStop: false }, [
-		Overview(h, reader, options),
-		h.div.class("mx-2 my-1 shrink-0 border-t border-sidebar-border"),
-		SavedViews(h, reader, options),
-		h.div.class("mx-2 my-1 shrink-0 border-t border-sidebar-border"),
-		FilterSearch(h, options),
-		DueSection(h, reader, options),
-		FacetSection(h, reader, options, "projects"),
-		FacetSection(h, reader, options, "contexts"),
-		PrioritySection(h, reader, options),
+) => {
+	const { place } = options.state;
+	return Scrollable(h, { content: "flex flex-col gap-4 px-2 pt-1 pb-3", tabStop: false }, [
+		BuiltIns(h, reader, options),
+		Pinned(h, reader, options),
+		Destinations(
+			h,
+			options,
+			"projects",
+			"Projects",
+			reader.projects,
+			(project) => Place.Project({ project }),
+			place._tag === "Project" ? place.project : null
+		),
+		Destinations(
+			h,
+			options,
+			"contexts",
+			"Contexts",
+			reader.contexts,
+			(context) => Place.Context({ context }),
+			place._tag === "Context" ? place.context : null
+		),
 	]);
+};

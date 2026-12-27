@@ -19,6 +19,7 @@ import { menuItem, menuPopup, menuPositioner } from "../shell/ui";
 import { iconButton } from "./styles";
 
 export const RowCommand = Schema.Literals([
+	"toggle",
 	"details",
 	"edit",
 	"due",
@@ -35,6 +36,7 @@ export const rowKeys: ReadonlyArray<{
 	readonly alt?: true;
 	readonly command: RowCommand;
 }> = [
+	{ key: " ", command: "toggle" },
 	{ key: "Enter", command: "edit" },
 	{ key: "e", command: "edit" },
 	{ key: "E", command: "edit" },
