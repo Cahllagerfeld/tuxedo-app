@@ -10,8 +10,7 @@ import { Icon } from "../shell/icon";
 import { dueLabels } from "../todoMetadata";
 import type { ReaderProjection } from "./projection";
 import { longDayOf } from "./ScheduleCalendar";
-import { statuses } from "./Sidebar";
-import { ReaderAction, type ReaderOptions } from "./state";
+import { ReaderAction, statusLabels, type ReaderOptions } from "./state";
 import { chip, iconButton, input, pressed, smallButton } from "./styles";
 
 export const searchRef = Html.ref("TodoSearch", "input");
@@ -169,11 +168,7 @@ export const Toolbar = <M>(h: Html.H<M>, reader: ReaderProjection, options: Read
 				h.p
 					.class("truncate text-sm font-medium")
 					.attr("aria-live", "polite")
-					.children(
-						selecting
-							? `${reader.selected.length} selected`
-							: statuses.find((view) => view.status === status)?.label
-					),
+					.children(selecting ? `${reader.selected.length} selected` : statusLabels[status]),
 				h.p
 					.class("truncate text-xs text-muted-foreground")
 					.attr("aria-label", "Filtered result count")

@@ -28,7 +28,9 @@ import {
 	type FilterSection,
 	filtersDue,
 	type ReaderOptions,
+	ReaderStatus,
 	sameFilters,
+	statusLabels,
 } from "./state";
 import {
 	iconButton,
@@ -40,13 +42,12 @@ import {
 	smallButton,
 } from "./styles";
 
-// In the order of ⌘1 to ⌘4.
-export const statuses = [
-	{ status: "today", label: "Today", icon: Sun, count: "today" },
-	{ status: "all", label: "All", icon: List, count: "total" },
-	{ status: "open", label: "Open", icon: Circle, count: "open" },
-	{ status: "completed", label: "Completed", icon: CircleCheck, count: "completed" },
-] as const;
+const statusDetails = {
+	today: { icon: Sun, count: "today" },
+	all: { icon: List, count: "total" },
+	open: { icon: Circle, count: "open" },
+	completed: { icon: CircleCheck, count: "completed" },
+} as const satisfies Record<ReaderStatus, unknown>;
 
 const FACET_PREVIEW = 5;
 
@@ -91,20 +92,20 @@ const Overview = <M>(h: Html.H<M>, reader: ReaderProjection, options: ReaderOpti
 		.children(
 			h.h2.class(sidebarHeading).children("Overview"),
 			h.ul.class("space-y-0.5").children(
-				statuses.map((view, index) =>
-					h.li.key(view.status).children(
+				ReaderStatus.literals.map((status, index) =>
+					h.li.key(status).children(
 						h.button
 							.class(sidebarItem)
 							.attrs({
 								type: "button",
-								"aria-pressed": `${reader.filters.status === view.status}`,
+								"aria-pressed": `${reader.filters.status === status}`,
 								"aria-keyshortcuts": `Meta+${index + 1} Control+${index + 1}`,
 							})
-							.on("click", options.change(ReaderAction.ChoseStatus({ status: view.status })))
+							.on("click", options.change(ReaderAction.ChoseStatus({ status })))
 							.children(
-								h.span.class("text-muted-foreground").children(Icon(h, view.icon)),
-								h.span.children(view.label),
-								Count(h, reader.counts[view.count])
+								h.span.class("text-muted-foreground").children(Icon(h, statusDetails[status].icon)),
+								h.span.children(statusLabels[status]),
+								Count(h, reader.counts[statusDetails[status].count])
 							)
 					)
 				)

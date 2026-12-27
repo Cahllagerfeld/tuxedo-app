@@ -82,8 +82,8 @@ function hasStatus(item: TodoItem, status: ReaderStatus, today: string) {
 	return status === "all" || (status === "completed") === item.completed;
 }
 
-const facetsFor = (items: readonly TodoItem[], status: ReaderStatus, today: string) =>
-	summarizeTodoFilterFacets(items.filter((item) => hasStatus(item, status, today)));
+const withStatus = (items: readonly TodoItem[], status: ReaderStatus, today: string) =>
+	items.filter((item) => hasStatus(item, status, today));
 
 const invalidDueCount = (items: readonly TodoItem[], today: string) =>
 	items.filter((item) => !item.completed && dueCategory(item.metadata.due, today) === "invalid")
@@ -99,7 +99,7 @@ export function reconcileReader(
 ): ReaderState {
 	if (state.retainAbsent) return state;
 	const { filters } = state;
-	const facets = facetsFor(items, filters.status, today);
+	const facets = summarizeTodoFilterFacets(withStatus(items, filters.status, today));
 	const next: ReaderFilters = {
 		...filters,
 		project: present(filters.project, facets.projects),
@@ -126,7 +126,6 @@ function matcher(filters: ReaderFilters, today: string) {
 	return (item: TodoItem) =>
 		(filters.due === null ||
 			(!item.completed && dueCategory(item.metadata.due, today) === filters.due)) &&
-		hasStatus(item, filters.status, today) &&
 		(filters.project === null || item.projects.includes(filters.project)) &&
 		(filters.context === null || item.contexts.includes(filters.context)) &&
 		(filters.priority === null || item.priority === filters.priority) &&
@@ -157,7 +156,8 @@ export function projectReader(
 	const { details } = state;
 	const filters =
 		state.filters.status === "completed" ? { ...state.filters, priority: null } : state.filters;
-	const matching = items.filter(matcher(filters, today));
+	const inStatus = withStatus(items, filters.status, today);
+	const matching = inStatus.filter(matcher(filters, today));
 	const deferredCount = matching.filter((item) => isDeferred(item, today)).length;
 	const shown = showDeferred ? matching : matching.filter((item) => !isDeferred(item, today));
 	const visible =
@@ -182,7 +182,7 @@ export function projectReader(
 			filters.context !== null ||
 			filters.priority !== null ||
 			filters.due !== null,
-		facets: facetsFor(items, filters.status, today),
+		facets: summarizeTodoFilterFacets(inStatus),
 		invalidDueCount: invalidDueCount(items, today),
 		deferredCount,
 		selected: state.selecting ? selectedIn(visible, state.selected) : [],

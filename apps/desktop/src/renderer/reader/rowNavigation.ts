@@ -69,6 +69,11 @@ const rowControl = (item: Element | null) =>
 		? null
 		: item.querySelector<HTMLElement>(ROW_CONTROL);
 
+function renderedControl(viewport: HTMLElement, { line, raw }: ItemTarget) {
+	const item = viewport.querySelector<HTMLElement>(`${ITEM}[data-line="${line}"]`);
+	return item?.dataset.raw === raw ? rowControl(item) : null;
+}
+
 type Listed = { readonly rows: string; readonly external: string | null };
 
 const listed = (viewport: HTMLElement): Listed => ({
@@ -131,15 +136,11 @@ function followRows(viewport: HTMLElement, signal: AbortSignal) {
 		control.focus({ preventScroll: true });
 		control.closest(ITEM)?.scrollIntoView({ block: "nearest" });
 	};
-	const rendered = ({ line, raw }: ItemTarget) => {
-		const item = viewport.querySelector<HTMLElement>(`${ITEM}[data-line="${line}"]`);
-		return item?.dataset.raw === raw ? rowControl(item) : null;
-	};
 	const observer = new MutationObserver(() => {
 		const before = shown;
 		shown = listed(viewport);
 		if (pending !== null) {
-			const control = rendered(pending);
+			const control = renderedControl(viewport, pending);
 			if (document.activeElement !== viewport) pending = null;
 			else if (control !== null) {
 				pending = null;
@@ -154,7 +155,7 @@ function followRows(viewport: HTMLElement, signal: AbortSignal) {
 		if (!focusLost() && !(active instanceof HTMLElement && viewport.contains(active))) return;
 		const row = follow(before, shown, { line: Number(line), raw });
 		if (row === undefined) return focusSuccessor(viewport, before, shown, Number(index));
-		const control = rendered(row);
+		const control = renderedControl(viewport, row);
 		if (control !== null) return focusLine(control);
 		pending = row;
 		const position = rowsOf(shown).findIndex((other) => other.line === row.line);
@@ -203,8 +204,7 @@ export const ReturnDialogFocus = Mount.make(
 						if (target === null) return viewport.focus({ preventScroll: true });
 						const after = listed(viewport);
 						const row = follow(before, after, target);
-						const control =
-							row && rowControl(viewport.querySelector(`${ITEM}[data-line="${row.line}"]`));
+						const control = row && renderedControl(viewport, row);
 						if (control) return control.focus({ preventScroll: true });
 						const index = rowsOf(before).findIndex(({ line }) => line === target.line);
 						focusSuccessor(viewport, before, after, index);

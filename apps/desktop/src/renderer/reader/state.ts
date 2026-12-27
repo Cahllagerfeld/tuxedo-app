@@ -1,15 +1,28 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 
-import type { SavedView, SavedViewFilterValues, TodoSortOrder } from "@tuxedo/contracts";
+import {
+	SavedViewDue,
+	SavedViewStatus,
+	type SavedView,
+	type SavedViewFilterValues,
+	type TodoSortOrder,
+} from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 
 import type { EditorOptions } from "../editor/state";
 
-export const ReaderStatus = Schema.Literals(["all", "today", "open", "completed"]);
+// Its literals are in the order of the sidebar and ⌘1 to ⌘4.
+export const ReaderStatus = SavedViewStatus;
 export type ReaderStatus = typeof ReaderStatus.Type;
+export const statusLabels: Record<ReaderStatus, string> = {
+	today: "Today",
+	all: "All",
+	open: "Open",
+	completed: "Completed",
+};
 
-export const DueFilter = Schema.Literals(["overdue", "today", "upcoming", "none", "invalid"]);
+export const DueFilter = SavedViewDue;
 export type DueFilter = typeof DueFilter.Type;
 
 export const ReaderFilters = Schema.Struct({
