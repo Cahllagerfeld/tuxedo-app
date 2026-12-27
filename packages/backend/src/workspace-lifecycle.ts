@@ -10,6 +10,8 @@ import {
 	createWorkspaceRequestSchema,
 	switchWorkspaceRequestSchema,
 	deleteWorkspaceRequestSchema,
+	editWorkspaceRequestSchema,
+	locateTodoFileRequestSchema,
 	setWorkspaceSortOrderRequestSchema,
 	setWorkspaceShowDeferredRequestSchema,
 	type Catalogue,
@@ -20,8 +22,10 @@ import {
 import { atomicWrite } from "./atomic-write";
 import { Identity } from "./identity";
 import { attempt, OperationFailure, readContents } from "./operation";
+import { newTodoLine } from "./raw-todo-line";
 import { parseTodoFile } from "./todo-file";
 import { WorkspaceCatalogue } from "./workspace-catalogue";
+import { defaultColor, defaultName } from "./workspace-defaults";
 
 export type LoadedSession = { session: ConfirmedSession["session"]; todoContents?: string };
 
@@ -54,11 +58,18 @@ const readWorkspaceCatalogue = (cataloguePath: string) =>
 export function createWorkspaceLifecycle(cataloguePath: string) {
 	// Only the latest native Save selection can authorize a file write.
 	let selection:
-		| { todoPath: string; creationToken: string; fingerprint: string | undefined; created: boolean }
+		| {
+				todoPath: string;
+				creationToken: string;
+				fingerprint: string | undefined;
+				created: boolean;
+				contents: string;
+		  }
 		| undefined;
+	const digest = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 	const fingerprint = (path: string) =>
 		FileSystem.use((fs) => fs.readFile(path)).pipe(
-			Effect.map((bytes) => createHash("sha256").update(bytes).digest("hex")),
+			Effect.map(digest),
 			Effect.catchTag("PlatformError", (error) =>
 				error.reason._tag === "NotFound" ? Effect.succeed(undefined) : Effect.fail(error)
 			)
@@ -86,8 +97,24 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 				creationToken: identity.uuid(),
 				fingerprint: yield* fingerprint(todoPath),
 				created: false,
+				contents: "",
 			};
 			return { todoPath, creationToken: selection.creationToken };
+		});
+	// Checks only names, so merely starting Tuxedo never reads a file the user did not choose.
+	const suggestTodoFile = (directories: readonly string[]) =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem;
+			for (const directory of directories) {
+				if (!(yield* fs.exists(directory))) continue;
+				const preferred = join(directory, "todo.txt");
+				let path = preferred;
+				for (let number = 2; yield* fs.exists(path); number++)
+					path = join(directory, `todo ${number}.txt`);
+				const existing = path === preferred ? null : preferred;
+				return { ...(yield* prepareTodoFile(path)), existing };
+			}
+			return null;
 		});
 	const readCatalogue = () => readWorkspaceCatalogue(cataloguePath);
 	const projectCatalogue = (
@@ -152,8 +179,19 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 			todoContents,
 		});
 	});
+	const switchTo = (previous: Catalogue, workspace: Catalogue["workspaces"][number]) =>
+		Effect.gen(function* () {
+			const todoContents = yield* readWorkspaceContents(workspace.todo_path);
+			const todo_file = parseTodoFile(workspace.todo_path, todoContents);
+			const catalogue = { ...previous, active_workspace_id: workspace.id };
+			return yield* commitCatalogue(catalogue, {
+				session: { status: "ready", catalogue, todo_file },
+				todoContents,
+			});
+		});
 	return {
 		prepareTodoFile,
+		suggestTodoFile,
 		setSortOrder: (
 			request: DesktopRequest<"setWorkspaceSortOrder">,
 			current: ConfirmedSession,
@@ -197,8 +235,24 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 					return yield* new OperationFailure({
 						message: "Choose the new Todo file’s location again before creating it.",
 					});
+				if (input.firstLine !== undefined && !creation)
+					return yield* new OperationFailure({
+						message: "Choose where to save the new Todo file first.",
+					});
+				const { firstLine } = input;
+				const contents =
+					firstLine === undefined
+						? ""
+						: yield* attempt(() => newTodoLine(firstLine, new Date(identity.now())));
+				// The first line changed after an attempt that wrote the file, so replace what we wrote.
+				if (creation?.created && creation.contents !== contents) {
+					creation.fingerprint = digest(creation.contents);
+					creation.created = false;
+				}
 				const todoPath =
 					creation && !creation.created ? creation.todoPath : yield* fs.realPath(input.todoPath);
+				const saved = previous.workspaces.find((w) => w.todo_path === todoPath);
+				if (saved && !creation) return yield* switchTo(previous, saved);
 				if (creation) {
 					const catalogueFile = yield* canonicalPath(cataloguePath).pipe(
 						Effect.catchTag("PlatformError", (error) =>
@@ -213,8 +267,8 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 				}
 				const workspace = {
 					id: identity.uuid(),
-					name: input.name,
-					color: input.color,
+					name: input.name ?? defaultName(todoPath, previous.workspaces),
+					color: input.color ?? defaultColor(previous.workspaces),
 					todo_path: todoPath,
 					created_at: identity.now(),
 				};
@@ -236,15 +290,21 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 							yield* Effect.scoped(
 								Effect.gen(function* () {
 									const handle = yield* fs.open(todoPath, { flag: "wx", mode: 0o600 });
+									if (contents !== "")
+										yield* handle
+											.writeAll(new TextEncoder().encode(contents))
+											.pipe(Effect.onError(() => Effect.ignore(fs.remove(todoPath))));
 									creation.created = true;
+									creation.contents = contents;
 									yield* handle.sync;
 								})
 							);
 						} else {
 							const info = yield* fs.stat(todoPath);
-							yield* atomicWrite(todoPath, "", info.mode);
+							yield* atomicWrite(todoPath, contents, info.mode);
 						}
 						creation.created = true;
+						creation.contents = contents;
 					}
 					const todoContents = yield* readWorkspaceContents(todoPath);
 					const todo_file = parseTodoFile(todoPath, todoContents);
@@ -271,13 +331,7 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 				const workspace = previous.workspaces.find((w) => w.id === workspaceId);
 				if (!workspace)
 					return yield* new OperationFailure({ message: "Workspace does not exist." });
-				const todoContents = yield* readWorkspaceContents(workspace.todo_path);
-				const todo_file = parseTodoFile(workspace.todo_path, todoContents);
-				const catalogue = { ...previous, active_workspace_id: workspaceId };
-				return yield* commitCatalogue(catalogue, {
-					session: { status: "ready", catalogue, todo_file },
-					todoContents,
-				});
+				return yield* switchTo(previous, workspace);
 			}).pipe(
 				Effect.catchTag("PlatformError", () =>
 					Effect.fail(
@@ -287,6 +341,54 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 					)
 				)
 			),
+		editWorkspace: (request: DesktopRequest<"editWorkspace">) =>
+			Effect.gen(function* () {
+				const { workspaceId, name, color } = yield* attempt(() =>
+					editWorkspaceRequestSchema.parse(request)
+				);
+				const previous = yield* readCatalogue();
+				if (!previous.workspaces.some((w) => w.id === workspaceId))
+					return yield* new OperationFailure({ message: "Workspace does not exist." });
+				if (
+					previous.workspaces.some(
+						(w) => w.id !== workspaceId && w.name.toLowerCase() === name.toLowerCase()
+					)
+				)
+					return yield* new OperationFailure({
+						message: `Another Workspace is already named ${name}.`,
+					});
+				const catalogue = {
+					...previous,
+					workspaces: previous.workspaces.map((w) =>
+						w.id === workspaceId ? { ...w, name, color } : w
+					),
+				};
+				return yield* commitCatalogue(catalogue, yield* projectCatalogue(catalogue));
+			}),
+		locateTodoFile: (request: DesktopRequest<"locateTodoFile">) =>
+			Effect.gen(function* () {
+				const input = yield* attempt(() => locateTodoFileRequestSchema.parse(request));
+				const previous = yield* readCatalogue();
+				const workspace = previous.workspaces.find((w) => w.id === input.workspaceId);
+				if (!workspace)
+					return yield* new OperationFailure({ message: "Workspace does not exist." });
+				const todo_path = yield* canonicalPath(input.todoPath);
+				const owner = previous.workspaces.find(
+					(w) => w.id !== workspace.id && w.todo_path === todo_path
+				);
+				if (owner)
+					return yield* new OperationFailure({
+						message: `${owner.name} already uses this Todo file.`,
+					});
+				const located = { ...workspace, todo_path };
+				return yield* switchTo(
+					{
+						...previous,
+						workspaces: previous.workspaces.map((w) => (w.id === located.id ? located : w)),
+					},
+					located
+				);
+			}),
 		deleteWorkspace: (request: DesktopRequest<"deleteWorkspace">) =>
 			Effect.gen(function* () {
 				const { workspaceId } = yield* attempt(() => deleteWorkspaceRequestSchema.parse(request));

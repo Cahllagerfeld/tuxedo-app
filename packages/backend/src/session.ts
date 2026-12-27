@@ -20,7 +20,10 @@ import { createSavedViewOperations } from "./saved-views";
 import { createTodoOperations } from "./todo-operations";
 import { WorkspaceCatalogue } from "./workspace-catalogue";
 import { createWorkspaceLifecycle, type LoadedSession } from "./workspace-lifecycle";
-export type SessionOperation = Exclude<DesktopOperation, "selectTodoFile" | "selectNewTodoFile">;
+export type SessionOperation = Exclude<
+	DesktopOperation,
+	"selectTodoFile" | "selectNewTodoFile" | "suggestTodoFile"
+>;
 export type SessionEffects = {
 	[K in SessionOperation]: (request: DesktopRequest<K>) => Effect.Effect<DesktopResponse<K>>;
 };
@@ -31,6 +34,9 @@ export class WorkspaceSession extends Context.Service<
 		prepareTodoFile: (
 			path: string
 		) => Effect.Effect<NonNullable<DesktopResponse<"selectNewTodoFile">>, OperationError>;
+		suggestTodoFile: (
+			directories: readonly string[]
+		) => Effect.Effect<DesktopResponse<"suggestTodoFile">, OperationError>;
 	}
 >()("tuxedo/backend/WorkspaceSession") {}
 export type UndoChange = { contents: string; label: UndoLabel };
@@ -324,6 +330,8 @@ export function sessionLayer(
 					),
 				stopObservation: semaphore.withPermit(closeObservation),
 				prepareTodoFile: (path) => serialize("prepareTodoFile", workspace.prepareTodoFile(path)),
+				suggestTodoFile: (directories) =>
+					serialize("suggestTodoFile", workspace.suggestTodoFile(directories)),
 				readSavedViews: (request) =>
 					semaphore
 						.withPermit(
@@ -339,7 +347,33 @@ export function sessionLayer(
 					operation(
 						"createWorkspace",
 						"Cannot create Workspace: ",
-						workspace.createWorkspace(request).pipe(Effect.map(applied))
+						workspace.createWorkspace(request).pipe(
+							Effect.map((loaded) =>
+								request.firstLine === undefined
+									? applied(loaded)
+									: {
+											status: "applied" as const,
+											confirmed: state.accept(loaded, { contents: "", label: "Undo creation" }),
+										}
+							)
+						)
+					),
+				editWorkspace: (request) =>
+					operation(
+						"editWorkspace",
+						"",
+						workspace.editWorkspace(request).pipe(
+							Effect.map((loaded) => ({
+								status: "applied" as const,
+								confirmed: state.accept(loaded),
+							}))
+						)
+					),
+				locateTodoFile: (request) =>
+					operation(
+						"locateTodoFile",
+						"",
+						workspace.locateTodoFile(request).pipe(Effect.map(applied))
 					),
 				switchWorkspace: (request) =>
 					operation(

@@ -196,6 +196,101 @@ layer(NodeFileSystem.layer, { excludeTestServices: true })("session test layers"
 		})
 	);
 
+	it.effect(
+		"the first Todo item creates a new file beside an existing one, and Undo empties it",
+		() =>
+			Effect.gen(function* () {
+				const { fs, todoPath, session, state } = yield* fixture;
+				const suggested = yield* session.suggestTodoFile([join(todoPath, "..")]);
+				if (suggested === null) throw Error("Expected a suggestion");
+				const { existing, ...file } = suggested;
+				expect(existing).toBe(todoPath);
+				expect(yield* fs.exists(file.todoPath)).toBe(false);
+
+				// A retry after a failed setup writes the text the user submits now.
+				yield* Ref.update(state, (current) => ({
+					...current,
+					writeFailure: new OperationFailure({ message: "Write denied" }),
+				}));
+				expect(yield* session.createWorkspace({ ...file, firstLine: "Call" })).toMatchObject({
+					status: "rejected",
+				});
+				yield* Ref.update(state, (current) => ({ ...current, writeFailure: undefined }));
+				const created = yield* session.createWorkspace({ ...file, firstLine: "Call Sam @phone" });
+				if (created.status !== "applied" || created.confirmed.session.status !== "ready")
+					throw Error("setup");
+				expect(yield* fs.readFileString(file.todoPath)).toMatch(
+					/^\d{4}-\d{2}-\d{2} Call Sam @phone$/
+				);
+				expect(yield* fs.readFileString(todoPath)).toBe("First\n");
+				expect(created.confirmed.undoLabel).toBe("Undo creation");
+				yield* session.undoTodo({
+					scope: created.confirmed.scope,
+					revision: created.confirmed.revision,
+					workspaceId: created.confirmed.session.catalogue.active_workspace_id!,
+				});
+				expect(yield* fs.readFileString(file.todoPath)).toBe("");
+			})
+	);
+	it.effect("a file that appears at the suggested location is never replaced", () =>
+		Effect.gen(function* () {
+			const { fs, todoPath, session } = yield* fixture;
+			const suggested = yield* session.suggestTodoFile([join(todoPath, "..")]);
+			if (suggested === null) throw Error("Expected a suggestion");
+			const { existing: _, ...file } = suggested;
+			yield* fs.writeFileString(file.todoPath, "Synced meanwhile\n");
+			expect(yield* session.createWorkspace({ ...file, firstLine: "Call Sam" })).toMatchObject({
+				status: "rejected",
+			});
+			expect(yield* fs.readFileString(file.todoPath)).toBe("Synced meanwhile\n");
+		})
+	);
+	it.effect("opened files get unique names and colors, and a saved one just opens", () =>
+		Effect.gen(function* () {
+			const { fs, todoPath, session, state } = yield* fixture;
+			const folder = join(todoPath, "..", "errands");
+			yield* fs.makeDirectory(folder);
+			yield* fs.writeFileString(join(folder, "todo.txt"), "Second\n");
+			yield* session.createWorkspace({ todoPath });
+			yield* session.createWorkspace({ todoPath: join(folder, "todo.txt") });
+			expect(yield* session.createWorkspace({ todoPath })).toMatchObject({
+				status: "applied",
+				confirmed: { session: { todo_file: { path: todoPath } } },
+			});
+			expect((yield* Ref.get(state)).catalogue.workspaces).toMatchObject([
+				{ name: "Todo", color: "blue" },
+				{ name: "Errands", color: "green" },
+			]);
+		})
+	);
+	it.effect("renaming keeps Undo, and locating a moved file keeps the Workspace", () =>
+		Effect.gen(function* () {
+			const { fs, todoPath, session } = yield* fixture;
+			const created = yield* session.createWorkspace({ todoPath });
+			if (created.status !== "applied" || created.confirmed.session.status !== "ready")
+				throw Error("setup");
+			const workspaceId = created.confirmed.session.catalogue.active_workspace_id!;
+			const { scope, revision } = created.confirmed;
+			yield* session.appendTodoLine({ scope, revision, workspaceId, raw: "Another" });
+			expect(
+				yield* session.editWorkspace({ workspaceId, name: "Work", color: "red" })
+			).toMatchObject({ status: "applied", confirmed: { undoLabel: "Undo creation" } });
+
+			const moved = join(todoPath, "..", "moved.txt");
+			yield* fs.rename(todoPath, moved);
+			expect(yield* session.refreshSession({})).toMatchObject({ session: { status: "empty" } });
+			expect(yield* session.locateTodoFile({ workspaceId, todoPath: moved })).toMatchObject({
+				status: "applied",
+				confirmed: {
+					session: {
+						status: "ready",
+						catalogue: { workspaces: [{ id: workspaceId, name: "Work", todo_path: moved }] },
+					},
+				},
+			});
+		})
+	);
+
 	it.effect("catalogue read failure can recover without rebuilding the session", () =>
 		Effect.gen(function* () {
 			const { session, state } = yield* fixture;

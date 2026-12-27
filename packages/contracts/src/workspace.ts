@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 
 import { effectValidator } from "./effect-validation";
-import { TodoDate, TodoFileSchema } from "./todo";
+import { RawTodoLine, TodoDate, TodoFileSchema } from "./todo";
 
 export const UUID = Schema.String.check(Schema.isUUID());
 export const Revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -73,13 +73,26 @@ const CatalogueSchema = Schema.Struct({
 );
 export const catalogueSchema = effectValidator(CatalogueSchema);
 export type Catalogue = typeof CatalogueSchema.Type;
-export const WorkspaceCreationRequest = Schema.Struct({
-	name: Schema.mutableKey(WorkspaceName),
-	color: Schema.mutableKey(WorkspaceColor),
-	todoPath: Schema.mutableKey(TodoPath),
-	creationToken: Schema.mutableKey(Schema.optional(UUID)),
+// An omitted name comes from the Todo file and an omitted color is the least used one.
+export const createWorkspaceRequestSchema = effectValidator(
+	Schema.Struct({
+		name: Schema.optional(WorkspaceName),
+		color: Schema.optional(WorkspaceColor),
+		todoPath: TodoPath,
+		creationToken: Schema.optional(UUID),
+		// The new Todo file's first Raw line, written together with the file.
+		firstLine: Schema.optional(RawTodoLine),
+	})
+);
+export const EditWorkspaceRequest = Schema.Struct({
+	workspaceId: UUID,
+	name: WorkspaceName,
+	color: WorkspaceColor,
 });
-export const createWorkspaceRequestSchema = effectValidator(WorkspaceCreationRequest);
+export const editWorkspaceRequestSchema = effectValidator(EditWorkspaceRequest);
+export const locateTodoFileRequestSchema = effectValidator(
+	Schema.Struct({ workspaceId: UUID, todoPath: TodoPath })
+);
 const SessionSchema = Schema.Union([
 	Schema.Struct({
 		status: Schema.Literal("ready"),

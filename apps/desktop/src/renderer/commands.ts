@@ -65,12 +65,31 @@ export class ReadSavedViews extends Command.Service<ReadSavedViews>()(
 	);
 }
 
+export class SuggestFile extends Command.Service<SuggestFile>()("tuxedo/renderer/SuggestFile", {
+	args: {},
+	success: AppMessage,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const desktop = yield* Desktop;
+			// Without a suggestion the user still chooses a location, so a failure is not an error.
+			return () =>
+				desktop.suggestTodoFile({}).pipe(
+					Effect.orElseSucceed(() => null),
+					Effect.map((reply) => AppMessage.SucceededSuggestFile({ reply }))
+				);
+		})
+	);
+}
+
 export const issue = (command: SessionCommand) => {
 	switch (command._tag) {
 		case "Read":
 			return ReadSession.make({ refresh: command.refresh });
 		case "Run":
 			return RunOperation.make({ operation: command.operation });
+		case "SuggestFile":
+			return SuggestFile.make({});
 		case "ReadViews":
 			return ReadSavedViews.make({
 				key: { workspaceId: command.workspaceId, request: command.request },

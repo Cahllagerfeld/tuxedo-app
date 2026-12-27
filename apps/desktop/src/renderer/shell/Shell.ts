@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect";
 import { Mount } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Button, Dismissal } from "effect/ui/kit";
-import { ChevronDown, House, PanelLeft, Undo2, X } from "lucide";
+import { ChevronDown, PanelLeft, Undo2, X } from "lucide";
 
 import type { ConfirmedSession } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
@@ -10,10 +10,11 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 import { DetachedDraft } from "../editor/Editor";
 import { projectReader } from "../reader/projection";
 import { ReaderContent, type ReaderOptions } from "../reader/Reader";
-import { CreationDialog, RemovalDialog } from "./dialogs";
+import { isStarting, type StartLocation } from "../session";
+import { EditDialog, RemovalDialog } from "./dialogs";
 import { DraftGuardDialog, type DraftGuardOptions } from "./DraftGuardDialog";
 import { Icon } from "./icon";
-import { Home, Loading, Unavailable } from "./screens";
+import { Loading, Recovery, Start, Unavailable } from "./screens";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
 import {
@@ -40,7 +41,7 @@ export type ShellOptions<M> = {
 	readonly reading: boolean;
 	readonly readFailure: string | null;
 	readonly today: string;
-	readonly home: boolean;
+	readonly location: StartLocation | null;
 	readonly sidebarOpen: boolean;
 	readonly sidebarSheetOpen: boolean;
 	readonly canWrite: boolean;
@@ -127,13 +128,6 @@ const headerSwitcherClass = ({ sidebarOpen, sidebarSheetOpen }: ShellOptions<unk
 const ReadyHeader = <M>(h: Html.H<M>, options: ShellOptions<M>, switcher: SwitcherOptions<M>) => [
 	sidebarToggle(h, options.sidebarOpen, options.messages.toggleSidebar, false),
 	sidebarToggle(h, options.sidebarSheetOpen, options.messages.toggleSidebarSheet, true),
-	h.button
-		.key("home")
-		.class(ghostIconButton)
-		.attrs({ type: "button", "aria-label": "Home", title: "All workspaces" })
-		.disabled(!switcher.canNavigate)
-		.on("click", options.messages.home)
-		.children(Icon(h, House)),
 	SwitcherTrigger(
 		h,
 		switcher,
@@ -227,8 +221,7 @@ const WorkspaceView = <M>(
 const Content = <M>(
 	h: Html.H<M>,
 	options: ShellOptions<M>,
-	switcher: SwitcherOptions<M> | null,
-	canNavigate: boolean
+	switcher: SwitcherOptions<M> | null
 ) => {
 	const { shown, messages } = options;
 	if (shown === null)
@@ -248,18 +241,22 @@ const Content = <M>(
 			retry: messages.refresh,
 			reading: options.activity !== null,
 		});
-	if (session.status === "ready" && switcher !== null && !options.home)
+	if (session.status === "ready" && switcher !== null)
 		return WorkspaceView(h, options, session, switcher);
-	return Home(h, {
-		catalogue: session.catalogue,
-		warning: session.status === "empty" ? session.warning : null,
-		back: switcher?.active ?? null,
-		state: options.workspace,
-		canManage: options.canManage,
-		canNavigate,
-		activity: options.activity,
-		messages,
-	});
+	const screen = { canManage: options.canManage, activity: options.activity, messages };
+	return isStarting(shown)
+		? Start(h, {
+				...screen,
+				location: options.location,
+				today: options.today,
+				editor: options.reader.editor,
+			})
+		: Recovery(h, {
+				...screen,
+				catalogue: session.catalogue,
+				state: options.workspace,
+				warning: session.status === "empty" ? session.warning : null,
+			});
 };
 
 // The live region stays mounted so each new notice is announced.
@@ -307,9 +304,8 @@ export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 					messages: options.messages,
 				}
 			: null;
-	const reader = switcher !== null && !options.home ? switcher : null;
-	const failure = options.shown !== null && reader === null ? options.readFailure : null;
-	const detached = reader === null ? DetachedDraft(h, options.reader.editor) : null;
+	const failure = options.shown !== null && switcher === null ? options.readFailure : null;
+	const detached = switcher === null ? DetachedDraft(h, options.reader.editor) : null;
 	const dialogs = catalogue !== null && {
 		catalogue,
 		state: options.workspace,
@@ -323,7 +319,7 @@ export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 			"flex h-dvh min-h-0 flex-col overflow-hidden bg-window-background font-normal antialiased"
 		)
 		.children(
-			Header(h, options, reader),
+			Header(h, options, switcher),
 			h.div
 				.class(
 					"relative m-1 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-background shadow-sm"
@@ -339,13 +335,13 @@ export const Shell = <M>(h: Html.H<M>, options: ShellOptions<M>) => {
 											"border-b"
 										),
 									detached,
-									Content(h, options, switcher, canNavigate)
+									Content(h, options, switcher)
 								)
-						: Content(h, options, switcher, canNavigate),
-					Notice(h, options.notice, reader !== null, options.messages.dismissNotice)
+						: Content(h, options, switcher),
+					Notice(h, options.notice, switcher !== null, options.messages.dismissNotice)
 				),
-			reader !== null && WorkspaceSwitcher(h, reader),
-			dialogs && [CreationDialog(h, dialogs), RemovalDialog(h, dialogs)],
+			switcher !== null && WorkspaceSwitcher(h, switcher),
+			dialogs && [EditDialog(h, dialogs), RemovalDialog(h, dialogs)],
 			DraftGuardDialog(h, options.guard)
 		);
 };

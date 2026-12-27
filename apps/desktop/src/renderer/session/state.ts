@@ -1,3 +1,6 @@
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+
 import type {
 	ConfirmedSession,
 	DesktopRequest,
@@ -21,6 +24,8 @@ export type SessionWrite =
 	| "switchWorkspace"
 	| "createWorkspace"
 	| "deleteWorkspace"
+	| "editWorkspace"
+	| "locateTodoFile"
 	| "setWorkspaceSortOrder"
 	| "setWorkspaceShowDeferred";
 export type ViewWrite = "saveView" | "deleteView";
@@ -45,6 +50,22 @@ export type SavedViews = {
 
 export type ViewsRequest = { readonly workspaceId: string; readonly request: number };
 
+/** Why a native file dialog opened, so its answer continues the right action. */
+export const FileChoice = UiSchema.TaggedEnum({
+	Open: {},
+	New: {},
+	SaveTo: {},
+	Locate: { workspaceId: Schema.String },
+});
+export type FileChoice = typeof FileChoice.Type;
+
+/** Where the first Todo item goes before any Workspace exists. */
+export type StartLocation = {
+	readonly loading: boolean;
+	readonly file: { readonly todoPath: string; readonly creationToken: string } | null;
+	readonly existing: string | null;
+};
+
 export type SessionState = {
 	readonly shown: ConfirmedSession | null;
 	readonly observed: ObservedRevision | null;
@@ -55,13 +76,15 @@ export type SessionState = {
 	readonly issued: number;
 	readonly recovering: boolean;
 	readonly notice: string | null;
-	readonly home: boolean;
+	readonly choosing: FileChoice | null;
+	readonly location: StartLocation | null;
 	readonly views: SavedViews;
 };
 
 export type SessionCommand =
 	| { readonly _tag: "Read"; readonly refresh: boolean }
 	| { readonly _tag: "Run"; readonly operation: Operation }
+	| { readonly _tag: "SuggestFile" }
 	| ({ readonly _tag: "ReadViews" } & ViewsRequest);
 
 export type SessionStep = {
@@ -79,7 +102,8 @@ export const initialSession: SessionState = {
 	issued: 0,
 	recovering: false,
 	notice: null,
-	home: false,
+	choosing: null,
+	location: null,
 	views: { workspaceId: null, request: 0, loading: false, views: [], error: null },
 };
 
@@ -91,6 +115,10 @@ export type ReadySession = ConfirmedSession & {
 
 export const isReady = (shown: ConfirmedSession | null): shown is ReadySession =>
 	shown?.session.status === "ready";
+
+/** No Workspace has been saved yet, so the first Todo item creates one. */
+export const isStarting = (shown: ConfirmedSession | null): boolean =>
+	shown?.session.status === "empty" && shown.session.catalogue.workspaces.length === 0;
 
 export const activeWorkspaceId = (shown: ConfirmedSession | null): string | null =>
 	isReady(shown) ? shown.session.catalogue.active_workspace_id : null;
@@ -126,8 +154,10 @@ const activities: Record<OperationKind, string> = {
 	reorderTodo: "Moving…",
 	undoTodo: "Undoing…",
 	switchWorkspace: "Opening Workspace…",
-	createWorkspace: "Creating Workspace…",
+	createWorkspace: "Opening Todo file…",
 	deleteWorkspace: "Removing Workspace…",
+	editWorkspace: "Saving Workspace…",
+	locateTodoFile: "Opening Todo file…",
 	setWorkspaceSortOrder: "Saving sort order…",
 	setWorkspaceShowDeferred: "Saving Show deferred…",
 	saveView: "Saving view…",

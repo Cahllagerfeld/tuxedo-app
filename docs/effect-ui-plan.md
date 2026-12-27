@@ -50,7 +50,7 @@ Keep the current window frame, inset rounded surface, collapsible sidebar, dense
  ╰───────────────────┴─────────────────────────────────────────────────────╯
 ```
 
-Selecting **Work** opens the Workspace menu to switch files, create a Workspace or remove a reference. Selecting **Launch calls** applies its saved filters inside Work. With the sidebar collapsed, the window menu still offers Workspace switching. Home remains the setup and recovery screen. Choosing Home alone does not change the Active workspace or clear Undo.
+Selecting **Work** opens the Workspace menu to switch files, create a Workspace or remove a reference. Selecting **Launch calls** applies its saved filters inside Work. With the sidebar collapsed, the window menu still offers Workspace switching. Without a saved Workspace the Start screen takes the first Todo item, and the Recovery screen explains a Todo file that cannot open.
 
 | Area    | Proposed behavior                                                                                                                                                                              |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -105,7 +105,7 @@ Each step should leave the default app usable. Build the replacement through a s
 
 ### 3. Restore Workspace navigation and filtering
 
-- Implement Home, startup restoration, the sidebar switcher, creation with native Open and Save dialogs, removal with confirmation and recovery from missing files. Keep version-1 `workspaces.json` and `saved-views.json` compatible.
+- Implement the Start and Recovery screens, startup restoration, the sidebar switcher, creation with native Open and Save dialogs, removal with confirmation and recovery from missing files. Keep version-1 `workspaces.json` and `saved-views.json` compatible.
 - Reuse pure filter and summary logic. Restore saved views, deferred visibility, sorting, text search, details and selection. Recompute relative dates at local midnight and on resume. Only load saved views on Workspace change or explicit recovery.
 
 **Exit check** — an old catalogue and its saved views work without conversion. A failed switch keeps the previous List and Undo. Removing a Workspace leaves its file untouched. A saved-view failure does not hide a readable Todo file.

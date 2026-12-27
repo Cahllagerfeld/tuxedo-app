@@ -167,7 +167,6 @@ test.each([
 	"blank-name",
 	"bad-color",
 	"duplicate-name",
-	"duplicate-path",
 	"invalid-utf8",
 	"save-failure",
 ])("rejected creation (%s) preserves metadata and the confirmed session", async (failure) => {
@@ -193,12 +192,7 @@ test.each([
 	const result = await backend.createWorkspace({
 		name: failure === "blank-name" ? "  " : failure === "duplicate-name" ? "first" : "Second",
 		color: failure === "bad-color" ? ("purple" as "blue") : "green",
-		todoPath:
-			failure === "missing-file"
-				? join(directory, "absent")
-				: failure === "duplicate-path"
-					? todoPath
-					: otherPath,
+		todoPath: failure === "missing-file" ? join(directory, "absent") : otherPath,
 	});
 	if (failure === "save-failure") await chmod(directory, 0o700);
 	expect(result.status).toBe("rejected");

@@ -21,6 +21,8 @@ import {
 	confirmedSessionSchema,
 	createWorkspaceRequestSchema,
 	deleteWorkspaceRequestSchema,
+	editWorkspaceRequestSchema,
+	locateTodoFileRequestSchema,
 	sessionOutcomeSchema,
 	sessionTarget,
 	setWorkspaceShowDeferredRequestSchema,
@@ -37,7 +39,9 @@ export {
 	setWorkspaceShowDeferredRequestSchema,
 	setWorkspaceSortOrderRequestSchema,
 	switchWorkspaceRequestSchema,
-	WorkspaceCreationRequest,
+	EditWorkspaceRequest,
+	editWorkspaceRequestSchema,
+	locateTodoFileRequestSchema,
 } from "./workspace";
 export type { Catalogue, ConfirmedSession, TodoSortOrder, UndoLabel } from "./workspace";
 export {
@@ -161,6 +165,30 @@ export const desktopContract = {
 			Schema.NullOr(Schema.Struct({ todoPath: TodoPath, creationToken: UUID }))
 		),
 	},
+	// Where the first Todo item is saved unless the user chooses another location.
+	suggestTodoFile: {
+		channel: "tuxedo:suggest-todo-file",
+		request: emptyRequestSchema,
+		response: effectValidator(
+			Schema.NullOr(
+				Schema.Struct({
+					todoPath: TodoPath,
+					creationToken: UUID,
+					existing: Schema.NullOr(TodoPath),
+				})
+			)
+		),
+	},
+	editWorkspace: {
+		channel: "tuxedo:edit-workspace",
+		request: editWorkspaceRequestSchema,
+		response: sessionOutcomeSchema,
+	},
+	locateTodoFile: {
+		channel: "tuxedo:locate-todo-file",
+		request: locateTodoFileRequestSchema,
+		response: sessionOutcomeSchema,
+	},
 	createWorkspace: {
 		channel: "tuxedo:create-workspace",
 		request: createWorkspaceRequestSchema,
@@ -237,6 +265,9 @@ export function createDesktopClient(
 		switchWorkspace: (request) => call("switchWorkspace", request),
 		selectTodoFile: (request) => call("selectTodoFile", request),
 		selectNewTodoFile: (request) => call("selectNewTodoFile", request),
+		suggestTodoFile: (request) => call("suggestTodoFile", request),
+		editWorkspace: (request) => call("editWorkspace", request),
+		locateTodoFile: (request) => call("locateTodoFile", request),
 		createWorkspace: (request) => call("createWorkspace", request),
 	};
 }

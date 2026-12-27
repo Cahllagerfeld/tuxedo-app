@@ -1,8 +1,11 @@
 import type { Html } from "effect/ui/html";
-import { ArrowLeft, FolderOpen, LoaderCircle, Plus, TriangleAlert } from "lucide";
+import { FolderOpen, LoaderCircle, TriangleAlert } from "lucide";
 
 import type { Catalogue } from "@tuxedo/contracts";
 
+import { QuickAdd } from "../editor/Editor";
+import type { EditorOptions } from "../editor/state";
+import type { StartLocation } from "../session";
 import { Icon } from "./icon";
 import { Scrollable } from "./scroll";
 import { WorkspaceOptions, type WorkspaceMessages } from "./switcher";
@@ -14,7 +17,7 @@ import {
 	WorkspaceDot,
 	type Workspace,
 } from "./ui";
-import { WorkspaceAction, type WorkspaceState } from "./workspace";
+import type { WorkspaceState } from "./workspace";
 
 const emptyRoot =
 	"flex min-h-full w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 p-12 text-center text-balance";
@@ -69,172 +72,222 @@ export const Unavailable = <M>(
 					.children("Retry")
 		);
 
-export type HomeOptions<M> = {
+type ScreenOptions<M> = {
 	readonly catalogue: Catalogue;
-	readonly warning: string | null;
-	readonly back: Workspace | null;
 	readonly state: WorkspaceState;
 	readonly canManage: boolean;
-	readonly canNavigate: boolean;
 	readonly activity: string | null;
 	readonly messages: WorkspaceMessages<M>;
 };
 
-const rowBadge = (workspace: Workspace, { catalogue, back, warning }: HomeOptions<unknown>) =>
-	workspace.id !== catalogue.active_workspace_id
-		? null
-		: back !== null
-			? "Open now"
-			: warning !== null
-				? "Unavailable"
-				: "Last opened";
+const sidebar =
+	"flex w-(--sidebar-width) shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground";
+const link =
+	"rounded-sm underline decoration-muted-foreground/40 underline-offset-4 outline-none hover:decoration-current focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50";
 
-const WorkspaceRow = <M>(h: Html.H<M>, workspace: Workspace, options: HomeOptions<M>) => {
-	const badge = rowBadge(workspace, options);
-	const disabled = !options.canManage;
-	const current = workspace.id === options.back?.id;
+const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
+const shortPath = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/, "~");
+
+const FilePath = <M>(h: Html.H<M>, path: string) =>
+	h.span
+		.class("font-mono text-xs break-all text-foreground")
+		.attr("title", path)
+		.children(shortPath(path));
+
+/** The List before any Workspace exists: the first Todo item creates its Todo file. */
+export const Start = <M>(
+	h: Html.H<M>,
+	options: Omit<ScreenOptions<M>, "catalogue" | "state"> & {
+		readonly location: StartLocation | null;
+		readonly today: string;
+		readonly editor: EditorOptions<M>;
+	}
+) => {
+	const { location, messages, editor, today, activity } = options;
+	const file = location?.file ?? null;
+	const existing = location?.existing ?? null;
+	const action = (label: string, message: M) =>
+		h.button
+			.class(link, "text-foreground")
+			.attr("type", "button")
+			.disabled(!options.canManage)
+			.on("click", message)
+			.children(label);
+	return h.div.class("flex min-h-0 min-w-0 flex-1").children(
+		h.aside
+			.class(sidebar, "max-md:hidden")
+			.attr("aria-label", "Workspace")
+			.children(
+				h.div
+					.class("flex h-(--list-header-height) shrink-0 items-center gap-2.5 border-b px-4")
+					.children(
+						h.span
+							.class("size-2.5 shrink-0 rounded-full border border-dashed border-muted-foreground")
+							.attr("aria-hidden", "true"),
+						h.span
+							.class("flex min-w-0 flex-col")
+							.children(
+								h.span
+									.class("truncate text-sm font-semibold")
+									.children(file === null ? "New list" : fileName(file.todoPath)),
+								h.span.class("text-xs text-muted-foreground").children("Not saved yet")
+							)
+					)
+			),
+		h.main
+			.class("flex min-h-0 min-w-0 flex-1 flex-col")
+			.attr("aria-label", "New list")
+			.children(
+				h.div
+					.class("flex h-(--list-header-height) shrink-0 flex-col justify-center border-b px-4")
+					.children(
+						h.h1.class("text-sm font-semibold").children("Todo items"),
+						h.p.class("text-xs text-muted-foreground").children("Nothing here yet")
+					),
+				!editor.draft?.detached && QuickAdd(h, editor),
+				h.p
+					.class("flex-1 py-4 pr-4 pl-9 text-sm text-muted-foreground")
+					.children(
+						"Type your first Todo item and press Enter. For example, ",
+						h.span
+							.class("font-mono text-xs text-foreground")
+							.children(`Call Sam @phone due:${today}`)
+					),
+				h.footer
+					.class(
+						"flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t px-4 py-2.5 text-xs text-muted-foreground"
+					)
+					.children(
+						activity !== null
+							? Activity(h, activity)
+							: h.p.children(
+									file !== null && ["Will save to ", FilePath(h, file.todoPath), " · "],
+									action(
+										file === null ? "Choose where to save…" : "Change…",
+										messages.chooseLocation
+									)
+								),
+						existing === null
+							? h.p.children(
+									"Already have one? ",
+									action("Open a Todo file…", messages.openFile(null))
+								)
+							: h.p.children(
+									"You already have ",
+									FilePath(h, existing),
+									" · ",
+									action("Open it", messages.openFile(existing)),
+									" · ",
+									action("Open another…", messages.openFile(null))
+								)
+					)
+			)
+	);
+};
+
+const RecoveryRow = <M>(h: Html.H<M>, workspace: Workspace, options: ScreenOptions<M>) => {
+	const current = workspace.id === options.catalogue.active_workspace_id;
 	return h.li
 		.key(workspace.id)
-		.class(
-			"flex min-w-0 items-center gap-2 rounded-xl border bg-background pr-3 transition-colors hover:bg-muted/40"
-		)
+		.class("flex min-w-0 items-center gap-0.5")
 		.children(
 			h.button
 				.class(
-					"flex min-w-0 flex-1 items-center gap-4 rounded-xl p-5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 sm:gap-5"
+					"flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
+					current && "bg-sidebar-accent font-medium"
 				)
 				.attrs({
 					type: "button",
-					"aria-label": `${current ? "Back to" : "Open"} ${workspace.name}`,
+					title: workspace.todo_path,
+					"aria-current": current ? "true" : "false",
 				})
-				.disabled(current ? !options.canNavigate : disabled)
+				.disabled(!options.canManage)
 				.on("click", options.messages.switchWorkspace(workspace.id))
 				.children(
-					WorkspaceDot(h, workspace, "size-4"),
-					h.span
-						.class("flex min-w-0 flex-1 flex-col gap-1.5")
-						.children(
-							h.span.class("truncate text-base font-semibold").children(workspace.name),
-							h.span
-								.class("truncate font-mono text-xs text-muted-foreground")
-								.attr("title", workspace.todo_path)
-								.children(workspace.todo_path)
-						),
-					badge !== null &&
-						h.span
-							.class(
-								"hidden shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground sm:inline",
-								badge === "Unavailable" && "bg-destructive/10 text-destructive"
-							)
-							.children(badge)
+					WorkspaceDot(h, workspace, "size-2"),
+					h.span.class("min-w-0 truncate").children(workspace.name)
 				),
 			WorkspaceOptions(h, workspace, {
 				state: options.state,
-				disabled,
+				disabled: !options.canManage,
 				messages: options.messages,
 			})
 		);
 };
 
-export const Home = <M>(h: Html.H<M>, options: HomeOptions<M>) => {
-	const { catalogue, warning, back, messages } = options;
-	const workspaces = byCreation(catalogue.workspaces);
-	const disabled = !options.canManage;
-	const create = h.button
-		.class(primaryButton, "h-9 gap-2 px-4")
-		.attr("type", "button")
-		.disabled(disabled)
-		.on("click", messages.workspace(WorkspaceAction.StartedCreation()))
-		.children(Icon(h, Plus), "New workspace");
-	return Scrollable(h, { content: "", tabStop: false }, [
-		h.section
-			.class("mx-auto flex w-full max-w-4xl flex-col px-6 py-12 sm:px-12 sm:py-20")
-			.attr("aria-label", "Workspace home")
+/** Saved Workspaces exist, but none has a loaded Todo file. */
+export const Recovery = <M>(
+	h: Html.H<M>,
+	options: ScreenOptions<M> & { readonly warning: string | null }
+) => {
+	const { catalogue, warning, messages, activity } = options;
+	const active = catalogue.workspaces.find(({ id }) => id === catalogue.active_workspace_id);
+	const button = (style: string, label: string, message: M) =>
+		h.button
+			.class(style)
+			.attr("type", "button")
+			.disabled(!options.canManage)
+			.on("click", message)
+			.children(label);
+	return h.div.class("flex min-h-0 min-w-0 flex-1 max-md:flex-col").children(
+		h.nav
+			.class(sidebar, "min-h-0 max-md:max-h-1/2 max-md:w-full max-md:border-r-0 max-md:border-b")
+			.attr("aria-label", "Workspaces")
 			.children(
-				back !== null &&
-					h.button
-						.class(outlineButton, "mb-8 self-start")
-						.attr("type", "button")
-						.disabled(!options.canNavigate)
-						.on("click", messages.switchWorkspace(back.id))
-						.children(Icon(h, ArrowLeft), `Back to ${back.name}`),
-				h.header
-					.class("mb-10 flex flex-wrap items-end justify-between gap-6")
-					.children(
-						h.div.children(
-							h.p
-								.class(
-									"mb-4 text-xs font-semibold tracking-[0.18em] text-muted-foreground uppercase"
-								)
-								.children("A place for your Todo files"),
-							h.h1
-								.class("text-4xl font-semibold tracking-tight sm:text-5xl")
-								.children("Your workspaces."),
-							h.p
-								.class("mt-4 max-w-md text-base leading-relaxed text-muted-foreground")
-								.children(
-									workspaces.length
-										? "Pick a Workspace and get back to what matters."
-										: "A clearer view of what’s next. Start fresh or bring your own Todo file."
-								)
-						),
-						workspaces.length > 0 && create
-					),
-				h.div
-					.class("mb-4 min-h-5 text-xs text-muted-foreground")
-					.children(Activity(h, options.activity)),
-				warning !== null &&
-					h.div
-						.class(
-							"mb-6 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 px-4 py-3 text-left text-sm"
-						)
-						.attr("role", "alert")
+				Scrollable(h, { content: "p-2", tabStop: false }, [
+					h.ul
+						.class("space-y-0.5")
 						.children(
-							h.div
-								.class("grid min-w-0 flex-1 gap-0.5")
-								.children(
-									h.p.class("font-medium text-destructive").children("Workspace unavailable"),
-									h.p.class("text-muted-foreground").children(warning)
-								),
-							catalogue.active_workspace_id !== null &&
-								h.button
-									.class(outlineButton)
-									.attr("type", "button")
-									.disabled(!options.canNavigate)
-									.on("click", messages.refresh)
-									.children("Try again")
+							byCreation(catalogue.workspaces).map((workspace) =>
+								RecoveryRow(h, workspace, options)
+							)
 						),
-				workspaces.length
-					? [
-							h.h2
-								.key("heading")
-								.id("saved-workspaces")
-								.class("mb-3 text-xs font-medium text-muted-foreground")
-								.children("Saved workspaces"),
-							h.ul
-								.key("workspaces")
-								.class("flex flex-col gap-3")
-								.attr("aria-labelledby", "saved-workspaces")
-								.children(workspaces.map((workspace) => WorkspaceRow(h, workspace, options))),
-						]
-					: h.div
-							.class(
-								"flex flex-col items-center rounded-2xl border border-dashed bg-muted/20 px-6 py-14 text-center sm:py-20"
-							)
-							.children(
-								h.div
-									.class(
-										"mb-6 flex size-16 items-center justify-center rounded-2xl border bg-background shadow-sm"
-									)
-									.children(Icon(h, FolderOpen, "size-7 text-muted-foreground")),
-								h.h2.class("text-xl font-semibold tracking-tight").children("No workspace open"),
-								h.p
-									.class("mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground")
-									.children(
-										"Create a Todo file or open an existing one. Give your Workspace a name and a color."
-									),
-								h.div.class("mt-7").children(create)
-							)
+					h.button
+						.class(
+							"mt-1 flex h-8 w-full items-center gap-2 rounded-md px-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+						)
+						.attr("type", "button")
+						.disabled(!options.canManage)
+						.on("click", messages.openFile(null))
+						.children(Icon(h, FolderOpen, "size-3.5"), "Open Todo file…"),
+				])
 			),
-	]);
+		h.main.class("min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-10 sm:px-10").children(
+			active !== undefined && warning !== null
+				? [
+						h.div
+							.key("warning")
+							.attr("role", "alert")
+							.children(
+								h.h1
+									.class("text-xl font-semibold tracking-tight")
+									.children(`Can’t open ${active.name}`),
+								h.p.class("mt-2 max-w-prose text-sm text-muted-foreground").children(warning),
+								h.p.class("mt-1 text-sm").children(FilePath(h, active.todo_path))
+							),
+						h.div
+							.key("actions")
+							.class("mt-6 flex flex-wrap gap-2")
+							.children(
+								button(primaryButton, "Locate file…", messages.locateFile(active.id)),
+								button(outlineButton, "Try again", messages.refresh)
+							),
+					]
+				: [
+						h.h1
+							.key("title")
+							.class("text-xl font-semibold tracking-tight")
+							.children("No Workspace open"),
+						h.p
+							.key("hint")
+							.class("mt-2 text-sm text-muted-foreground")
+							.children("Choose a saved Workspace, or start another Todo file."),
+						h.div
+							.key("actions")
+							.class("mt-6 flex flex-wrap gap-2")
+							.children(button(outlineButton, "New Todo file…", messages.createFile)),
+					],
+			h.div.class("mt-4 min-h-5 text-xs text-muted-foreground").children(Activity(h, activity))
+		)
+	);
 };

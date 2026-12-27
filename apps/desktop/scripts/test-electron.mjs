@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ const directory = await realpath(await mkdtemp(join(tmpdir(), "tuxedo-electron-"
 const environment = {
 	...process.env,
 	TUXEDO_USER_DATA: directory,
+	TUXEDO_DOCUMENTS: directory,
 	TUXEDO_TEST_HIDDEN: visible ? "0" : "1",
 };
 for (const name of [
@@ -66,6 +67,8 @@ const surface = [
 	"deleteView",
 	"deleteWorkspace",
 	"editTodoLine",
+	"editWorkspace",
+	"locateTodoFile",
 	"onSystemResumed",
 	"onTodoFileChanged",
 	"readSavedViews",
@@ -79,6 +82,7 @@ const surface = [
 	"setTodoCompletion",
 	"setWorkspaceShowDeferred",
 	"setWorkspaceSortOrder",
+	"suggestTodoFile",
 	"switchWorkspace",
 	"undoTodo",
 ];
@@ -451,6 +455,19 @@ try {
 	application = undefined;
 	assert.equal(await readFile(todoPath, "utf8"), external);
 	console.log("Quit kept an unsaved draft until discarded, then drained and exited.");
+
+	const movedPath = join(directory, "moved.txt");
+	await rename(todoPath, movedPath);
+	page = await launch();
+	await page.getByRole("heading", { name: "Can’t open Personal", exact: true }).waitFor();
+	await application.evaluate(({ dialog }, path) => {
+		dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+	}, movedPath);
+	await page.getByRole("button", { name: "Locate file…", exact: true }).click();
+	await row("External insertion").waitFor();
+	assert.equal(await readFile(movedPath, "utf8"), external);
+	console.log("Locating a moved Todo file reopened its Workspace without writing the file.");
+	await stop();
 
 	page = await launch();
 	await page.waitForFunction(() => typeof window.desktop?.selectTodoFile === "function");
