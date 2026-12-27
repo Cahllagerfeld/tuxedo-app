@@ -9,7 +9,7 @@ import {
 } from "@tuxedo/contracts";
 
 import { Draft, EditorAction } from "./editor/state";
-import { reconcileDraft } from "./editor/transitions";
+import { rebaseDraft, reconcileDraft } from "./editor/transitions";
 import { reconcileReader } from "./reader/projection";
 import {
 	clearTargets,
@@ -154,7 +154,7 @@ export function readerFor(previous: AppModel, next: AppModel): ReaderState {
 export const settledUi = (previous: AppModel, next: AppModel): AppModel => ({
 	...next,
 	reader: readerFor(previous, next),
-	draft: reconcileDraft(next.draft, next.shown),
+	draft: reconcileDraft(rebaseDraft(next.draft, previous.shown, next.shown), next.shown),
 });
 
 export const leftLifecycleUi = (model: AppModel): AppModel => ({

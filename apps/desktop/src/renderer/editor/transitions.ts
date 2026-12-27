@@ -107,6 +107,7 @@ export const canSubmit = (state: EditorModel) =>
 	!state.draft.detached &&
 	!saving(state.draft) &&
 	canManage(state) &&
+	!state.location?.loading &&
 	sourceOf(state.shown) !== null &&
 	reconcileDraft(state.draft, state.shown) === state.draft;
 
@@ -119,6 +120,31 @@ export function reconcileDraft(draft: Draft | null, shown: ConfirmedSession | nu
 	if (source === null || !sameFile(source, draft.source)) return detach(draft, CLOSED);
 	if (source.revision === draft.source.revision) return draft;
 	return draft.target === null ? { ...draft, source } : detach(draft, MOVED);
+}
+
+const rawLines = (shown: ConfirmedSession | null) =>
+	isReady(shown)
+		? shown.session.todo_file.items
+				.map(({ line_number, raw }) => `${line_number} ${raw}`)
+				.join("\n")
+		: null;
+
+/** Moves a draft to a newer revision that left its Todo file alone, such as a renamed Workspace. */
+export function rebaseDraft(
+	draft: Draft | null,
+	previous: ConfirmedSession | null,
+	shown: ConfirmedSession | null
+): Draft | null {
+	const source = sourceOf(shown);
+	return editing(draft) &&
+		draft.submitted === null &&
+		source !== null &&
+		source.revision !== draft.source.revision &&
+		previous?.revision === draft.source.revision &&
+		sameFile(source, draft.source) &&
+		rawLines(previous) === rawLines(shown)
+		? { ...draft, source }
+		: draft;
 }
 
 function hiddenNotice(model: EditorModel): string | null {

@@ -23,11 +23,17 @@ import { atomicWrite } from "./atomic-write";
 import { Identity } from "./identity";
 import { attempt, OperationFailure, readContents } from "./operation";
 import { newTodoLine } from "./raw-todo-line";
+import type { UndoChange } from "./session";
 import { parseTodoFile } from "./todo-file";
 import { WorkspaceCatalogue } from "./workspace-catalogue";
 import { defaultColor, defaultName } from "./workspace-defaults";
 
-export type LoadedSession = { session: ConfirmedSession["session"]; todoContents?: string };
+export type LoadedSession = {
+	session: ConfirmedSession["session"];
+	todoContents?: string;
+	/** Reverts the first Todo item that creating this session wrote. */
+	undo?: UndoChange;
+};
 
 function todoFileReadMessage(error: PlatformError): string {
 	if (error.reason._tag === "NotFound")
@@ -88,18 +94,21 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 					)
 				)
 		);
-	const prepareTodoFile = (path: string) =>
+	const selectNewFile = (path: string, replace: boolean) =>
 		Effect.gen(function* () {
 			const identity = yield* Identity;
 			const todoPath = yield* canonicalPath(path);
 			selection = {
 				todoPath,
 				creationToken: identity.uuid(),
-				fingerprint: yield* fingerprint(todoPath),
+				fingerprint: replace ? yield* fingerprint(todoPath) : undefined,
 				written: undefined,
 			};
 			return { todoPath, creationToken: selection.creationToken };
 		});
+	// The native Save dialog confirmed replacing whatever the file holds now.
+	const prepareTodoFile = (path: string) => selectNewFile(path, true);
+	// Nobody confirmed a suggestion, so it only ever creates a file, even if one appears meanwhile.
 	// Checks only names, so merely starting Tuxedo never reads a file the user did not choose.
 	const suggestTodoFile = (directories: readonly string[]) =>
 		Effect.gen(function* () {
@@ -111,7 +120,7 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 				for (let number = 2; yield* fs.exists(path); number++)
 					path = join(directory, `todo ${number}.txt`);
 				const existing = path === preferred ? null : preferred;
-				return { ...(yield* prepareTodoFile(path)), existing };
+				return { ...(yield* selectNewFile(path, false)), existing };
 			}
 			return null;
 		});
@@ -313,6 +322,10 @@ export function createWorkspaceLifecycle(cataloguePath: string) {
 					return yield* commitCatalogue(catalogue, {
 						session: { status: "ready", catalogue, todo_file },
 						todoContents,
+						// After an external edit, Undo would erase more than the first Todo item.
+						...(firstLine !== undefined && todoContents === contents
+							? { undo: { contents: "", label: "Undo creation" as const } }
+							: {}),
 					});
 				}).pipe(
 					Effect.mapError((error) =>

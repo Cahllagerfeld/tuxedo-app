@@ -350,15 +350,7 @@ export function sessionLayer(
 						"Cannot create Workspace: ",
 						workspace
 							.createWorkspace(request)
-							.pipe(
-								Effect.map(
-									applied(
-										request.firstLine === undefined
-											? null
-											: { contents: "", label: "Undo creation" }
-									)
-								)
-							)
+							.pipe(Effect.map((loaded) => applied(loaded.undo ?? null)(loaded)))
 					),
 				editWorkspace: (request) =>
 					operation(
