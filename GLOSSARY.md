@@ -104,20 +104,28 @@ The startup attempt to return the Workspace session snapshot for the saved Activ
 **Workspace operation failure**:
 An unsuccessful user-initiated Workspace creation, switch, or deletion. It reports an error notice, clears on the next Workspace operation, and leaves the current Workspace session snapshot unchanged.
 
-**Workspace replacement**:
-The MVP remedy for a saved Workspace whose name, color, or Todo file must change: delete it, then create a new Workspace. Direct editing is not part of the MVP.
+**Workspace editing**:
+Changing a saved Workspace's name and color. It never changes the Todo file, and Undo stays available.
+
+**Todo-file location**:
+Pointing a saved Workspace at the new path of its moved or renamed Todo file and opening it. The Workspace keeps its identity, name, color and saved views.
 
 **Workspace deletion**:
 The confirmed removal of a Workspace from the saved catalogue followed by a refreshed Workspace session snapshot. It never removes the referenced Todo file. Deleting the Active workspace enters the Empty state, and failure to reopen a remaining Active workspace enters the Empty state with a warning without undoing the deletion.
 
 **Empty state**:
-The state with no active Todo file loaded. It prompts the user to open an existing Workspace or create one, including after the Active workspace is deleted or cannot be opened.
+The state with no active Todo file loaded. It shows the Start screen when no Workspace is saved, and the Recovery screen otherwise.
 
-**Home**:
-The setup and recovery screen listing saved Workspaces to open, with Workspace creation. It appears when no Workspace is loaded or a Workspace cannot open. Visiting it never changes the Active workspace. Everyday navigation uses the Workspace switcher.
+**Start screen**:
+The empty List shown before any Workspace is saved. Its first Todo item creates the Todo file and its Workspace in one operation, at the location named in the footer. An existing Todo file can be opened instead.
+_Avoid_: Home, onboarding, welcome screen
+
+**Recovery screen**:
+The saved Workspaces beside an explanation of why no Todo file is loaded, with Todo-file location and a retry for an Active workspace whose file cannot open.
+_Avoid_: Home
 
 **List**:
-The single view of the Active workspace's Todo items, with Quick add above its rows. It shows Todo items only after that Workspace is confirmed as the Active workspace, and returns to Home with an explanation when its Todo file cannot open.
+The single view of the Active workspace's Todo items, with Quick add above its rows. It shows Todo items only after that Workspace is confirmed as the Active workspace, and gives way to the Recovery screen when its Todo file cannot open.
 _Avoid_: Workspace destination, Kanban
 
 **Workspace creation**:
@@ -127,7 +135,7 @@ The act of saving a new Workspace after its chosen Todo file has been successful
 A fixed-palette color token that distinguishes a Workspace and has appropriate light- and dark-theme representations. The initial palette is blue, green, amber, red, violet, pink, cyan, and orange.
 
 **Workspace switcher**:
-The menu at the top of the sidebar, or in the header while the sidebar is collapsed, for viewing saved Workspaces in creation order, choosing the Active workspace, starting Workspace creation, visiting Home, and removing a saved Workspace after confirmation without opening its Todo file.
+The menu at the top of the sidebar, or in the header while the sidebar is collapsed, for viewing saved Workspaces in creation order, choosing the Active workspace, opening or creating a Todo file, editing a Workspace, and removing a saved Workspace after confirmation without opening its Todo file.
 
 **Workspace catalogue**:
 The saved collection of Workspaces and the Active workspace reference. If it cannot be read, it is preserved and the app shows an error instead of replacing it.

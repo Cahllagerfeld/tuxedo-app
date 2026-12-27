@@ -52,3 +52,12 @@ export const TodoFileSchema = Schema.Struct({
 });
 export type TodoFile = typeof TodoFileSchema.Type;
 export type TodoItem = typeof TodoItemSchema.Type;
+export const RawTodoLine = Schema.String.check(
+	Schema.makeFilter((value) =>
+		/[\r\n]/u.test(value)
+			? "Enter one line without line breaks."
+			: /^\p{White_Space}*$/u.test(value)
+				? "Enter a Todo item."
+				: undefined
+	)
+);

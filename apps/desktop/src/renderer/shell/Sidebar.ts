@@ -3,6 +3,7 @@ import type { Html } from "effect/ui/html";
 import type { ReaderProjection } from "../reader/projection";
 import { ReaderSidebar, type ReaderOptions } from "../reader/Reader";
 import { SidebarSwitcherTrigger, type SwitcherOptions } from "./switcher";
+import { sidebarSurface } from "./ui";
 
 export const Sidebar = <M>(
 	h: Html.H<M>,
@@ -12,9 +13,7 @@ export const Sidebar = <M>(
 ) =>
 	h.aside
 		.id("workspace-sidebar")
-		.class(
-			"flex h-full w-(--sidebar-width) shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
-		)
+		.class(sidebarSurface, "h-full")
 		.attr("aria-label", "Workspace")
 		.children(
 			h.div

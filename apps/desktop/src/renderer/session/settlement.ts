@@ -7,6 +7,7 @@ import {
 	isReady,
 	sameIdentity,
 	stay,
+	submit,
 	type Answer,
 	type Identity,
 	type Operation,
@@ -77,11 +78,32 @@ function answeredSession(
 			recovering: state.recovering || preference,
 			notice: reply.message,
 		});
-	const opened = kind === "switchWorkspace" || kind === "createWorkspace";
-	const accepted = accept({ ...settle(state), home: state.home && !opened }, reply.confirmed);
+	const accepted = accept(settle(state), reply.confirmed);
 	return accepted === null
 		? uncertain(state, "the Workspace session answered with an older revision")
 		: next(accepted);
+}
+
+// The chosen file continues the action that opened the dialog. Cancelling changes nothing.
+function answeredFile(
+	state: SessionState,
+	{ choice, reply }: Answer<"selectTodoFile" | "selectNewTodoFile">
+): SessionStep {
+	const settled = settle(state);
+	if (reply === null) return next(settled);
+	if (choice._tag === "SaveTo")
+		return next(
+			settled.location === null || typeof reply === "string"
+				? settled
+				: { ...settled, location: { ...settled.location, loading: false, file: reply } }
+		);
+	const file = typeof reply === "string" ? { todoPath: reply } : reply;
+	return choice._tag === "Locate"
+		? submit(settled, {
+				kind: "locateTodoFile",
+				request: { workspaceId: choice.workspaceId, todoPath: file.todoPath },
+			})
+		: submit(settled, { kind: "createWorkspace", request: file });
 }
 
 function recoverViews(state: SessionState, workspaceId: string, reason: string): SessionStep {
@@ -130,6 +152,8 @@ export function answered(state: SessionState, answer: Answer): SessionStep {
 		case "switchWorkspace":
 		case "createWorkspace":
 		case "deleteWorkspace":
+		case "editWorkspace":
+		case "locateTodoFile":
 		case "setWorkspaceSortOrder":
 		case "setWorkspaceShowDeferred":
 			return answeredSession(state, answer.kind, answer.reply);
@@ -138,7 +162,7 @@ export function answered(state: SessionState, answer: Answer): SessionStep {
 			return answeredViews(state, answer);
 		case "selectTodoFile":
 		case "selectNewTodoFile":
-			return next(settle(state));
+			return answeredFile(state, answer);
 	}
 }
 
@@ -147,7 +171,10 @@ export function failed(state: SessionState, operation: Operation, reason: string
 	switch (operation.kind) {
 		case "selectTodoFile":
 		case "selectNewTodoFile":
-			return next({ ...settle(state), notice: `Could not open the file dialog: ${reason}` });
+			return next({
+				...settle(state),
+				notice: `Could not open the file dialog: ${reason}`,
+			});
 		case "saveView":
 		case "deleteView":
 			return recoverViews(state, operation.request.workspaceId, reason);

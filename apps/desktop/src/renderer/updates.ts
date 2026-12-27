@@ -8,8 +8,10 @@ import { draftStatus, editing, focusAfterSettle, type Focus } from "./editor/tra
 import { AppMessage, AppModel, GuardedIntent, leftLifecycleUi, settledUi } from "./model";
 import {
 	activeWorkspaceId,
+	FileChoice,
+	requestedCreate,
+	requestedFile,
 	requestedSwitch,
-	wentHome,
 	type SessionCommand,
 	type SessionState,
 	type SessionStep,
@@ -56,7 +58,8 @@ export const session = (
 export const write = (transition: (state: SessionState) => SessionStep) =>
 	session((model) => (editing(model.draft) ? stay(model) : transition(model)));
 
-const goHome = session(wentHome, (_, next) => leftLifecycleUi(next));
+const leaving = (transition: (state: SessionState) => SessionStep) =>
+	session(transition, (_, next) => leftLifecycleUi(next));
 
 export const switchTo = (workspaceId: string) =>
 	session(
@@ -69,9 +72,14 @@ const changeWorkspace = (action: WorkspaceAction) =>
 
 export const proceed = (intent: GuardedIntent) =>
 	GuardedIntent.match(intent, {
-		Home: () => goHome,
 		Switch: ({ workspaceId }) => switchTo(workspaceId),
-		Create: () => changeWorkspace(WorkspaceAction.StartedCreation()),
+		Open: ({ path }) =>
+			leaving((state) =>
+				path === null
+					? requestedFile(state, FileChoice.Open())
+					: requestedCreate(state, { todoPath: path })
+			),
+		Create: () => leaving((state) => requestedFile(state, FileChoice.New())),
 		Remove: ({ workspaceId }) => changeWorkspace(WorkspaceAction.RequestedRemoval({ workspaceId })),
 	});
 
@@ -88,7 +96,6 @@ export const guarded = (intent: GuardedIntent) =>
 	});
 
 export function guardedWorkspaceAction(model: AppModel, action: WorkspaceAction) {
-	if (action._tag === "StartedCreation") return guarded(GuardedIntent.Create());
 	if (action._tag === "RequestedRemoval" && action.workspaceId === activeWorkspaceId(model.shown))
 		return guarded(GuardedIntent.Remove({ workspaceId: action.workspaceId }));
 	return changeWorkspace(action);

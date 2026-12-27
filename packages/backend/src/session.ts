@@ -20,7 +20,10 @@ import { createSavedViewOperations } from "./saved-views";
 import { createTodoOperations } from "./todo-operations";
 import { WorkspaceCatalogue } from "./workspace-catalogue";
 import { createWorkspaceLifecycle, type LoadedSession } from "./workspace-lifecycle";
-export type SessionOperation = Exclude<DesktopOperation, "selectTodoFile" | "selectNewTodoFile">;
+export type SessionOperation = Exclude<
+	DesktopOperation,
+	"selectTodoFile" | "selectNewTodoFile" | "suggestTodoFile"
+>;
 export type SessionEffects = {
 	[K in SessionOperation]: (request: DesktopRequest<K>) => Effect.Effect<DesktopResponse<K>>;
 };
@@ -31,6 +34,9 @@ export class WorkspaceSession extends Context.Service<
 		prepareTodoFile: (
 			path: string
 		) => Effect.Effect<NonNullable<DesktopResponse<"selectNewTodoFile">>, OperationError>;
+		suggestTodoFile: (
+			directories: readonly string[]
+		) => Effect.Effect<DesktopResponse<"suggestTodoFile">, OperationError>;
 	}
 >()("tuxedo/backend/WorkspaceSession") {}
 export type UndoChange = { contents: string; label: UndoLabel };
@@ -249,9 +255,10 @@ export function sessionLayer(
 				prefix: string,
 				effect: Effect.Effect<A, OperationError, FileSystem | Identity | WorkspaceCatalogue>
 			) => serialize(name, operationResult(name, prefix, effect));
-			const applied = (loaded: LoadedSession) => ({
+			// `null` clears Undo, and `undefined` keeps it while the Todo file is unchanged.
+			const applied = (undo: UndoChange | null | undefined) => (loaded: LoadedSession) => ({
 				status: "applied" as const,
-				confirmed: state.accept(loaded, null),
+				confirmed: state.accept(loaded, undo),
 			});
 			const todos = createTodoOperations(state);
 			const views = createSavedViewOperations(
@@ -324,6 +331,8 @@ export function sessionLayer(
 					),
 				stopObservation: semaphore.withPermit(closeObservation),
 				prepareTodoFile: (path) => serialize("prepareTodoFile", workspace.prepareTodoFile(path)),
+				suggestTodoFile: (directories) =>
+					serialize("suggestTodoFile", workspace.suggestTodoFile(directories)),
 				readSavedViews: (request) =>
 					semaphore
 						.withPermit(
@@ -339,19 +348,33 @@ export function sessionLayer(
 					operation(
 						"createWorkspace",
 						"Cannot create Workspace: ",
-						workspace.createWorkspace(request).pipe(Effect.map(applied))
+						workspace
+							.createWorkspace(request)
+							.pipe(Effect.map((loaded) => applied(loaded.undo ?? null)(loaded)))
+					),
+				editWorkspace: (request) =>
+					operation(
+						"editWorkspace",
+						"",
+						workspace.editWorkspace(request).pipe(Effect.map(applied(undefined)))
+					),
+				locateTodoFile: (request) =>
+					operation(
+						"locateTodoFile",
+						"",
+						workspace.locateTodoFile(request).pipe(Effect.map(applied(null)))
 					),
 				switchWorkspace: (request) =>
 					operation(
 						"switchWorkspace",
 						"",
-						workspace.switchWorkspace(request).pipe(Effect.map(applied))
+						workspace.switchWorkspace(request).pipe(Effect.map(applied(null)))
 					),
 				deleteWorkspace: (request) =>
 					operation(
 						"deleteWorkspace",
 						"Cannot delete Workspace: ",
-						workspace.deleteWorkspace(request).pipe(Effect.map(applied))
+						workspace.deleteWorkspace(request).pipe(Effect.map(applied(null)))
 					),
 				undoTodo: (request) => operation("undoTodo", "Cannot undo: ", todos.undoTodo(request)),
 				deleteTodo: (request) =>

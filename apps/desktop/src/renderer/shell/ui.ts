@@ -28,6 +28,9 @@ export const outlineButton = `${button} border border-border bg-background shado
 export const primaryButton = `${button} bg-primary text-primary-foreground hover:bg-primary/80`;
 export const destructiveButton = `${button} bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30`;
 
+export const sidebarSurface =
+	"flex w-(--sidebar-width) shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground";
+
 export const menuPositioner = "z-50 m-0 overflow-visible border-0 bg-transparent p-0 outline-none";
 const menuSurface =
 	"min-w-56 rounded-lg border border-border bg-card text-sm text-card-foreground shadow-md outline-none [app-region:no-drag]";

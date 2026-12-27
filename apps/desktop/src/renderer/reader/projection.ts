@@ -37,6 +37,8 @@ export type ReaderProjection = {
 	readonly details: TodoItem | null;
 };
 
+export const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
+
 function byDueDate(left: TodoItem, right: TodoItem) {
 	const a = validDueDate(left.metadata.due);
 	const b = validDueDate(right.metadata.due);
@@ -137,7 +139,7 @@ export function projectReader(
 	return {
 		workspace,
 		path: session.todo_file.path,
-		fileName: session.todo_file.path.split(/[\\/]/).at(-1) ?? session.todo_file.path,
+		fileName: fileName(session.todo_file.path),
 		counts: countTodoFile(session.todo_file),
 		visible,
 		hiddenDeferred: showDeferred ? 0 : deferredCount,
