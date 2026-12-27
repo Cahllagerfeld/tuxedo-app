@@ -59,7 +59,9 @@ export {
 export type { ConfirmedTodo } from "./todo-operations";
 export {
 	deleteViewRequestSchema,
+	SavedViewDue,
 	SavedViewFilters,
+	SavedViewStatus,
 	saveViewRequestSchema,
 	savedViewsFileSchema,
 } from "./saved-views";

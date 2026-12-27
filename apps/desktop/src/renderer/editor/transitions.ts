@@ -32,7 +32,7 @@ import {
 	type SessionStep,
 	type Submission,
 } from "../session/state";
-import { isDeferred } from "../todoMetadata";
+import { isDeferred, isInToday } from "../todoMetadata";
 import { applySuggestion, suggestions, tokenStart } from "./autocomplete";
 import { EditorAction, type Completion, type Draft, type DraftSource } from "./state";
 
@@ -153,6 +153,8 @@ function hiddenNotice(model: EditorModel): string | null {
 	if (added === undefined) return null;
 	const reader = projectReader(model.shown.session, model.today, model.reader);
 	if (reader.visible.includes(added)) return null;
+	if (reader.filters.status === "today" && !isInToday(added, model.today))
+		return `Added to ${reader.fileName}. It is not in Today.`;
 	return !reader.showDeferred && isDeferred(added, model.today)
 		? `Added to ${reader.fileName}. It is deferred, so turn on Show deferred to see it.`
 		: `Added to ${reader.fileName}. The current filters hide it.`;
@@ -365,7 +367,7 @@ function moved(state: EditorModel, target: ItemTarget, direction: "up" | "down")
 	const reader = projectReader(state.shown.session, state.today, state.reader);
 	const index = reader.visible.findIndex((item) => sameTarget(targetOf(item), target));
 	const neighbor = reader.visible[direction === "up" ? index - 1 : index + 1];
-	if (reader.sortOrder !== "file" || index < 0 || neighbor === undefined) return stay(state);
+	if (reader.order !== "file" || index < 0 || neighbor === undefined) return stay(state);
 	const other = targetOf(neighbor);
 	const order = direction === "up" ? [target, other] : [other, target];
 	return requestedReorder(state, identityOf(state.shown), order);

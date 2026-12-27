@@ -73,6 +73,8 @@ export type StartLocation = {
 
 export type SessionState = {
 	readonly shown: ConfirmedSession | null;
+	// The last revision that may hold changes made outside this app, not only our own confirmed write.
+	readonly external: number;
 	readonly observed: ObservedRevision | null;
 	readonly listening: boolean;
 	readonly reading: boolean;
@@ -98,6 +100,7 @@ export type SessionStep = {
 
 export const initialSession: SessionState = {
 	shown: null,
+	external: 0,
 	observed: null,
 	listening: false,
 	reading: false,

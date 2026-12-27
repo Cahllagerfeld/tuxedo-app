@@ -31,8 +31,9 @@ x 2026-10-12 2026-10-01 Show Completion date instead of historical Due date +Tux
 x Leave the date slot empty without a Completion date +Legacy @computer due:2026-10-10
 
 (A) Reveal a deferred Todo item with Show deferred and its deferred count +TuxedoApp @computer t:2099-01-01
-(B) Keep an overdue Todo item deferred until its Show from date +TuxedoApp @computer due:2026-10-13 t:2099-01-01
-Show an actionable Todo item after its Show from date +TuxedoApp @computer t:2026-10-14
+(B) Keep an overdue Todo item deferred and out of Today until its Show from date +TuxedoApp @computer due:2026-10-13 t:2099-01-01
+Show an actionable Todo item in Today after its Show from date, without a Due date +TuxedoApp @computer t:2026-10-14
+Press ⌘1 to find this in Today from its Show from date on, long before its Due date +TuxedoApp @computer due:2099-01-01 t:2026-10-14
 Focus this line and press S then Enter to defer it until tomorrow, keeping its Due date, then press ⌘Z to bring it back +Scheduling @computer due:2027-01-15
 Press D then Enter to make this line due today, or press D and Escape to leave it unchanged +Scheduling @computer
 Open this line's row menu, choose Set due date and clear its Due date +Scheduling @computer due:2027-01-15
@@ -94,7 +95,7 @@ Collapse the sidebar with ⌘B and switch Workspaces from the header +TuxedoApp 
 Apply Launch calls from the sidebar to replace the current search and filters +Launch @phone
 Apply a view saved with +Launch in a Workspace without it to see its absent filter match nothing +Launch @desk
 Search for invoice and turn on Show deferred to find this deferred invoice before its Show from date +Launch @desk t:2099-01-01
-Leave the window open past midnight or wake from sleep to see this move from Today to Overdue +Launch @desk due:2026-12-21
+Leave the window open past midnight or wake from sleep to see this change from Due today to Overdue +Launch @desk due:2026-12-21
 
 (A) Press ⌘N, type a line without a date and press Enter to see today's Creation date added +RawEdit @review
 Quick add a line with a future t: date to see where the hidden item went +RawEdit @review
