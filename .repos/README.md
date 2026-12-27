@@ -7,8 +7,8 @@ formatting, source scanning, tests, and packaging exclude this directory through
 explicit exclusions or application-only input paths.
 
 - Upstream: https://github.com/Effect-TS/effect.git
-- Imported commit: `97bb35b0d030a3423dd7ddb3517adfe7a1e4592b`
-- Effect package version in this snapshot: `4.2.1`
+- Imported commit: `41ae3ce37fa43400c9ec758dfaaaa07ee7708e82`
+- Effect package version in this snapshot: `4.2.2`
 
 ## Updating
 
