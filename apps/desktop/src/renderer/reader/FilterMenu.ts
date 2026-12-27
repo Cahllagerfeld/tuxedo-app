@@ -2,11 +2,11 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Menu } from "effect/ui/kit";
-import { Check, ListFilter } from "lucide";
+import { Check, ChevronLeft, ChevronRight, ListFilter } from "lucide";
 
 import { Icon } from "../shell/icon";
 import { Scrollable } from "../shell/scroll";
-import { menuItem, menuPositioner, scrollingMenuPopup, scrollingMenuViewport } from "../shell/ui";
+import { menuItem, menuPositioner, scrollingMenuPopup } from "../shell/ui";
 import { dueLabels } from "../todoMetadata";
 import type { ReaderProjection } from "./projection";
 import { DueFilter, filtersDue, ReaderAction, type ReaderOptions } from "./state";
@@ -30,23 +30,37 @@ const FilterMenuMessage = UiSchema.TaggedEnum({
 });
 const FilterMenuEvents = UiSchema.TaggedEnum({ Chose: { action: ReaderAction } });
 
+const BACK = "back";
+const groupValue = (label: string) => `group:${label}`;
+
+// Opens on one row per kind of filter, and a kind's values replace those rows. Typing at the top searches
+// the values of every kind.
 const FilterMenu = Html.component({
 	name: "FilterMenu",
-	props: Schema.Struct({ groups: Schema.Array(Group) }),
-	model: Schema.Struct({ open: Schema.Boolean, query: Schema.String }),
+	props: Schema.Struct({ groups: Schema.Array(Group), completed: Schema.NullOr(Choice) }),
+	model: Schema.Struct({
+		open: Schema.Boolean,
+		query: Schema.String,
+		group: Schema.NullOr(Schema.String),
+	}),
 	message: FilterMenuMessage,
 	events: FilterMenuEvents,
 	restore: false,
 }).make({
-	init: () => ({ open: false, query: "" }),
+	init: () => ({ open: false, query: "", group: null }),
 	update: {
-		RequestedOpen: ($) => $.evolve({ open: true }),
+		RequestedOpen: ($) => $.evolve({ open: true, group: null }),
 		RequestedClose: ($) => $.evolve({ open: false }),
 		RequestedQuery: ($, { query }) => $.evolve({ query }),
 		Picked: ($, { value }) => {
-			const choice = $.props.groups
-				.flatMap(({ choices }) => choices)
-				.find((candidate) => candidate.value === value);
+			const { groups, completed } = $.props;
+			if (value === BACK) return $.evolve({ group: null, query: "" });
+			const group = groups.find(({ label }) => groupValue(label) === value);
+			if (group !== undefined) return $.evolve({ group: group.label, query: "" });
+			const choice = [
+				...groups.flatMap(({ choices }) => choices),
+				...(completed === null ? [] : [completed]),
+			].find((candidate) => candidate.value === value);
 			const closed = $.evolve({ open: false });
 			return choice === undefined
 				? closed
@@ -54,16 +68,28 @@ const FilterMenu = Html.component({
 		},
 	},
 	view: (h, model) => {
-		const { groups } = h.props;
+		const { groups, completed } = h.props;
+		const inside = groups.find(({ label }) => label === model.group);
+		const listed = inside === undefined ? groups : [];
+		const choices = [
+			...(inside !== undefined
+				? inside.choices
+				: model.query.trim() === ""
+					? []
+					: groups.flatMap((group) => group.choices)),
+			...(inside === undefined && completed !== null ? [completed] : []),
+		];
 		return Menu(h, {
 			props: {
 				open: model.open,
 				query: model.query,
 				autoHighlight: true,
 				align: "end",
-				items: groups.flatMap(({ choices }) =>
-					choices.map(({ value, label, checked }) => ({ value, label, checked }))
-				),
+				items: [
+					...(inside === undefined ? [] : [{ value: BACK, label: inside.label }]),
+					...listed.map(({ label }) => ({ value: groupValue(label), label })),
+					...choices.map(({ value, label, checked }) => ({ value, label, checked })),
+				],
 			},
 			onEmit: {
 				RequestedOpen: () => FilterMenuMessage.RequestedOpen(),
@@ -80,7 +106,7 @@ const FilterMenu = Html.component({
 						.attr("title", "Filter this view")
 						.children(Icon(h, ListFilter), "Filter"),
 					menu.positioner(h.div.class(menuPositioner)).children(
-						menu.popup(h.div.class(scrollingMenuPopup, "w-60")).children(
+						menu.popup(h.div.class(scrollingMenuPopup, "w-56")).children(
 							menu
 								.input(
 									h.input.class(
@@ -93,36 +119,50 @@ const FilterMenu = Html.component({
 									h,
 									{
 										root: "flex min-h-0 min-w-0 flex-col",
-										viewport: `${scrollingMenuViewport} max-h-80`,
+										viewport: "max-h-64 min-w-0",
 										content: "p-1",
 										tabStop: false,
 									},
-									groups.map(({ label, choices }) =>
-										menu.group({ element: h.div, group: label }).children(
+									[
+										inside !== undefined &&
 											menu
-												.groupLabel({
-													element: h.div.class(
-														"px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground"
-													),
-													group: label,
+												.item({
+													element: h.div.class(menuItem, "text-muted-foreground"),
+													value: BACK,
+													closeOnClick: false,
 												})
-												.children(label),
-											choices.map((choice) =>
-												menu
-													.checkboxItem({
-														element: h.div.class(menuItem),
-														value: choice.value,
-														closeOnClick: true,
-													})
-													.children(
-														h.span.class("min-w-0 flex-1 truncate").children(choice.label),
-														menu
-															.checkboxItemIndicator({ element: h.span, value: choice.value })
-															?.children(Icon(h, Check))
-													)
-											)
-										)
-									)
+												.attr("aria-label", `Back from ${inside.label}`)
+												.children(Icon(h, ChevronLeft), inside.label),
+										...listed.map((group) =>
+											menu
+												.item({
+													element: h.div.class(menuItem),
+													value: groupValue(group.label),
+													closeOnClick: false,
+												})
+												.children(
+													h.span.class("flex-1").children(group.label),
+													h.span
+														.class("min-w-0 truncate text-xs text-muted-foreground")
+														.children(group.choices.find(({ checked }) => checked)?.label ?? ""),
+													Icon(h, ChevronRight, "size-3.5 text-muted-foreground")
+												)
+										),
+										...choices.map((choice) =>
+											menu
+												.checkboxItem({
+													element: h.div.class(menuItem),
+													value: choice.value,
+													closeOnClick: true,
+												})
+												.children(
+													h.span.class("min-w-0 flex-1 truncate").children(choice.label),
+													menu
+														.checkboxItemIndicator({ element: h.span, value: choice.value })
+														?.children(Icon(h, Check))
+												)
+										),
+									]
 								)
 							),
 							menu
@@ -136,7 +176,7 @@ const FilterMenu = Html.component({
 });
 
 // A place's own Project, Context or date is not a filter there: leaving it means going elsewhere.
-function filterGroups<M>(reader: ReaderProjection, { state }: ReaderOptions<M>): readonly Group[] {
+function filtersFor<M>(reader: ReaderProjection, { state }: ReaderOptions<M>) {
 	const { filters, facets } = reader;
 	const { place } = state;
 	const upcoming = place._tag === "BuiltIn" && place.name === "upcoming";
@@ -188,21 +228,16 @@ function filterGroups<M>(reader: ReaderProjection, { state }: ReaderOptions<M>):
 							action: ReaderAction.ToggledContext({ context }),
 						})),
 		},
-		{
-			label: "Completed items",
-			choices: !dated
-				? []
-				: [
-						{
-							value: "completed",
-							label: "Include completed",
-							checked: filters.status === "all",
-							action: ReaderAction.ToggledCompleted(),
-						},
-					],
-		},
 	];
-	return groups.filter(({ choices }) => choices.length > 0);
+	const completed: Choice | null = dated
+		? {
+				value: "completed",
+				label: "Include completed",
+				checked: filters.status === "all",
+				action: ReaderAction.ToggledCompleted(),
+			}
+		: null;
+	return { groups: groups.filter(({ choices }) => choices.length > 0), completed };
 }
 
 export const ReaderFilterMenu = <M>(
@@ -211,6 +246,6 @@ export const ReaderFilterMenu = <M>(
 	options: ReaderOptions<M>
 ) =>
 	FilterMenu(h, {
-		props: { groups: filterGroups(reader, options) },
+		props: filtersFor(reader, options),
 		onEmit: { Chose: ({ action }) => options.change(action) },
 	});
