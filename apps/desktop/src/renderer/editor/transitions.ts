@@ -167,7 +167,7 @@ export function rebaseDraft(
 		: draft;
 }
 
-function hiddenNotice(model: EditorModel): string | null {
+function hiddenNoticeOf(model: EditorModel): string | null {
 	if (!isReady(model.shown)) return null;
 	const added = model.shown.session.todo_file.items.at(-1);
 	if (added === undefined) return null;
@@ -184,9 +184,7 @@ function hiddenNotice(model: EditorModel): string | null {
 
 /** Where a new item went stops being true once the List changes. Any other notice stays. */
 export const noticeAfter = (model: EditorModel, reader: ReaderState) =>
-	model.notice !== null &&
-	reader.filters !== model.reader.filters &&
-	model.notice === hiddenNotice(model)
+	reader.filters !== model.reader.filters && model.notice === model.hiddenNotice
 		? null
 		: model.notice;
 
@@ -221,7 +219,8 @@ export function settleDraft<S extends EditorModel>(
 					: detach(attached, reply.message),
 		};
 	const next = { ...model, draft: null };
-	return draft.target === null ? { ...next, notice: hiddenNotice(next) ?? model.notice } : next;
+	const hiddenNotice = draft.target === null ? hiddenNoticeOf(next) : null;
+	return hiddenNotice === null ? next : { ...next, notice: hiddenNotice, hiddenNotice };
 }
 
 export const focusAfterSettle = (previous: EditorModel, next: EditorModel): Focus | undefined =>

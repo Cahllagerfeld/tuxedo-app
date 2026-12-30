@@ -9,7 +9,13 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 import { App } from "./App";
 import { Desktop, DesktopError, type ObservationSignal } from "./Desktop";
 import { EditorAction } from "./editor/state";
-import { changedEditor, completionOf, noticeAfter, type EditorModel } from "./editor/transitions";
+import {
+	changedEditor,
+	completionOf,
+	noticeAfter,
+	settleDraft,
+	type EditorModel,
+} from "./editor/transitions";
 import { changeReader, projectReader, reconcileReader } from "./reader/projection";
 import {
 	BuiltInPlace,
@@ -328,26 +334,46 @@ describe("Quick add", () => {
 
 describe("The notice about a hidden new item", () => {
 	const later = entry(1, "Water plants", { metadata: { due: "2026-12-24" } });
-	const hidden = "Added to work.txt. It is not in Today.";
-	const model = (notice: string): EditorModel => ({
-		...initialSession,
-		shown: confirmed(1, [later]),
-		notice,
-		draft: null,
-		reader: at(Place.BuiltIn({ name: "today" })),
-		today,
-	});
-	const after = (notice: string, action: ReaderAction) => {
-		const before = model(notice);
-		return noticeAfter(before, changeReader(before.reader, action, [later], today));
-	};
+	const shown = confirmed(1, [later]);
+	const added = settleDraft<EditorModel>(
+		{
+			...initialSession,
+			shown,
+			draft: {
+				target: null,
+				text: later.raw,
+				error: null,
+				detached: false,
+				source: { scope, revision: 0, workspaceId, path },
+				submitted: 1,
+				completion: null,
+				scroll: 0,
+			},
+			reader: at(Place.BuiltIn({ name: "today" })),
+			today,
+		},
+		1,
+		{
+			status: "applied",
+			confirmed: { scope, revision: 1, workspaceId, todo_file: shown.session.todo_file },
+		}
+	);
+	const after = (model: EditorModel, action: ReaderAction) =>
+		noticeAfter(model, changeReader(model.reader, action, [later], today));
+	const leave = ReaderAction.WentTo({ place: openPlace });
 
-	test("goes once the List changes, while other notices stay", () => {
-		const leave = ReaderAction.WentTo({ place: openPlace });
-		expect(after(hidden, leave)).toBeNull();
-		expect(after(hidden, ReaderAction.UpdatedSearch({ search: "plants" }))).toBeNull();
-		expect(after(hidden, ReaderAction.StartedSelecting())).toBe(hidden);
-		expect(after("The disk is full", leave)).toBe("The disk is full");
+	test("goes once the List changes, even after another item was added elsewhere", () => {
+		const hidden = "Added to work.txt. It is not in Today.";
+		expect(added.notice).toBe(hidden);
+		expect(after(added, ReaderAction.StartedSelecting())).toBe(hidden);
+		expect(after(added, leave)).toBeNull();
+		expect(after(added, ReaderAction.UpdatedSearch({ search: "plants" }))).toBeNull();
+		const due = entry(2, "Feed cat", { metadata: { due: today } });
+		expect(after({ ...added, shown: confirmed(2, [later, due]) }, leave)).toBeNull();
+	});
+
+	test("leaves a later notice about something else alone", () => {
+		expect(after({ ...added, notice: "The disk is full" }, leave)).toBe("The disk is full");
 	});
 });
 

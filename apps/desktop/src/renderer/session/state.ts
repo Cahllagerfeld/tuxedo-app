@@ -88,6 +88,8 @@ export type SessionState = {
 	readonly issued: number;
 	readonly recovering: boolean;
 	readonly notice: string | null;
+	/** The last notice that said the List hides a new item, to recognise it while it is shown. */
+	readonly hiddenNotice: string | null;
 	readonly location: StartLocation | null;
 	readonly views: SavedViews;
 };
@@ -114,6 +116,7 @@ export const initialSession: SessionState = {
 	issued: 0,
 	recovering: false,
 	notice: null,
+	hiddenNotice: null,
 	location: null,
 	views: { workspaceId: null, request: 0, loading: false, views: [], error: null },
 };
