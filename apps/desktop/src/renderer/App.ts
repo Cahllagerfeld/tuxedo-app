@@ -16,6 +16,7 @@ import {
 	draftStatus,
 	editing,
 	focusOf,
+	noticeAfter,
 	pressedQuickAdd,
 	settleDraft,
 	completionOf,
@@ -185,11 +186,15 @@ export const AppNoDeps = AppDef.make({
 		FailedReadSavedViews: ($, { key, reason }) =>
 			$.combine(session((state) => viewsReadFailed(state, key, reason))),
 		ChangedWorkspace: ($, { action }) => $.combine(guardedWorkspaceAction($.model, action)),
-		ChangedReader: ($, { action }) =>
-			$.evolve({
-				reader: (reader) => changeReader(reader, action, itemsOf($.model.shown), $.model.today),
+		ChangedReader: ($, { action }) => {
+			const { model } = $;
+			const reader = changeReader(model.reader, action, itemsOf(model.shown), model.today);
+			return $.evolve({
+				reader,
+				notice: noticeAfter(model, reader),
 				sidebarSheetOpen: (open) => open && action._tag !== "OpenedViewForm",
-			}),
+			});
+		},
 		ChangedEditor: ($, { action }) => $.combine(session((model) => changedEditor(model, action))),
 		PressedQuickAdd: session(pressedQuickAdd),
 		ReturnedToDraft: ($) => {

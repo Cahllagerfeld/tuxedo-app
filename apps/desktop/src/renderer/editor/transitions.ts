@@ -182,6 +182,14 @@ function hiddenNotice(model: EditorModel): string | null {
 		: `Added to ${reader.fileName}. It is not in ${placeLabel(model.reader.place) ?? "this view"}.`;
 }
 
+/** Where a new item went stops being true once the List changes. Any other notice stays. */
+export const noticeAfter = (model: EditorModel, reader: ReaderState) =>
+	model.notice !== null &&
+	reader.filters !== model.reader.filters &&
+	model.notice === hiddenNotice(model)
+		? null
+		: model.notice;
+
 /** The first Todo item creates its Todo file and Workspace in the same request. */
 type DraftWrite = LineWrite | "createWorkspace";
 

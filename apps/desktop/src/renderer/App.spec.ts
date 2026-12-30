@@ -9,7 +9,7 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 import { App } from "./App";
 import { Desktop, DesktopError, type ObservationSignal } from "./Desktop";
 import { EditorAction } from "./editor/state";
-import { changedEditor, completionOf, type EditorModel } from "./editor/transitions";
+import { changedEditor, completionOf, noticeAfter, type EditorModel } from "./editor/transitions";
 import { changeReader, projectReader, reconcileReader } from "./reader/projection";
 import {
 	BuiltInPlace,
@@ -323,6 +323,31 @@ describe("Quick add", () => {
 		expect(sent(inToday, "Water plants")).toMatchObject(raw(`Water plants due:${today}`));
 		for (const dated of ["Water plants due:2026-12-24", "Water plants t:2026-12-24"])
 			expect(sent(inToday, dated)).toMatchObject(raw(dated));
+	});
+});
+
+describe("The notice about a hidden new item", () => {
+	const later = entry(1, "Water plants", { metadata: { due: "2026-12-24" } });
+	const hidden = "Added to work.txt. It is not in Today.";
+	const model = (notice: string): EditorModel => ({
+		...initialSession,
+		shown: confirmed(1, [later]),
+		notice,
+		draft: null,
+		reader: at(Place.BuiltIn({ name: "today" })),
+		today,
+	});
+	const after = (notice: string, action: ReaderAction) => {
+		const before = model(notice);
+		return noticeAfter(before, changeReader(before.reader, action, [later], today));
+	};
+
+	test("goes once the List changes, while other notices stay", () => {
+		const leave = ReaderAction.WentTo({ place: openPlace });
+		expect(after(hidden, leave)).toBeNull();
+		expect(after(hidden, ReaderAction.UpdatedSearch({ search: "plants" }))).toBeNull();
+		expect(after(hidden, ReaderAction.StartedSelecting())).toBe(hidden);
+		expect(after("The disk is full", leave)).toBe("The disk is full");
 	});
 });
 
