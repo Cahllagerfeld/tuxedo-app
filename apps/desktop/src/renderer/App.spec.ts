@@ -9,7 +9,13 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 import { App } from "./App";
 import { Desktop, DesktopError, type ObservationSignal } from "./Desktop";
 import { EditorAction } from "./editor/state";
-import { changedEditor, type EditorModel } from "./editor/transitions";
+import {
+	changedEditor,
+	completionOf,
+	noticeAfter,
+	settleDraft,
+	type EditorModel,
+} from "./editor/transitions";
 import { changeReader, projectReader, reconcileReader } from "./reader/projection";
 import {
 	BuiltInPlace,
@@ -208,7 +214,7 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 				yield* play.press("1", { meta: true });
 				yield* play.expect(callSam).toBeAbsent();
 				yield* play.press("Enter");
-				expect(added).toEqual(["Water plants"]);
+				expect(added).toEqual(["Water plants due:2026-12-21"]);
 			}).pipe(Effect.provideService(Desktop, desktop));
 		})
 	);
@@ -268,7 +274,32 @@ describe("Places", () => {
 });
 
 describe("Quick add", () => {
-	test("adds the Project and Context of its List that the line does not name", () => {
+	test("Enter takes a partial date or a chosen tag, and saves a full date or a typed tag", () => {
+		const items = [entry(1, "Call Sam", { projects: ["Launch", "Later"] })];
+		const typed = (text: string): EditorModel => {
+			const model: EditorModel = {
+				...initialSession,
+				shown: confirmed(1, items),
+				listening: true,
+				draft: null,
+				reader: initialReader,
+				today,
+			};
+			return changedEditor(model, EditorAction.ChangedText({ text, caret: text.length })).state;
+		};
+		const accepts = (model: EditorModel) => completionOf(model).enterAccepts;
+		for (const partial of ["Pay due:", "Pay due:tom", "Pay t:3d"])
+			expect(accepts(typed(partial)), partial).toBe(true);
+		for (const whole of [`Pay due:${today}`, "Pay due:soon", "Pay +La", "Pay"])
+			expect(accepts(typed(whole)), whole).toBe(false);
+		const chosen = changedEditor(
+			typed("Pay +La"),
+			EditorAction.HighlightedSuggestion({ index: 1 })
+		).state;
+		expect(accepts(chosen)).toBe(true);
+	});
+
+	test("adds what the line needs to belong to its List", () => {
 		const items = [entry(1, "Call Sam", { projects: ["work"], contexts: ["desk"] })];
 		const narrowed = changeReader(
 			at(Place.Project({ project: "work" })),
@@ -293,6 +324,56 @@ describe("Quick add", () => {
 		expect(sent(narrowed, "Water @desk plants")).toMatchObject(raw("Water @desk plants +work"));
 		expect(sent(initialReader, "Water plants")).toMatchObject(raw("Water plants"));
 		expect(sent(narrowed, "  ")).toBeNull();
+
+		const inToday = at(Place.BuiltIn({ name: "today" }));
+		expect(sent(inToday, "Water plants")).toMatchObject(raw(`Water plants due:${today}`));
+		for (const dated of ["Water plants due:2026-12-24", "Water plants t:2026-12-24"])
+			expect(sent(inToday, dated)).toMatchObject(raw(dated));
+	});
+});
+
+describe("The notice about a hidden new item", () => {
+	const later = entry(1, "Water plants", { metadata: { due: "2026-12-24" } });
+	const shown = confirmed(1, [later]);
+	const added = settleDraft<EditorModel>(
+		{
+			...initialSession,
+			shown,
+			draft: {
+				target: null,
+				text: later.raw,
+				error: null,
+				detached: false,
+				source: { scope, revision: 0, workspaceId, path },
+				submitted: 1,
+				completion: null,
+				scroll: 0,
+			},
+			reader: at(Place.BuiltIn({ name: "today" })),
+			today,
+		},
+		1,
+		{
+			status: "applied",
+			confirmed: { scope, revision: 1, workspaceId, todo_file: shown.session.todo_file },
+		}
+	);
+	const after = (model: EditorModel, action: ReaderAction) =>
+		noticeAfter(model, changeReader(model.reader, action, [later], today));
+	const leave = ReaderAction.WentTo({ place: openPlace });
+
+	test("goes once the List changes, even after another item was added elsewhere", () => {
+		const hidden = "Added to work.txt. It is not in Today.";
+		expect(added.notice).toBe(hidden);
+		expect(after(added, ReaderAction.StartedSelecting())).toBe(hidden);
+		expect(after(added, leave)).toBeNull();
+		expect(after(added, ReaderAction.UpdatedSearch({ search: "plants" }))).toBeNull();
+		const due = entry(2, "Feed cat", { metadata: { due: today } });
+		expect(after({ ...added, shown: confirmed(2, [later, due]) }, leave)).toBeNull();
+	});
+
+	test("leaves a later notice about something else alone", () => {
+		expect(after({ ...added, notice: "The disk is full" }, leave)).toBe("The disk is full");
 	});
 });
 

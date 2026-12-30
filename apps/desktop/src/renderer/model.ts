@@ -121,6 +121,7 @@ export const AppModel = Schema.Struct({
 	issued: Schema.Number,
 	recovering: Schema.Boolean,
 	notice: Schema.NullOr(Schema.String),
+	hiddenNotice: Schema.NullOr(Schema.String),
 	location: Schema.NullOr(opaque<StartLocation>()),
 	views: opaque<SavedViews>(),
 	workspace: WorkspaceState,

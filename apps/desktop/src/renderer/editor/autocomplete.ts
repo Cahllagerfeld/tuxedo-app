@@ -1,3 +1,4 @@
+import { todoDateSchema } from "@tuxedo/contracts";
 import type { TodoItem } from "@tuxedo/contracts/todo";
 
 import { dateSuggestions } from "./dateSuggestions";
@@ -40,6 +41,14 @@ function tokenAt(text: string, caret: number) {
 
 /** Where the completed token starts, for aligning its suggestions. */
 export const tokenStart = (text: string, caret: number) => tokenAt(text, caret)?.start ?? null;
+
+/** Whether the caret is in a `due:` or `t:` token whose value is not a full date yet. */
+export function inUnfinishedDate(text: string, caret: number) {
+	const token = tokenAt(text, caret);
+	if (token === null || (token.key !== "due:" && token.key !== "t:")) return false;
+	const value = text.slice(token.start + token.key.length, token.end);
+	return !todoDateSchema.safeParse(value).success;
+}
 
 export function suggestions(
 	items: readonly TodoItem[],

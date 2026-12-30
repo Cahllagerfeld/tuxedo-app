@@ -11,7 +11,7 @@ import {
 import { projectReader } from "../reader/projection";
 import {
 	type ItemTarget,
-	missingTags,
+	missingTokens,
 	placeLabel,
 	type ReaderState,
 	sameTarget,
@@ -35,7 +35,7 @@ import {
 	type Submission,
 } from "../session/state";
 import { isDeferred, isInToday } from "../todoMetadata";
-import { applySuggestion, suggestions, tokenStart } from "./autocomplete";
+import { applySuggestion, inUnfinishedDate, suggestions, tokenStart } from "./autocomplete";
 import { EditorAction, type Completion, type Draft, type DraftSource } from "./state";
 
 /** All that typing in a field needs. The Quick add panel has no List around its field. */
@@ -167,7 +167,7 @@ export function rebaseDraft(
 		: draft;
 }
 
-function hiddenNotice(model: EditorModel): string | null {
+function hiddenNoticeOf(model: EditorModel): string | null {
 	if (!isReady(model.shown)) return null;
 	const added = model.shown.session.todo_file.items.at(-1);
 	if (added === undefined) return null;
@@ -181,6 +181,12 @@ function hiddenNotice(model: EditorModel): string | null {
 		? `Added to ${reader.fileName}. The current filters hide it.`
 		: `Added to ${reader.fileName}. It is not in ${placeLabel(model.reader.place) ?? "this view"}.`;
 }
+
+/** Where a new item went stops being true once the List changes. Any other notice stays. */
+export const noticeAfter = (model: EditorModel, reader: ReaderState) =>
+	reader.filters !== model.reader.filters && model.notice === model.hiddenNotice
+		? null
+		: model.notice;
 
 /** The first Todo item creates its Todo file and Workspace in the same request. */
 type DraftWrite = LineWrite | "createWorkspace";
@@ -213,7 +219,8 @@ export function settleDraft<S extends EditorModel>(
 					: detach(attached, reply.message),
 		};
 	const next = { ...model, draft: null };
-	return draft.target === null ? { ...next, notice: hiddenNotice(next) ?? model.notice } : next;
+	const hiddenNotice = draft.target === null ? hiddenNoticeOf(next) : null;
+	return hiddenNotice === null ? next : { ...next, notice: hiddenNotice, hiddenNotice };
 }
 
 export const focusAfterSettle = (previous: EditorModel, next: EditorModel): Focus | undefined =>
@@ -253,7 +260,7 @@ function changedText<S extends DraftModel>(
 	caret: number | null
 ): DraftStep<S> {
 	const { draft } = state;
-	const completion = caret === null ? null : { caret, highlighted: 0 };
+	const completion = caret === null ? null : { caret, highlighted: 0, chosen: false };
 	if (draft === null) {
 		const source = sourceOf(state.shown);
 		return source === null || text === ""
@@ -279,12 +286,24 @@ const withCompletion = <S extends DraftModel>(
 export function completionOf(state: DraftModel) {
 	const { draft } = state;
 	if (!completing(draft))
-		return { completing: false, suggestions: [], highlighted: 0, tokenStart: 0 };
+		return {
+			completing: false,
+			suggestions: [],
+			highlighted: 0,
+			enterAccepts: false,
+			tokenStart: 0,
+		};
 	const items = isReady(state.shown) ? state.shown.session.todo_file.items : [];
-	const found = suggestions(items, state.today, draft.text, draft.completion.caret);
-	const highlighted = Math.max(0, Math.min(draft.completion.highlighted, found.length - 1));
-	const start = tokenStart(draft.text, draft.completion.caret) ?? 0;
-	return { completing: true, suggestions: found, highlighted, tokenStart: start };
+	const { caret, chosen } = draft.completion;
+	const found = suggestions(items, state.today, draft.text, caret);
+	return {
+		completing: true,
+		suggestions: found,
+		highlighted: Math.max(0, Math.min(draft.completion.highlighted, found.length - 1)),
+		// A partial date is never worth saving, but a partial Project or Context may be a new one.
+		enterAccepts: found.length > 0 && (chosen || inUnfinishedDate(draft.text, caret)),
+		tokenStart: tokenStart(draft.text, caret) ?? 0,
+	};
 }
 
 function acceptedSuggestion<S extends DraftModel>(state: S, suggestion: string): DraftStep<S> {
@@ -319,9 +338,9 @@ function lineWrite<K extends DraftWrite>(state: SessionState, kind: K, parsed: P
 	return submit(state, { kind, request: parsed.data } as Submission<K>);
 }
 
-function withMissingTags(text: string, { filters }: ReaderState) {
-	const tags = text.trim() === "" ? [] : missingTags(filters, text);
-	return tags.length === 0 ? text : `${text.trimEnd()} ${tags.join(" ")}`;
+function withMissingTokens(text: string, { reader, today }: EditorModel) {
+	const tokens = text.trim() === "" ? [] : missingTokens(reader.filters, text, today);
+	return tokens.length === 0 ? text : `${text.trimEnd()} ${tokens.join(" ")}`;
 }
 
 const submittedDraft = <S extends EditorModel>(
@@ -374,7 +393,7 @@ function submitted<S extends EditorModel>(state: S): EditorStep<S> {
 					"appendTodoLine",
 					appendTodoLineRequestSchema.safeParse({
 						...identity,
-						raw: withMissingTags(text, state.reader),
+						raw: withMissingTokens(text, state),
 					})
 				)
 			: lineWrite(
@@ -469,7 +488,11 @@ export function changedDraft<S extends DraftModel>(state: S, action: DraftAction
 				: unchanged(state);
 		case "HighlightedSuggestion":
 			return completing(draft)
-				? withCompletion(state, draft, { ...draft.completion, highlighted: action.index })
+				? withCompletion(state, draft, {
+						...draft.completion,
+						highlighted: action.index,
+						chosen: true,
+					})
 				: unchanged(state);
 		case "AcceptedSuggestion":
 			return acceptedSuggestion(state, action.suggestion);

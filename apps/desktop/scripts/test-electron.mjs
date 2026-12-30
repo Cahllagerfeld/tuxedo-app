@@ -328,7 +328,7 @@ try {
 	await suggestion("+Family").waitFor();
 	const offered = await suggestions.getByRole("option").allTextContents();
 	await editor.press("ArrowDown");
-	await editor.press("Tab");
+	await editor.press("Enter");
 	const navigated = completed.replace(" board:todo", ` ${offered[1].trim()} board:todo`);
 	await accepted(editor, navigated, navigated.indexOf(" board:todo"));
 	await editor.press("Enter");

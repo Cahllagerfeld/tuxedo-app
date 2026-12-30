@@ -33,7 +33,12 @@ export const DraftSource = Schema.Struct({
 });
 export type DraftSource = typeof DraftSource.Type;
 
-export const Completion = Schema.Struct({ caret: Schema.Number, highlighted: Schema.Number });
+export const Completion = Schema.Struct({
+	caret: Schema.Number,
+	highlighted: Schema.Number,
+	/** The arrow keys moved the highlight, so it is a choice and not only the first match. */
+	chosen: Schema.Boolean,
+});
 export type Completion = typeof Completion.Type;
 
 export const Draft = Schema.Struct({
@@ -61,6 +66,8 @@ export type EditorOptions<M> = {
 	readonly suggestions: readonly Suggestion[];
 	readonly tokenStart: number;
 	readonly highlighted: number;
+	/** Enter takes the highlighted suggestion instead of saving. */
+	readonly enterAccepts: boolean;
 	readonly saving: boolean;
 	readonly canSubmit: boolean;
 	readonly send: (action: EditorAction) => M;

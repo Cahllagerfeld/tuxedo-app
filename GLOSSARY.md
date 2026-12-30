@@ -32,7 +32,7 @@ _Avoid_: Archive, remove, clear
 The complete stored text of one Todo item, including dates, Priority and metadata. Tuxedo accepts one nonblank line without CR or LF that the backend parses as a Todo item with a plain description.
 
 **Todo-item creation**:
-Appending one Raw line to the Active workspace's Todo file through Quick add or the Quick add panel. An omitted Creation date becomes today's local date. Quick add also appends the Project and Context the List is limited to when the line omits them, and the Quick add panel does not.
+Appending one Raw line to the Active workspace's Todo file through Quick add or the Quick add panel. An omitted Creation date becomes today's local date. Quick add also appends the Project and Context the List is limited to when the line omits them, and in Today a Due date of today when the line has no `due:` or `t:`. The Quick add panel appends none of these.
 
 **Todo-item editing**:
 Replacing one Todo item's Raw line in place through the inline editor while retaining its physical-line position and line ending. It requires the exact Todo file the List displays. Adding or removing the leading `x` follows completion rules, and editing completed history never generates a successor.
