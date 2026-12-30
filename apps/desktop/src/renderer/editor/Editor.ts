@@ -70,7 +70,7 @@ const field =
 	"min-w-0 flex-1 resize-none overflow-x-auto overflow-y-hidden bg-transparent font-mono text-[0.8125rem] whitespace-pre outline-none [scrollbar-width:none] placeholder:font-sans placeholder:text-sm placeholder:text-muted-foreground read-only:text-muted-foreground";
 
 const LineField = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot, label: string) => {
-	const { draft, send, completing, suggestions, highlighted } = editor;
+	const { draft, send, completing, suggestions, highlighted, enterAccepts } = editor;
 	const invalid = draft?.error != null;
 	const open = suggestions.length > 0;
 	const suggestionKey = (key: string, shift: boolean) => {
@@ -80,7 +80,7 @@ const LineField = <M>(h: Html.H<M>, editor: EditorOptions<M>, slot: Slot, label:
 			return EditorAction.HighlightedSuggestion({
 				index: (highlighted + step + suggestions.length) % suggestions.length,
 			});
-		return key === "Tab" && !shift
+		return (key === "Tab" && !shift) || (key === "Enter" && enterAccepts)
 			? EditorAction.AcceptedSuggestion({ suggestion: suggestions[highlighted].value })
 			: undefined;
 	};

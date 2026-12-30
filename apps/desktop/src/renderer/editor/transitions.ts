@@ -35,7 +35,7 @@ import {
 	type Submission,
 } from "../session/state";
 import { isDeferred, isInToday } from "../todoMetadata";
-import { applySuggestion, suggestions, tokenStart } from "./autocomplete";
+import { applySuggestion, inUnfinishedDate, suggestions, tokenStart } from "./autocomplete";
 import { EditorAction, type Completion, type Draft, type DraftSource } from "./state";
 
 /** All that typing in a field needs. The Quick add panel has no List around its field. */
@@ -253,7 +253,7 @@ function changedText<S extends DraftModel>(
 	caret: number | null
 ): DraftStep<S> {
 	const { draft } = state;
-	const completion = caret === null ? null : { caret, highlighted: 0 };
+	const completion = caret === null ? null : { caret, highlighted: 0, chosen: false };
 	if (draft === null) {
 		const source = sourceOf(state.shown);
 		return source === null || text === ""
@@ -279,12 +279,24 @@ const withCompletion = <S extends DraftModel>(
 export function completionOf(state: DraftModel) {
 	const { draft } = state;
 	if (!completing(draft))
-		return { completing: false, suggestions: [], highlighted: 0, tokenStart: 0 };
+		return {
+			completing: false,
+			suggestions: [],
+			highlighted: 0,
+			enterAccepts: false,
+			tokenStart: 0,
+		};
 	const items = isReady(state.shown) ? state.shown.session.todo_file.items : [];
-	const found = suggestions(items, state.today, draft.text, draft.completion.caret);
-	const highlighted = Math.max(0, Math.min(draft.completion.highlighted, found.length - 1));
-	const start = tokenStart(draft.text, draft.completion.caret) ?? 0;
-	return { completing: true, suggestions: found, highlighted, tokenStart: start };
+	const { caret, chosen } = draft.completion;
+	const found = suggestions(items, state.today, draft.text, caret);
+	return {
+		completing: true,
+		suggestions: found,
+		highlighted: Math.max(0, Math.min(draft.completion.highlighted, found.length - 1)),
+		// A partial date is never worth saving, but a partial Project or Context may be a new one.
+		enterAccepts: found.length > 0 && (chosen || inUnfinishedDate(draft.text, caret)),
+		tokenStart: tokenStart(draft.text, caret) ?? 0,
+	};
 }
 
 function acceptedSuggestion<S extends DraftModel>(state: S, suggestion: string): DraftStep<S> {
@@ -469,7 +481,11 @@ export function changedDraft<S extends DraftModel>(state: S, action: DraftAction
 				: unchanged(state);
 		case "HighlightedSuggestion":
 			return completing(draft)
-				? withCompletion(state, draft, { ...draft.completion, highlighted: action.index })
+				? withCompletion(state, draft, {
+						...draft.completion,
+						highlighted: action.index,
+						chosen: true,
+					})
 				: unchanged(state);
 		case "AcceptedSuggestion":
 			return acceptedSuggestion(state, action.suggestion);

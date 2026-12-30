@@ -9,7 +9,7 @@ import type { TodoItem } from "@tuxedo/contracts/todo";
 import { App } from "./App";
 import { Desktop, DesktopError, type ObservationSignal } from "./Desktop";
 import { EditorAction } from "./editor/state";
-import { changedEditor, type EditorModel } from "./editor/transitions";
+import { changedEditor, completionOf, type EditorModel } from "./editor/transitions";
 import { changeReader, projectReader, reconcileReader } from "./reader/projection";
 import {
 	BuiltInPlace,
@@ -268,6 +268,31 @@ describe("Places", () => {
 });
 
 describe("Quick add", () => {
+	test("Enter takes a partial date or a chosen tag, and saves a full date or a typed tag", () => {
+		const items = [entry(1, "Call Sam", { projects: ["Launch", "Later"] })];
+		const typed = (text: string): EditorModel => {
+			const model: EditorModel = {
+				...initialSession,
+				shown: confirmed(1, items),
+				listening: true,
+				draft: null,
+				reader: initialReader,
+				today,
+			};
+			return changedEditor(model, EditorAction.ChangedText({ text, caret: text.length })).state;
+		};
+		const accepts = (model: EditorModel) => completionOf(model).enterAccepts;
+		for (const partial of ["Pay due:", "Pay due:tom", "Pay t:3d"])
+			expect(accepts(typed(partial)), partial).toBe(true);
+		for (const whole of [`Pay due:${today}`, "Pay due:soon", "Pay +La", "Pay"])
+			expect(accepts(typed(whole)), whole).toBe(false);
+		const chosen = changedEditor(
+			typed("Pay +La"),
+			EditorAction.HighlightedSuggestion({ index: 1 })
+		).state;
+		expect(accepts(chosen)).toBe(true);
+	});
+
 	test("adds the Project and Context of its List that the line does not name", () => {
 		const items = [entry(1, "Call Sam", { projects: ["work"], contexts: ["desk"] })];
 		const narrowed = changeReader(
