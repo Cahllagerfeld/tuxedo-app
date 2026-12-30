@@ -12,7 +12,7 @@ import { SaveViewDialog } from "./SaveViewDialog";
 import { ScheduleDialog } from "./ScheduleDialog";
 import { SelectionBar } from "./SelectionBar";
 import {
-	missingTags,
+	missingTokens,
 	ReaderAction,
 	sameTarget,
 	targetOf,
@@ -61,11 +61,11 @@ const rowActions = <M>(reader: ReaderProjection, options: ReaderOptions<M>) => {
 	};
 };
 
-const Composer = <M>(h: Html.H<M>, { editor, state }: ReaderOptions<M>, hidden: boolean) => {
+const Composer = <M>(h: Html.H<M>, { editor, state, today }: ReaderOptions<M>, hidden: boolean) => {
 	const { draft } = editor;
 	if (draft?.detached) return DetachedDraft(h, editor);
 	if (draft?.target == null)
-		return QuickAdd(h, editor, { adds: missingTags(state.filters, draft?.text ?? "") });
+		return QuickAdd(h, editor, { adds: missingTokens(state.filters, draft?.text ?? "", today) });
 	const { target } = draft;
 	return hidden && PinnedEditor(h, editor, target.line).onMount(ReturnRowFocus(target));
 };

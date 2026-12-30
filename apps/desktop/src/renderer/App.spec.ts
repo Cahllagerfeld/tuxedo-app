@@ -208,7 +208,7 @@ layer(TestHost.layer(), { buildPerTest: true })("App", (it) => {
 				yield* play.press("1", { meta: true });
 				yield* play.expect(callSam).toBeAbsent();
 				yield* play.press("Enter");
-				expect(added).toEqual(["Water plants"]);
+				expect(added).toEqual(["Water plants due:2026-12-21"]);
 			}).pipe(Effect.provideService(Desktop, desktop));
 		})
 	);
@@ -293,7 +293,7 @@ describe("Quick add", () => {
 		expect(accepts(chosen)).toBe(true);
 	});
 
-	test("adds the Project and Context of its List that the line does not name", () => {
+	test("adds what the line needs to belong to its List", () => {
 		const items = [entry(1, "Call Sam", { projects: ["work"], contexts: ["desk"] })];
 		const narrowed = changeReader(
 			at(Place.Project({ project: "work" })),
@@ -318,6 +318,11 @@ describe("Quick add", () => {
 		expect(sent(narrowed, "Water @desk plants")).toMatchObject(raw("Water @desk plants +work"));
 		expect(sent(initialReader, "Water plants")).toMatchObject(raw("Water plants"));
 		expect(sent(narrowed, "  ")).toBeNull();
+
+		const inToday = at(Place.BuiltIn({ name: "today" }));
+		expect(sent(inToday, "Water plants")).toMatchObject(raw(`Water plants due:${today}`));
+		for (const dated of ["Water plants due:2026-12-24", "Water plants t:2026-12-24"])
+			expect(sent(inToday, dated)).toMatchObject(raw(dated));
 	});
 });
 

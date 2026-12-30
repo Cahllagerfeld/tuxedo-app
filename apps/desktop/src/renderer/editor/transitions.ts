@@ -11,7 +11,7 @@ import {
 import { projectReader } from "../reader/projection";
 import {
 	type ItemTarget,
-	missingTags,
+	missingTokens,
 	placeLabel,
 	type ReaderState,
 	sameTarget,
@@ -331,9 +331,9 @@ function lineWrite<K extends DraftWrite>(state: SessionState, kind: K, parsed: P
 	return submit(state, { kind, request: parsed.data } as Submission<K>);
 }
 
-function withMissingTags(text: string, { filters }: ReaderState) {
-	const tags = text.trim() === "" ? [] : missingTags(filters, text);
-	return tags.length === 0 ? text : `${text.trimEnd()} ${tags.join(" ")}`;
+function withMissingTokens(text: string, { reader, today }: EditorModel) {
+	const tokens = text.trim() === "" ? [] : missingTokens(reader.filters, text, today);
+	return tokens.length === 0 ? text : `${text.trimEnd()} ${tokens.join(" ")}`;
 }
 
 const submittedDraft = <S extends EditorModel>(
@@ -386,7 +386,7 @@ function submitted<S extends EditorModel>(state: S): EditorStep<S> {
 					"appendTodoLine",
 					appendTodoLineRequestSchema.safeParse({
 						...identity,
-						raw: withMissingTags(text, state.reader),
+						raw: withMissingTokens(text, state),
 					})
 				)
 			: lineWrite(

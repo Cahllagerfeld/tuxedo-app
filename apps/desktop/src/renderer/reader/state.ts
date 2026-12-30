@@ -188,15 +188,25 @@ export const sameFilters = (left: ReaderFilters, right: ReaderFilters) =>
 	left.priority === right.priority &&
 	left.due === right.due;
 
-/** The Project and Context a new line still needs to belong to the List it is added from. */
-export const missingTags = (
+/**
+ * The Project, Context and, in Today, Due date a new line still needs to belong to the List it is
+ * added from. A line with its own `due:` or `t:` already says when it belongs to Today.
+ */
+export const missingTokens = (
 	{ status, project, context }: ReaderFilters,
-	text: string
+	text: string,
+	today: string
 ): readonly string[] => {
 	if (status === "completed") return [];
 	const written = text.split(/\s+/);
-	return [project && `+${project}`, context && `@${context}`].filter(
-		(tag): tag is string => tag !== null && tag !== "" && !written.includes(tag)
+	const dated = written.some((token) => token.startsWith("due:") || token.startsWith("t:"));
+	return [
+		project && `+${project}`,
+		context && `@${context}`,
+		status === "today" && !dated && `due:${today}`,
+	].filter(
+		(token): token is string =>
+			typeof token === "string" && token !== "" && !written.includes(token)
 	);
 };
 
