@@ -20,7 +20,7 @@
 	],
 	"timezone": "Europe/Berlin",
 	"schedule": ["* 0-5 * * *"],
-	"updateNotScheduled": false,
+	"osvVulnerabilityAlerts": true,
 	"packageRules": [
 		{
 			"matchUpdateTypes": ["major"],
@@ -29,7 +29,14 @@
 		{
 			"matchPackageNames": ["effect", "@effect/*"],
 			"groupName": "Effect dependencies",
-			"separateMajorMinor": false
+			"separateMajorMinor": false,
+			"dependencyDashboardApproval": true
+		},
+		{
+			"matchPackageNames": ["oxlint", "oxlint-tsgolint", "oxfmt", "turbo", "lefthook"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "Repository tooling",
+			"schedule": ["* 0-5 * * 1"]
 		}
 	]
 }
