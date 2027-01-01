@@ -6,17 +6,7 @@
 		":configMigration",
 		":maintainLockFilesWeekly"
 	],
-	"ignorePaths": [
-		"**/node_modules/**",
-		"**/bower_components/**",
-		"**/vendor/**",
-		"**/examples/**",
-		"**/__tests__/**",
-		"**/test/**",
-		"**/tests/**",
-		"**/__fixtures__/**",
-		".repos/effect/**"
-	],
+	"ignorePaths": ["**/node_modules/**", ".repos/**"],
 	"timezone": "Europe/Berlin",
 	"schedule": ["* 0-5 * * *"],
 	"osvVulnerabilityAlerts": true,
