@@ -3,7 +3,6 @@
 	"extends": [
 		"config:js-app",
 		"helpers:pinGitHubActionDigests",
-		"security:minimumReleaseAgeNpm",
 		":configMigration",
 		":maintainLockFilesWeekly"
 	],

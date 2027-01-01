@@ -7,6 +7,10 @@ allowBuilds:
   esbuild: true
   lefthook: true
 
+# Minutes a release must be public before it can be installed (1 day). Renovate
+# reads this too, so it is the single release-age setting for the repository.
+minimumReleaseAge: 1440
+
 # Effect packages release in lockstep; scripts/check-effect-versions.mjs keeps
 # every entry on one version that matches the .repos/effect snapshot.
 catalogs:
