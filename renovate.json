@@ -3,24 +3,14 @@
 	"extends": [
 		"config:js-app",
 		"helpers:pinGitHubActionDigests",
-		"security:minimumReleaseAgeNpm",
+		"abandonments:recommended",
 		":configMigration",
 		":maintainLockFilesWeekly"
 	],
-	"ignorePaths": [
-		"**/node_modules/**",
-		"**/bower_components/**",
-		"**/vendor/**",
-		"**/examples/**",
-		"**/__tests__/**",
-		"**/test/**",
-		"**/tests/**",
-		"**/__fixtures__/**",
-		".repos/effect/**"
-	],
+	"ignorePaths": ["**/node_modules/**", ".repos/**"],
 	"timezone": "Europe/Berlin",
 	"schedule": ["* 0-5 * * *"],
-	"updateNotScheduled": false,
+	"osvVulnerabilityAlerts": true,
 	"packageRules": [
 		{
 			"matchUpdateTypes": ["major"],
@@ -29,7 +19,14 @@
 		{
 			"matchPackageNames": ["effect", "@effect/*"],
 			"groupName": "Effect dependencies",
-			"separateMajorMinor": false
+			"separateMajorMinor": false,
+			"dependencyDashboardApproval": true
+		},
+		{
+			"matchPackageNames": ["oxlint", "oxlint-tsgolint", "oxfmt", "turbo", "lefthook"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "Repository tooling",
+			"schedule": ["* 0-5 * * 1"]
 		}
 	]
 }
