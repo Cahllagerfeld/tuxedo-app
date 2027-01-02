@@ -10,6 +10,7 @@
 	"ignorePaths": ["**/node_modules/**", ".repos/**"],
 	"timezone": "Europe/Berlin",
 	"schedule": ["* 0-5 * * *"],
+	"minimumReleaseAge": "1 day",
 	"osvVulnerabilityAlerts": true,
 	"packageRules": [
 		{

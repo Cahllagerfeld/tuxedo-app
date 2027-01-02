@@ -8,7 +8,8 @@ allowBuilds:
   lefthook: true
 
 # Minutes a release must be public before it can be installed (1 day). Renovate
-# reads this too, so it is the single release-age setting for the repository.
+# does not read this, so keep minimumReleaseAge in renovate.json at least as long;
+# otherwise it opens PRs whose lockfile pnpm refuses to update.
 minimumReleaseAge: 1440
 
 # Effect packages release in lockstep; scripts/check-effect-versions.mjs keeps
